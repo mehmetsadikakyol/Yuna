@@ -13,7 +13,7 @@ final class PlayerUIView: UIView {
             fatalError("Video not found: \(videoName).mp4")
         }
 
-        let asset = AVAsset(url: url)
+        let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
 
         playerLooper = AVPlayerLooper(player: player, templateItem: item)
