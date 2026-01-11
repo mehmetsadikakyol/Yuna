@@ -11,7 +11,9 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 /[Ii]osBuild/
+/[Uu]nity-build/
 *.log
+*.DS_Store
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be commited to version control.
 *.blend1
@@ -161,4 +163,4 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
-.DS_Store
+
