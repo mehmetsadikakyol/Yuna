@@ -14,7 +14,7 @@ struct SubscriptionView: View {
             Spacer()
 
             Button("Subscribe") {
-                appState.flow = .main
+                appState.route = .main
             }
             .padding()
         }

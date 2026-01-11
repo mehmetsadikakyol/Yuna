@@ -1,5 +1,4 @@
 import SwiftUI
-import AVKit
 import StoreKit
 
 struct OnboardingPageView: View {
@@ -10,15 +9,46 @@ struct OnboardingPageView: View {
     let onContinue: () -> Void
 
     @State private var enableContinue = true
-
-    private var videoView: some View {
-        VideoPlayer(player: AVPlayer(url:
-            Bundle.main.url(forResource: page.videoName, withExtension: "mp4")!
-        ))
-        .frame(maxHeight: UIScreen.main.bounds.height * 0.55)
-        .clipped()
+    
+    private var titleView: some View {
+        Text(page.title)
+            .font(.system(size: 26, weight: .bold))
+            .foregroundColor(.DefaultFontColor)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
     }
 
+    
+    private var descriptionView: some View {
+        Text(page.description)
+            .font(.system(size: 14))
+            .foregroundColor(.DefaultFontColor)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+    }
+
+    
+    private var continueButton: some View {
+        Button(action: onContinue) {
+            Text(page.isFinal ? "Start Now" : "Continue")
+                .font(.system(size: 18, weight: .bold))
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .foregroundColor(.SecondaryFontColor)
+                .background(
+                    LinearGradient(
+                        colors: [.SellColor1, .SellColor2, .SellColor3],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .cornerRadius(16)
+                .padding(.horizontal, 40)
+        }
+        .disabled(!enableContinue)
+    }
+
+    
     private var ratingView: some View {
         VStack {
             Image("ratingImage")
@@ -26,43 +56,6 @@ struct OnboardingPageView: View {
                 .scaledToFit()
                 .frame(maxHeight: 300)
         }
-    }
-
-    private var titleView: some View {
-        Text(page.title)
-            .font(.system(size: 26, weight: .bold))
-            .foregroundColor(.DefaultFontColor)
-            .multilineTextAlignment(.center)
-            .lineSpacing(10)
-            .padding(.horizontal, 24)
-    }
-
-    private var descriptionView: some View {
-        Text(page.description)
-            .font(.system(size: 14))
-            .foregroundColor(.DefaultFontColor)
-            .multilineTextAlignment(.center)
-            .lineSpacing(8)
-            .padding(.horizontal, 24)
-    }
-
-    private var continueButton: some View {
-        Button(action: onContinue) {
-            Text(page.isFinal ? NSLocalizedString("Start Now", comment: "") :
-                                NSLocalizedString("Continue", comment: ""))
-                .font(.system(size: 18, weight: .bold))
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .foregroundColor(.SecondaryFontColor)
-                .background(LinearGradient(
-                    colors: [.SellColor1, .SellColor2, .SellColor3],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-                .cornerRadius(16)
-                .padding(.horizontal, 40)
-        }
-        .disabled(!enableContinue)
     }
 
     private func handleOnAppear() {
@@ -83,30 +76,35 @@ struct OnboardingPageView: View {
         }
     }
 
-    
+
     var body: some View {
-        VStack {
-            if page.isRatingPage {
-                ratingView
-            } else {
-                videoView
+        GeometryReader { geo in
+            VStack {
+
+                if page.isRatingPage {
+                    ratingView
+                } else {
+                    LoopingVideoView(videoName: page.videoName!)
+                        .frame(height: geo.size.height * 0.55)
+                        .clipped()
+                }
+
+                Spacer()
+
+                titleView
+
+                if !page.description.isEmpty {
+                    descriptionView
+                }
+
+                Spacer()
+
+                continueButton
             }
-
-            Spacer()
-
-            titleView
-
-            if !page.description.isEmpty {
-                descriptionView
+            .padding(.bottom, 40)
+            .onAppear {
+                handleOnAppear()
             }
-
-            Spacer()
-
-            continueButton
-        }
-        .padding(.bottom, 40)
-        .onAppear {
-            handleOnAppear()
         }
     }
 }

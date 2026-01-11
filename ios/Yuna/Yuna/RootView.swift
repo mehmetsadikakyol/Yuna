@@ -5,17 +5,20 @@ struct RootView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
-        switch appState.flow {
-        case .startAnimation:
+        switch appState.route {
+        case .start:
             StartAnimationView()
 
-        case .onboarding:
+        case .welcome:
             WelcomeView()
 
         case .paywall:
             SubscriptionView()
 
         case .main:
+            MainView()
+            
+        case .unity:
             MainView()
         }
     }

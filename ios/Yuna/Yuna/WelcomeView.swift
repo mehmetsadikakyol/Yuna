@@ -57,6 +57,11 @@ struct WelcomeView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            // 🔴 SWIPE'I BURADA KAPATIYORUZ
+            .gesture(
+                DragGesture()
+                    .onChanged { _ in }
+            )
         }
         .statusBarHidden(true)
     }
@@ -64,9 +69,9 @@ struct WelcomeView: View {
     private func handleContinue(for index: Int) {
         if pages[index].isFinal {
             UserDefaults.standard.set(true, forKey: "Onboarding_Completed")
-            appState.flow = .paywall
+            appState.route = .paywall
         } else {
-            withAnimation {
+            withAnimation(.easeInOut(duration: 0.25)) {
                 currentPage += 1
             }
         }
