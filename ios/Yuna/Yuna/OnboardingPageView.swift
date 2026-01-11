@@ -76,17 +76,38 @@ struct OnboardingPageView: View {
         }
     }
 
+   
+    private var videoSection: some View {
+        ZStack(alignment: .bottom) {
+
+            LoopingVideoView(videoName: page.videoName!)
+                .scaledToFill()
+                .ignoresSafeArea(edges: .top)
+
+            // Gradient (last %20)
+            LinearGradient(
+                colors: [
+                    Color.clear,
+                    Color.appBackgroundColor
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: UIScreen.main.bounds.height * 0.15)
+        }
+        .frame(height: UIScreen.main.bounds.height * 0.6)
+    }
+
+    
 
     var body: some View {
-        GeometryReader { geo in
-            VStack {
+            VStack(spacing: 0) {
 
                 if page.isRatingPage {
                     ratingView
+                        .padding(.top, 40)
                 } else {
-                    LoopingVideoView(videoName: page.videoName!)
-                        .frame(height: geo.size.height * 0.55)
-                        .clipped()
+                    videoSection
                 }
 
                 Spacer()
@@ -95,16 +116,17 @@ struct OnboardingPageView: View {
 
                 if !page.description.isEmpty {
                     descriptionView
+                        .padding(.top, 12)
                 }
 
                 Spacer()
 
                 continueButton
+                    .padding(.bottom, 40)
             }
-            .padding(.bottom, 40)
+            .background(Color.appBackgroundColor)
             .onAppear {
                 handleOnAppear()
             }
         }
     }
-}

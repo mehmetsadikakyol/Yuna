@@ -57,7 +57,7 @@ struct WelcomeView: View {
                            currentPage: $currentPage
                        )
            
-        }
+        }.ignoresSafeArea(edges: .top)
         .statusBarHidden(true)
     }
 
