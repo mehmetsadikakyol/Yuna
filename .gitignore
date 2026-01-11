@@ -3,14 +3,13 @@
 # Get latest from https://github.com/github/gitignore/blob/main/Unity.gitignore
 #
 .utmp/
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Ii]osBuild/
+/unity/YunaUnity/[Ll]ibrary/
+/unity/YunaUnity/[Tt]emp/
+/unity/YunaUnity/[Oo]bj/
+/unity/YunaUnity/[Bb]uild/
+/unity/YunaUnity/[Bb]uilds/
+/unity/YunaUnity/[Ll]ogs/
+/unity/YunaUnity/[Uu]ser[Ss]ettings/
 /[Uu]nity-build/
 *.log
 *.DS_Store
@@ -164,3 +163,4 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
+.DS_Store
