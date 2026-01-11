@@ -10,7 +10,7 @@ struct StartAnimationView: View {
     @State private var shiftLeft = false
     @State private var showFooter = false
 
-    private let appNameLetters = ["C", "Cl", "Cli", "Clip", "ClipI", "ClipIt"]
+    private let appNameLetters = ["Y", "Yu", "Yun", "Yuna"]
 
     var body: some View {
         ZStack {
