@@ -4,13 +4,16 @@ struct StartAnimationView: View {
 
     @EnvironmentObject var appState: AppState
 
-    // MARK: - Animation States
+    // MARK: - States
     @State private var showIcon = false
-    @State private var revealIndex = 0
     @State private var shiftLeft = false
     @State private var showFooter = false
+    @State private var visibleIndex = -1
 
-    private let appNameLetters = ["Y", "Yu", "Yun", "Yuna"]
+    private let letters = ["Y", "Yu", "Yun", "Yuna"]
+
+    // 🔴 SABİT TEXT WIDTH (en uzun kelime)
+    private let textWidth: CGFloat = 120
 
     var body: some View {
         ZStack {
@@ -20,9 +23,9 @@ struct StartAnimationView: View {
             VStack {
                 Spacer()
 
+                // MARK: - ICON + TEXT
                 HStack(spacing: -2) {
 
-                    // App Icon
                     Image("appIconColored")
                         .resizable()
                         .scaledToFit()
@@ -30,26 +33,27 @@ struct StartAnimationView: View {
                         .opacity(showIcon ? 1 : 0)
                         .scaleEffect(showIcon ? 1 : 0.1)
                         .rotationEffect(showIcon ? .degrees(0) : .degrees(-180))
-                        .offset(x: shiftLeft ? -40 : 0)
                         .animation(.easeInOut(duration: 1.2), value: showIcon)
-                        .animation(.easeOut(duration: 1.4), value: shiftLeft)
 
-                    // Animated Text
-                    ZStack {
-                        ForEach(appNameLetters.indices, id: \.self) { index in
-                            Text(appNameLetters[index])
+                    // 🔵 TEXT CONTAINER
+                    ZStack(alignment: .leading) {
+                        ForEach(letters.indices, id: \.self) { index in
+                            Text(letters[index])
                                 .font(.system(size: 48, weight: .bold))
                                 .foregroundColor(.white)
-                                .opacity(revealIndex >= index ? 1 : 0)
-                                .offset(x: shiftLeft ? -40 : 0)
-                                .animation(.easeInOut(duration: 0.2), value: revealIndex)
-                                .animation(.easeOut(duration: 1.4), value: shiftLeft)
+                                .frame(width: textWidth, alignment: .leading)
+                                .opacity(visibleIndex >= index ? 1 : 0)
+                                .animation(.easeInOut(duration: 0.2), value: visibleIndex)
                         }
                     }
                 }
+                // 🔴 TEK SLIDE – ASLA PARÇALANMAZ
+                .offset(x: shiftLeft ? -40 : 0)
+                .animation(.easeOut(duration: 1.5), value: shiftLeft)
 
                 Spacer()
 
+                // MARK: - FOOTER
                 VStack(spacing: 12) {
                     Image("imagenLogo")
                         .resizable()
@@ -72,25 +76,21 @@ struct StartAnimationView: View {
         }
     }
 
-    // MARK: - Animation Flow
-
+    // MARK: - FLOW
     private func runAnimation() {
 
-        // Icon
+        showIcon = true
+
+        // SLIDE – 1 KEZ
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            showIcon = true
-        }
-
-        // Letters reveal
-        for i in 0..<appNameLetters.count {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + Double(i) * 0.2) {
-                revealIndex = i
-            }
-        }
-
-        // Slide left
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             shiftLeft = true
+        }
+
+        // ALPHA – İÇ İÇE
+        for i in letters.indices {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.2) {
+                visibleIndex = i
+            }
         }
 
         // Footer
@@ -104,10 +104,7 @@ struct StartAnimationView: View {
         }
     }
 
-    // MARK: - Routing
-
     private func animationFinished() {
-
         if !appState.onboardingCompleted {
             appState.route = .welcome
         } else if appState.shouldShowPaywall {
