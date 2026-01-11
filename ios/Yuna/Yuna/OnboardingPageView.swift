@@ -43,20 +43,25 @@ struct OnboardingPageView: View {
                     )
                 )
                 .cornerRadius(16)
-                .padding(.horizontal, 40)
+                .opacity(enableContinue ? 1.0 : 0.5)
+                .animation(.easeInOut(duration: 0.25), value: enableContinue)
         }
         .disabled(!enableContinue)
+        .padding(.horizontal, 40)
     }
+
 
     
     private var ratingView: some View {
-        VStack {
-            Image("ratingImage")
-                .resizable()
-                .scaledToFit()
-                .frame(maxHeight: 300)
-        }
+        Image("ratingImage")
+            .resizable()
+            .scaledToFit()
+            .frame(
+                maxWidth: UIScreen.main.bounds.width 
+            )
+            .padding(.top, 24)
     }
+
 
     private func handleOnAppear() {
         if page.isRatingPage {
