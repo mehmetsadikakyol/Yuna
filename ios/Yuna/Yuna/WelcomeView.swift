@@ -43,25 +43,20 @@ struct WelcomeView: View {
         ZStack {
             Color.appBackgroundColor.ignoresSafeArea()
 
-            TabView(selection: $currentPage) {
-                ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
-                    OnboardingPageView(
-                        page: page,
-                        index: index,
-                        totalCount: pages.count,
-                        onContinue: {
-                            handleContinue(for: index)
-                        }
-                    )
-                    .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            // 🔴 SWIPE'I BURADA KAPATIYORUZ
-            .gesture(
-                DragGesture()
-                    .onChanged { _ in }
-            )
+            LockedPageViewController(
+                           pages: pages.enumerated().map { index, page in
+                               OnboardingPageView(
+                                   page: page,
+                                   index: index,
+                                   totalCount: pages.count,
+                                   onContinue: {
+                                       handleContinue(for: index)
+                                   }
+                               )
+                           },
+                           currentPage: $currentPage
+                       )
+           
         }
         .statusBarHidden(true)
     }
