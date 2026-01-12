@@ -5,7 +5,6 @@ import Combine
 final class SubscriptionViewModel: ObservableObject {
 
     static let shared = SubscriptionViewModel()
-    @Published var selected: PurchaseType = .weeklyDirect
     
     enum PurchaseType {
         case weekly

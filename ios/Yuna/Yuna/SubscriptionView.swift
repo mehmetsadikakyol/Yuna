@@ -61,7 +61,7 @@ struct SubscriptionPaywallView: View {
                     price: vm.freeTrialEnabled
                         ? AppRepo.priceTrialWeekly + " due today"
                         : AppRepo.priceWeeklyDirect + "/week",
-                    selected: vm.selected == .weekly || vm.selected == .weeklyDirect
+                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect
                 )
                 .onTapGesture {
                     vm.selectWeekly()
@@ -73,7 +73,7 @@ struct SubscriptionPaywallView: View {
                     price: vm.freeTrialEnabled
                         ? "Then " + AppRepo.priceYearly + "/year"
                         : AppRepo.priceYearlyDirect + "/year",
-                    selected: vm.selected == .yearly || vm.selected == .yearlyDirect
+                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect
                 )
                 .onTapGesture {
                     vm.selectYearly()
@@ -81,7 +81,7 @@ struct SubscriptionPaywallView: View {
 
                 // Continue Button
                 Button {
-                    print("PURCHASE:", vm.selected)
+                    print("PURCHASE:", vm.selectedPurchaseType)
                 } label: {
                     Text("Continue")
                         .font(.system(size: 18, weight: .bold))
