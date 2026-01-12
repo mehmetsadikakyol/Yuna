@@ -22,10 +22,30 @@ final class PlayerUIView: UIView {
         playerLayer.videoGravity = .resizeAspectFill
         layer.addSublayer(playerLayer)
 
+        player.isMuted = true
+     
+        
+        NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(appDidBecomeActive),
+                    name: UIApplication.didBecomeActiveNotification,
+                    object: nil
+                )
+        
         player.play()
         player.isMuted = true
     }
 
+    @objc func appDidBecomeActive() {
+        if (player != nil)
+        {
+            //player.seek(to: .zero)
+            if player.timeControlStatus != .playing {
+                player.play()
+            }
+        }
+    }
+    
     required init?(coder: NSCoder) {
         fatalError()
     }
