@@ -4,6 +4,8 @@ import Combine
 @MainActor
 final class SubscriptionViewModel: ObservableObject {
 
+    static let shared = SubscriptionViewModel()
+    
     enum PurchaseType {
         case weekly
         case weeklyDirect

@@ -13,7 +13,7 @@ struct RootView: View {
             WelcomeView()
 
         case .paywall:
-            SubscriptionView()
+            SubscriptionPaywallView()
 
         case .main:
             MainView()
