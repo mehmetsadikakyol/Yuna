@@ -84,7 +84,7 @@ struct StartAnimationView: View {
         showIcon = true
 
         // SLIDE – 1 KEZ
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             shiftLeft = true
         }
 
@@ -96,7 +96,7 @@ struct StartAnimationView: View {
         }
 
         // Footer
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             showFooter = true
         }
 
