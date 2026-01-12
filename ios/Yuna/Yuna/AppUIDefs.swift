@@ -148,9 +148,9 @@ extension Color
     }
    
     // gray Line Colors
-    static var avmixLine: UIColor
+    static var avmixLine: Color
     {
-        return UIColor.init(red: 98.0/255.0, green: 99.0/255.0, blue: 106.0/255.0, alpha: 1.0)
+        return Color.init(red: 98.0/255.0, green: 99.0/255.0, blue: 106.0/255.0)
     }
     
     static var avmixLightLine: UIColor
@@ -167,4 +167,6 @@ extension Color
     {
         return UIColor.init(red: 48.0/255.0, green: 49.0/255.0, blue: 43.0/255.0, alpha: 1.0)
     }
+    
+   
 }
