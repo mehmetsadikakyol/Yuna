@@ -1,293 +1,169 @@
 import SwiftUI
 
+import SwiftUI
+import AVKit
 
-struct PaywallGradient: View {
-    var body: some View {
-        LinearGradient(
-            colors: [
-                Color.black.opacity(0.15),
-                Color.black.opacity(0.45),
-                Color.black.opacity(0.75)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
-    }
+// MARK: - Purchase Types
+enum PurchaseType {
+    case weekly
+    case weeklyDirect
+    case yearly
+    case yearlyDirect
 }
 
 
+
+// MARK: - Paywall View
 struct SubscriptionPaywallView: View {
 
-    @StateObject private var vm = SubscriptionViewModel.shared
+    @ObservedObject var vm = SubscriptionViewModel.shared
+
+    private let bgColor = Color(red: 14/255, green: 20/255, blue: 24/255)
+    private let selectedBG = Color(red: 28/255, green: 42/255, blue: 47/255)
 
     var body: some View {
         ZStack {
 
-            // 🎬 Video Background
+            // 🎥 Video (safe area dahil)
             LoopingVideoView(videoName: "paywall")
                 .ignoresSafeArea()
 
-            // 🌗 Gradient Overlay
-            PaywallGradient()
-
-            // 🧱 Content
-            VStack(spacing: 0) {
-
-                header
-
-                Spacer()
-
-                plans
-
-                continueButton
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 30)
-        }
-        .onAppear {
-            //vm.refreshFromStatic()
-        }
-    }
-}
-
-
-extension SubscriptionPaywallView {
-
-    var header: some View {
-        HStack {
-            Button {
-                //vm.close()
-            } label: {
-                Image(systemName: "xmark")
-                    .foregroundColor(.white)
-                    .font(.system(size: 18, weight: .semibold))
-            }
-
-            Spacer()
-
-            Button {
-                vm.restore()
-            } label: {
-                Text(NSLocalizedString("Restore", comment: ""))
-                    .foregroundColor(.white.opacity(0.85))
-                    .font(.system(size: 14, weight: .medium))
-            }
-        }
-        .padding(.top, 12)
-    }
-}
-
-extension SubscriptionPaywallView {
-
-    var plans: some View {
-        VStack(spacing: 14) {
-
-            PlanCard(
-                title: "Weekly",
-                price: vm.priceWeekly,
-                //isSelected: vm.selected == .weekly
-                isSelected: true
-            ) {
-                //vm.select(.weekly)
-            }
-
-            PlanCard(
-                title: "Yearly",
-                price: vm.priceYearly,
-                //isSelected: vm.selected == .yearly,
-                isSelected: false,
-                
-                badge: "SAVE 70%"
-            ) {
-                //vm.select(.yearly)
-            }
-        }
-    }
-}
-
-struct PlanCard: View {
-
-    let title: String
-    let price: String
-    let isSelected: Bool
-    var badge: String? = nil
-    let tap: () -> Void
-
-    var body: some View {
-        Button(action: tap) {
-            ZStack(alignment: .topLeading) {
-
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(isSelected ? Color("#1C2A2F") : Color.black.opacity(0.4))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(isSelected ? Color.purple : Color.white.opacity(0.2), lineWidth: 1)
-                    )
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .foregroundColor(.white)
-                        .font(.system(size: 16, weight: .semibold))
-
-                    Text(price)
-                        .foregroundColor(.white.opacity(0.85))
-                        .font(.system(size: 14))
-                }
-                .padding(16)
-
-                if let badge {
-                    Text(badge)
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.purple)
-                        .cornerRadius(6)
-                        .offset(x: 16, y: -10)
-                }
-            }
-        }
-    }
-}
-
-
-extension SubscriptionPaywallView {
-
-    var continueButton: some View {
-        Button {
-            vm.purchaseSelected()
-        } label: {
-            Text(NSLocalizedString("Continue", comment: ""))
-                .foregroundColor(.white)
-                .font(.system(size: 17, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(
-                    LinearGradient(
-                        colors: [.purple, .pink],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .cornerRadius(16)
-        }
-        .padding(.top, 20)
-    }
-}
-
-/*
-struct SubscriptionView: View {
-
-    @StateObject private var vm = SubscriptionViewModel()
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ZStack {
-            Color.appBackgroundColor.ignoresSafeArea()
+            // 🌫 Gradient (%80’den sonra)
+            LinearGradient(
+                colors: [.clear, bgColor],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
             VStack(spacing: 20) {
 
                 Spacer()
 
-                Text("Go Pro")
-                    .font(.largeTitle.bold())
+                // Title
+                Text("Get unlimited access")
+                    .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.white)
+                    .padding(.horizontal, 30)
 
-                VStack(spacing: 12) {
+                // Description
+                Text("AI Editing, Velocity control, Trend Music, One-Tap Cutout, Captions, and all Effects & Filters.")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.8))
+                    .padding(.horizontal, 30)
 
-                    planCard(
-                        title: "Weekly",
-                        price: vm.freeTrialEnabled ? vm.priceTrialWeekly : vm.priceWeeklyDirect,
-                        selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect
-                    ) {
-                        vm.selectWeekly()
-                    }
-
-                    planCard(
-                        title: "Yearly",
-                        price: vm.freeTrialEnabled ? vm.priceTrialYearly : vm.priceYearlyDirect,
-                        selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect
-                    ) {
-                        vm.selectYearly()
-                    }
-                }
-
+                // Free Trial Toggle
                 freeTrialToggle
 
+                // Weekly
+                planRow(
+                    title: "Weekly",
+                    price: vm.freeTrialEnabled
+                        ? AppRepo.priceTrialWeekly + " due today"
+                        : AppRepo.priceWeeklyDirect + "/week",
+                    selected: vm.selected == .weekly || vm.selected == .weeklyDirect
+                )
+                .onTapGesture {
+                    vm.selectWeekly()
+                }
+
+                // Yearly
+                planRow(
+                    title: "Yearly",
+                    price: vm.freeTrialEnabled
+                        ? "Then " + AppRepo.priceYearly + "/year"
+                        : AppRepo.priceYearlyDirect + "/year",
+                    selected: vm.selected == .yearly || vm.selected == .yearlyDirect
+                )
+                .onTapGesture {
+                    vm.selectYearly()
+                }
+
+                // Continue Button
                 Button {
-                    vm.purchaseSelected()
+                    print("PURCHASE:", vm.selected)
                 } label: {
                     Text("Continue")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Color.MidSellColor)
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.black)
-                        .cornerRadius(14)
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .background(
+                            LinearGradient(
+                                colors: [.yellow, .orange, .pink],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .cornerRadius(16)
                 }
-
-                Button("Restore Purchases") {
-                    vm.restore()
-                }
-                .foregroundColor(.gray)
-                .padding(.top, 8)
-
-                Spacer(minLength: 30)
-            }
-            .padding()
-
-            if vm.isLoading {
-                Color.black.opacity(0.3).ignoresSafeArea()
-                ProgressView()
-                    .scaleEffect(1.3)
+                .padding(.horizontal, 30)
+                .padding(.bottom, 40)
             }
         }
+        .background(bgColor)
     }
 
-    // MARK: - Components
-
-    func planCard(title: String, price: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.headline)
-                .foregroundColor(.white)
-
-            Text(price)
-                .foregroundColor(.gray)
-        }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(selected ? Color(red: 28/255, green: 42/255, blue: 47/255) : Color.clear)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(selected ? Color.MidSellColor : Color.avmixLine, lineWidth: 1)
-        )
-        .cornerRadius(12)
-        .onTapGesture(perform: action)
-    }
-
-    var freeTrialToggle: some View {
+    // MARK: - Free Trial Toggle
+    private var freeTrialToggle: some View {
         HStack {
-            Image(systemName: vm.freeTrialEnabled ? "checkmark.circle.fill" : "circle")
-                .foregroundColor(vm.freeTrialEnabled ? .MidSellColor : .gray)
+            VStack(alignment: .leading, spacing: 4) {
 
-            VStack(alignment: .leading) {
-                Text("Free Trial")
-                    .foregroundColor(.white)
-                Text("Cancel anytime")
-                    .font(.caption)
-                    .foregroundColor(.gray)
+                if vm.freeTrialEnabled {
+                    Text("Free access enabled!")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+
+                    Text(AppRepo.priceTrialWeekly + " due today")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.7))
+                } else {
+                    Text("3 Days Free Trial")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+
+                    Text("Enable Free Access")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.6))
+                }
             }
 
             Spacer()
+
+            Image(systemName: vm.freeTrialEnabled ? "checkmark.circle.fill" : "circle")
+                .foregroundColor(vm.freeTrialEnabled ? .green : .gray)
+                .font(.system(size: 22))
         }
         .padding()
-        .background(Color.clear)
+        .background(vm.freeTrialEnabled ? selectedBG : Color.clear)
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.avmixLine, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(vm.freeTrialEnabled ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
         )
+        .padding(.horizontal, 30)
         .onTapGesture {
             vm.toggleFreeTrial()
         }
     }
+
+    // MARK: - Plan Row
+    private func planRow(title: String, price: String, selected: Bool) -> some View {
+        HStack {
+            Text(title)
+                .foregroundColor(.white)
+                .font(.system(size: 16, weight: .medium))
+
+            Spacer()
+
+            Text(price)
+                .foregroundColor(.white.opacity(0.8))
+                .font(.system(size: 14))
+        }
+        .padding()
+        .background(selected ? selectedBG : Color.clear)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(selected ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
+        )
+        .padding(.horizontal, 30)
+    }
 }
-*/
