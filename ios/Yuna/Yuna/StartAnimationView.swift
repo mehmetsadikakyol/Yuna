@@ -24,7 +24,7 @@ struct StartAnimationView: View {
                 Spacer()
 
                 // MARK: - ICON + TEXT
-                HStack(spacing: -2) {
+                HStack(spacing: 80) {
 
                     Image("appIconColored")
                         .resizable()
@@ -34,6 +34,7 @@ struct StartAnimationView: View {
                         .scaleEffect(showIcon ? 1 : 0.1)
                         .rotationEffect(showIcon ? .degrees(0) : .degrees(-180))
                         .animation(.easeInOut(duration: 1.2), value: showIcon)
+                        .offset(x: 80)
 
                     // 🔵 TEXT CONTAINER
                     ZStack(alignment: .leading) {
@@ -49,12 +50,13 @@ struct StartAnimationView: View {
                 }
                 // 🔴 TEK SLIDE – ASLA PARÇALANMAZ
                 .offset(x: shiftLeft ? -40 : 0)
+                .offset(y: 60)
                 .animation(.easeOut(duration: 1.5), value: shiftLeft)
 
                 Spacer()
 
                 // MARK: - FOOTER
-                VStack(spacing: 12) {
+                VStack(spacing: 30) {
                     Image("imagenLogo")
                         .resizable()
                         .scaledToFit()
@@ -67,7 +69,7 @@ struct StartAnimationView: View {
                         .opacity(showFooter ? 1 : 0)
                         .offset(y: showFooter ? -15 : 0)
                 }
-                .padding(.bottom, 90)
+                .padding(.bottom, 60)
                 .animation(.easeInOut(duration: 0.8), value: showFooter)
             }
         }
