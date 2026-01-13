@@ -6,7 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     /// Şimdilik manuel. Sonra pro durumuna bağlarız.
-    var showProBadge: Bool = false
+    var showProBadge: Bool = true
 
     @State private var showShareSheet = false
 
@@ -43,14 +43,7 @@ struct SettingsView: View {
 
     // MARK: - Background
     private var background: some View {
-        LinearGradient(
-            colors: [
-                Color.black.opacity(0.35),
-                Color.appBackgroundColor
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        Color.appBackgroundColor
         .ignoresSafeArea()
     }
 
@@ -95,11 +88,11 @@ struct SettingsView: View {
                 Image("appIconColored")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 54, height: 54)
+                    .frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 Text("Yuna")
-                    .font(.system(size: 54, weight: .bold))
+                    .font(.system(size: 40, weight: .bold))
                     .foregroundColor(.white.opacity(0.95))
 
                 Spacer()
@@ -109,20 +102,11 @@ struct SettingsView: View {
 
             if showProBadge {
                 ProBadge()
-                    .padding(.trailing, 22)
-                    .padding(.top, 10)
+                    .padding(.trailing, 30)
+                    .padding(.top, 4)
             }
         }
-        .background(
-            Color.black.opacity(0.15)
-                .overlay(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.06), Color.clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-        )
+        
     }
 
     // MARK: - Rows
@@ -157,7 +141,7 @@ struct SettingsView: View {
     // MARK: - Version
     private var versionText: some View {
         Text(appVersionText)
-            .font(.system(size: 20, weight: .regular))
+            .font(.system(size: 14, weight: .regular))
             .foregroundColor(.white.opacity(0.75))
     }
 
@@ -197,7 +181,7 @@ private struct SettingsRow: View {
         Button(action: action) {
             HStack {
                 Text(title)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.white.opacity(0.92))
 
                 Spacer()
