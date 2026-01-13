@@ -9,12 +9,14 @@
 /* Begin PBXBuildFile section */
 		ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */; };
 		ED660F352F164C260001CAD3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ED660F342F164C260001CAD3 /* Localizable.xcstrings */; };
+		ED660F372F1687C10001CAD3 /* TODO.txt in Resources */ = {isa = PBXBuildFile; fileRef = ED660F362F1687C10001CAD3 /* TODO.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		ED6606C62F13AD6E0001CAD3 /* Yuna.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yuna.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED660F342F164C260001CAD3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		ED660F362F1687C10001CAD3 /* TODO.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = TODO.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -39,6 +41,7 @@
 		ED6606BD2F13AD6E0001CAD3 = {
 			isa = PBXGroup;
 			children = (
+				ED660F362F1687C10001CAD3 /* TODO.txt */,
 				ED660F342F164C260001CAD3 /* Localizable.xcstrings */,
 				ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */,
 				ED6606C82F13AD6E0001CAD3 /* Yuna */,
@@ -120,6 +123,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */,
+				ED660F372F1687C10001CAD3 /* TODO.txt in Resources */,
 				ED660F352F164C260001CAD3 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

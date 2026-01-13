@@ -47,7 +47,7 @@ struct SubscriptionPaywallView: View {
                     .padding(.horizontal, 30)
 
                 // Description
-                Text("AI Editing, Velocity control, Trend Music, One-Tap Cutout, Captions, and all Effects & Filters.")
+                Text("Talk without limits, deeper connection, and full customization with Yuna.")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.horizontal, 30)
