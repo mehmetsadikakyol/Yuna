@@ -37,12 +37,8 @@ final class PlayerUIView: UIView {
     }
 
     @objc func appDidBecomeActive() {
-        if (player != nil)
-        {
-            //player.seek(to: .zero)
-            if player.timeControlStatus != .playing {
-                player.play()
-            }
+        if player.timeControlStatus != .playing {
+            player.play()
         }
     }
     

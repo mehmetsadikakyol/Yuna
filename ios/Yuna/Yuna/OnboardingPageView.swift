@@ -15,6 +15,7 @@ struct OnboardingPageView: View {
             .font(.system(size: 26, weight: .bold))
             .foregroundColor(.DefaultFontColor)
             .multilineTextAlignment(.center)
+            .lineSpacing(9) // 👈 6–12 arası ideal
             .padding(.horizontal, 24)
     }
 
@@ -57,9 +58,9 @@ struct OnboardingPageView: View {
             .resizable()
             .scaledToFit()
             .frame(
-                maxWidth: UIScreen.main.bounds.width 
+                maxWidth: WindowSize.width
             )
-            .padding(.top, 24)
+            .ignoresSafeArea(edges: .top)
     }
 
 
@@ -81,7 +82,16 @@ struct OnboardingPageView: View {
         }
     }
 
-   
+    private var videoSize: (width: CGFloat, height: CGFloat) {
+
+        var h = (WindowSize.width * 6) / 4
+        h = min(h, WindowSize.height - 200)
+
+        let w = (h / 6) * 4
+
+        return (w, h)
+    }
+    
     private var videoSection: some View {
         ZStack(alignment: .bottom) {
 
@@ -98,9 +108,9 @@ struct OnboardingPageView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: UIScreen.main.bounds.height * 0.15)
+            .frame(height: videoSize.height * 0.25)
         }
-        .frame(height: UIScreen.main.bounds.height * 0.6)
+        .frame(height: videoSize.height)
     }
 
     
@@ -110,14 +120,13 @@ struct OnboardingPageView: View {
 
                 if page.isRatingPage {
                     ratingView
-                        .padding(.top, 40)
                 } else {
                     videoSection
                 }
 
                 Spacer()
 
-                titleView
+                titleView.padding(.top, -40)
 
                 if !page.description.isEmpty {
                     descriptionView

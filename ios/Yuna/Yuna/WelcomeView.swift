@@ -8,15 +8,15 @@ struct WelcomeView: View {
 
     private let pages: [OnboardingPage] = [
         OnboardingPage(
-            title: NSLocalizedString("Smart AI Editing", comment: "") + ",\n" +
-                   NSLocalizedString("Stunning Slideshow Videos", comment: ""),
+            title: NSLocalizedString("Your AI Companion", comment: "") + ",\n" +
+                   NSLocalizedString("Anytime You Need", comment: ""),
             description: "",
             videoName: "onboarding_1",
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("Premium Assets & Music", comment: "") + "\n" +
-                   NSLocalizedString("Perfect for Every Edit", comment: ""),
+            title: NSLocalizedString("Private Conversations", comment: "") + "\n" +
+                   NSLocalizedString("Just For You", comment: ""),
             description: "",
             videoName: "onboarding_2",
             isFinal: false
@@ -31,8 +31,8 @@ struct WelcomeView: View {
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("Create Like a Pro", comment: "") + "\n" +
-                   NSLocalizedString("Unlock Your Potential", comment: ""),
+            title: NSLocalizedString("Unlimited Talks", comment: "") + "\n" +
+                   NSLocalizedString("Deeper Connection", comment: ""),
             description: "",
             videoName: "onboarding_3",
             isFinal: true
