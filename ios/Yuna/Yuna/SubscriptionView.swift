@@ -1,6 +1,4 @@
 import SwiftUI
-
-import SwiftUI
 import AVKit
 
 // MARK: - Purchase Types
@@ -11,11 +9,10 @@ enum PurchaseType {
     case yearlyDirect
 }
 
-
-
 // MARK: - Paywall View
 struct SubscriptionPaywallView: View {
 
+    @EnvironmentObject var appState: AppState
     @ObservedObject var vm = SubscriptionViewModel.shared
 
     private let bgColor = Color(red: 14/255, green: 20/255, blue: 24/255)
@@ -101,6 +98,79 @@ struct SubscriptionPaywallView: View {
             }
         }
         .background(bgColor)
+        .overlay(alignment: .top) {
+            topBar
+        }
+    }
+
+    // MARK: - Top Bar (Close + Restore + Links)
+    private var topBar: some View {
+        HStack(alignment: .top) {
+
+            // ❌ Close (sol üst)
+            Button {
+                // main view'e dön
+                appState.route = .main   // <- sende route farklıysa değiştir
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(12)
+                    .contentShape(Rectangle())
+            }
+
+            Spacer()
+
+            // Sağ üst linkler
+            VStack(alignment: .trailing, spacing: 10) {
+
+                Button {
+                    // Şimdilik test
+                    print("RESTORE tapped (test)")
+                } label: {
+                    Text("Restore")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white)
+                        .underline()
+                }
+
+                Button {
+                    // Privacy
+                    if let url = URL(string: "https://coreapps.co/privacy") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Text("Privacy Policy")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white)
+                        .underline()
+                }
+
+                Button {
+                    // Terms
+                    if let url = URL(string: "https://coreapps.co/terms") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Text("Terms of Use")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.white)
+                        .underline()
+                }
+            }
+            .padding(.trailing, 18)
+        }
+        .padding(.top, 12) // safe area ile birlikte çalışır
+        .padding(.leading, 10)
+        .padding(.top, safeAreaTopPadding)
+    }
+
+    // Safe area top padding (status bar / notch)
+    private var safeAreaTopPadding: CGFloat {
+        // iOS 26 UIScreen.main kullanmadan:
+        // SwiftUI içinde safe area ölçmek için küçük bir hack: default 0 bırakıp üst padding'i biraz artırmak yeterli.
+        // İstersen bunu GeometryReader ile çok net hale de getiririz.
+        24
     }
 
     // MARK: - Free Trial Toggle
