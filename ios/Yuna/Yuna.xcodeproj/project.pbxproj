@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */; };
+		ED660F352F164C260001CAD3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ED660F342F164C260001CAD3 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		ED6606C62F13AD6E0001CAD3 /* Yuna.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yuna.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		ED660F342F164C260001CAD3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -37,6 +39,7 @@
 		ED6606BD2F13AD6E0001CAD3 = {
 			isa = PBXGroup;
 			children = (
+				ED660F342F164C260001CAD3 /* Localizable.xcstrings */,
 				ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */,
 				ED6606C82F13AD6E0001CAD3 /* Yuna */,
 				ED6606C72F13AD6E0001CAD3 /* Products */,
@@ -97,6 +100,7 @@
 			knownRegions = (
 				en,
 				Base,
+				ja,
 			);
 			mainGroup = ED6606BD2F13AD6E0001CAD3;
 			minimizedProjectReferenceProxies = 1;
@@ -116,6 +120,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */,
+				ED660F352F164C260001CAD3 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -192,6 +197,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
@@ -249,6 +255,7 @@
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -258,6 +265,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Yuna/Yuna.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = AYNQPA34U2;
@@ -293,6 +301,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Yuna/Yuna.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = AYNQPA34U2;
