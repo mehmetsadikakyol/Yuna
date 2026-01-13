@@ -15,8 +15,8 @@ struct WelcomeView: View {
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("Private Conversations", comment: "") + "\n" +
-                   NSLocalizedString("Just For You", comment: ""),
+            title: NSLocalizedString("Talk Freely,", comment: "") + "\n" +
+                   NSLocalizedString("Without Being Cut Off", comment: ""),
             description: "",
             videoName: "onboarding_2",
             isFinal: false
@@ -24,15 +24,15 @@ struct WelcomeView: View {
         OnboardingPage(
             title: NSLocalizedString("Help us improve", comment: ""),
             description:
-                NSLocalizedString("Please support ClipIt by rating and recommending", comment: "") +
+                NSLocalizedString("Please support Yuna by rating and recommending", comment: "") +
                 "\n" +
                 NSLocalizedString("to others on the App Store.", comment: ""),
             videoName: nil,
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("Unlimited Talks", comment: "") + "\n" +
-                   NSLocalizedString("Deeper Connection", comment: ""),
+            title: NSLocalizedString("A Friend That", comment: "") + "\n" +
+                   NSLocalizedString("Feels More Like You", comment: ""),
             description: "",
             videoName: "onboarding_3",
             isFinal: true
