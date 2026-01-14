@@ -79,7 +79,7 @@ struct SubscriptionPaywallView: View {
                     price: vm.freeTrialEnabled
                         ? AppRepo.priceTrialWeekly + " due today"
                         : AppRepo.priceWeeklyDirect + "/week",
-                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect
+                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect, isPopular: true
                 )
                 .onTapGesture {
                     vm.selectWeekly()
@@ -91,7 +91,7 @@ struct SubscriptionPaywallView: View {
                     price: vm.freeTrialEnabled
                         ? "Then " + AppRepo.priceYearly + "/year"
                         : AppRepo.priceYearlyDirect + "/year",
-                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect
+                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect, isPopular: false
                 )
                 .onTapGesture {
                     vm.selectYearly()
@@ -245,28 +245,56 @@ struct SubscriptionPaywallView: View {
     }
     
     // MARK: - Plan Row
-    private func planRow(title: String, price: String, selected: Bool) -> some View {
-        HStack {
-            Text(title)
-                .foregroundColor(.white)
-                .font(.system(size: 16, weight: .medium))
+    private func planRow(
+        title: String,
+        price: String,
+        selected: Bool,
+        isPopular: Bool
+    ) -> some View {
 
-            Spacer()
+        ZStack(alignment: .topLeading) {
 
-            Text(price)
-                .foregroundColor(.white.opacity(0.8))
-                .font(.system(size: 14))
+            // 🔹 Ana kart
+            HStack {
+                Text(title)
+                    .foregroundColor(.white)
+                    .font(.system(size: 16, weight: .medium))
+
+                Spacer()
+
+                Text(price)
+                    .foregroundColor(.white.opacity(0.8))
+                    .font(.system(size: 14))
+            }
+            .padding()
+            .contentShape(Rectangle()) // boşluklar da tıklanır
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(selected ? selectedBG : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(
+                        selected ? Color.MidSellColor : Color.gray.opacity(0.5),
+                        lineWidth: 1
+                    )
+            )
+
+            // ⭐ MOST POPULAR BADGE
+            if isPopular {
+                Text("MOST POPULAR")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(Color.init(red: 128/255.0, green: 64/255.0, blue: 255/255.0))
+                    )
+                    // 👇 üst çizgiye bindirme ayarı
+                    .offset(x: 20, y: -10)
+            }
         }
-        .padding()
-        .contentShape(Rectangle()) // ✅ boşluklar dahil tüm satır tıklanır
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(selected ? selectedBG : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(selected ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
-        )
         .padding(.horizontal, 30)
     }
 }
