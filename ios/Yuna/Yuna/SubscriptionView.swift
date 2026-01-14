@@ -2,12 +2,6 @@ import SwiftUI
 import AVKit
 
 // MARK: - Purchase Types
-enum PurchaseType {
-    case weekly
-    case weeklyDirect
-    case yearly
-    case yearlyDirect
-}
 
 // MARK: - Paywall View
 struct SubscriptionPaywallView: View {

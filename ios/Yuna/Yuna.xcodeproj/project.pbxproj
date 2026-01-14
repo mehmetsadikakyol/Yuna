@@ -12,6 +12,7 @@
 		ED660F372F1687C10001CAD3 /* TODO.txt in Resources */ = {isa = PBXBuildFile; fileRef = ED660F362F1687C10001CAD3 /* TODO.txt */; };
 		ED6622BF2F17903A0001CAD3 /* UnityFramework.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED6622BC2F1790230001CAD3 /* UnityFramework.framework */; };
 		ED6622C02F17903A0001CAD3 /* UnityFramework.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = ED6622BC2F1790230001CAD3 /* UnityFramework.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		ED6641D92F184BBC0001CAD3 /* SwiftyStoreKit in Frameworks */ = {isa = PBXBuildFile; productRef = ED6641D82F184BBC0001CAD3 /* SwiftyStoreKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,6 +61,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED6622BF2F17903A0001CAD3 /* UnityFramework.framework in Frameworks */,
+				ED6641D92F184BBC0001CAD3 /* SwiftyStoreKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -123,6 +125,7 @@
 			);
 			name = Yuna;
 			packageProductDependencies = (
+				ED6641D82F184BBC0001CAD3 /* SwiftyStoreKit */,
 			);
 			productName = Yuna;
 			productReference = ED6606C62F13AD6E0001CAD3 /* Yuna.app */;
@@ -153,6 +156,9 @@
 			);
 			mainGroup = ED6606BD2F13AD6E0001CAD3;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				ED6641D72F184BBB0001CAD3 /* XCRemoteSwiftPackageReference "SwiftyStoreKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = ED6606C72F13AD6E0001CAD3 /* Products */;
 			projectDirPath = "";
@@ -444,6 +450,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		ED6641D72F184BBB0001CAD3 /* XCRemoteSwiftPackageReference "SwiftyStoreKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/bizz84/SwiftyStoreKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.16.4;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		ED6641D82F184BBC0001CAD3 /* SwiftyStoreKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ED6641D72F184BBB0001CAD3 /* XCRemoteSwiftPackageReference "SwiftyStoreKit" */;
+			productName = SwiftyStoreKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = ED6606BE2F13AD6E0001CAD3 /* Project object */;
 }
