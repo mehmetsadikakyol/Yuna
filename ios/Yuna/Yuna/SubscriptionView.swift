@@ -18,20 +18,41 @@ struct SubscriptionPaywallView: View {
     private let bgColor = Color(red: 14/255, green: 20/255, blue: 24/255)
     private let selectedBG = Color(red: 28/255, green: 42/255, blue: 47/255)
 
-    var body: some View {
-        ZStack {
+    
+    
+    private var videoSize: (width: CGFloat, height: CGFloat) {
 
+        var h = (WindowSize.width * 5) / 4
+        h = min(h, WindowSize.height - 350)
+
+        let w = (h / 5) * 4
+
+        return (w, h)
+    }
+    
+    
+    var body: some View {
+        ZStack(alignment: .top) {
+
+            Color.appBackgroundColor
+                .ignoresSafeArea()
+            
             // 🎥 Video (safe area dahil)
             LoopingVideoView(videoName: "paywall")
-                .ignoresSafeArea()
-
-            // 🌫 Gradient (%80’den sonra)
+                .ignoresSafeArea(edges: .top)
+                .frame(height: videoSize.height)
+           
             LinearGradient(
-                colors: [.clear, bgColor],
+                gradient: Gradient(stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .clear, location: 0.75),
+                    .init(color: Color.appBackgroundColor, location: 1.0)
+                ]),
                 startPoint: .top,
                 endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            ).frame(height: videoSize.height)
+            
+         
 
             VStack(spacing: 20) {
 
@@ -208,6 +229,7 @@ struct SubscriptionPaywallView: View {
                 .font(.system(size: 22))
         }
         .padding()
+        .contentShape(Rectangle()) // ✅ boşluklar dahil tüm satır tıklanır
         .background(
             RoundedRectangle(cornerRadius: 14)
                 .fill(vm.freeTrialEnabled ? selectedBG : Color.clear)
@@ -236,6 +258,7 @@ struct SubscriptionPaywallView: View {
                 .font(.system(size: 14))
         }
         .padding()
+        .contentShape(Rectangle()) // ✅ boşluklar dahil tüm satır tıklanır
         .background(
             RoundedRectangle(cornerRadius: 14)
                 .fill(selected ? selectedBG : Color.clear)
