@@ -1,4 +1,3 @@
-import UnityFramework
 //
 //  UnityBridge.swift
 //  Yuna
@@ -6,187 +5,223 @@ import UnityFramework
 
 import Foundation
 import UIKit
+import SwiftUI
+import Combine
+import UnityFramework
 import MachO
 import Darwin
 
-final class UnityBridge: NSObject {
+// UnityFramework tarafının beklediği execute header tipi
+#if arch(arm64) || arch(x86_64)
+typealias MachHeader = mach_header_64
+#else
+typealias MachHeader = mach_header
+#endif
+
+@MainActor
+final class UnityBridge: ObservableObject {
 
     static let shared = UnityBridge()
 
+    /// Unity Data bundle id (Unity export’ta Data kısmının bundle id’si)
+    /// Senin dediğin: com.coreapps.yunaunity
+    private let unityDataBundleId = "com.coreapps.yunaunity"
+
     private var ufw: UnityFramework?
-    private var isUnityRunning = false
+    private var unityRootVC: UIViewController?
 
-    // MARK: - Public
+    private init() {}
 
-    /// Start butonunda sadece bunu çağır
-    func startUnity() {
-        if isUnityRunning {
-            showUnity()
+    // MARK: - Public API
+
+    func preloadUnityIfNeeded() {
+        if ufw != nil { return }
+
+        guard let framework = loadUnityFramework() else {
+            print("❌ UnityBridge: UnityFramework.framework bulunamadı.")
             return
         }
 
-        guard let loaded = loadUnityFramework() else {
-            print("❌ UnityBridge: UnityFramework yüklenemedi. startUnity abort.")
-            return
-        }
+        ufw = framework
+        ufw?.setDataBundleId(unityDataBundleId)
 
-        self.ufw = loaded
+        // Unity bazı exportlarda execute header ister
+        ufw?.setExecuteHeader(getExecuteHeader())
 
-        loaded.setExecuteHeader(executeHeaderPtr())
-        loaded.setDataBundleId("com.unity3d.framework")
-
-        loaded.runEmbedded(
-            withArgc: CommandLine.argc,
-            argv: CommandLine.unsafeArgv,
-            appLaunchOpts: nil
-        )
-
-        isUnityRunning = true
-        print("✅ UnityBridge: Unity runEmbedded ok. showUnity çağrılıyor...")
-        showUnity()
+        print("✅ UnityBridge: UnityFramework hazır. dataBundleId=\(unityDataBundleId)")
     }
 
-    /// Unity view’i göster
     func showUnity() {
-        // 🔥 Eğer ufw nil ise burada da yüklemeyi dene
-        if ufw == nil {
-            print("⚠️ UnityBridge: ufw nil. showUnity içinde tekrar yüklemeyi deniyorum...")
-            ufw = loadUnityFramework()
-        }
+        preloadUnityIfNeeded()
 
         guard let ufw else {
-            print("❌ UnityBridge: showUnity çağrıldı ama ufw nil. (Unity hiç yüklenemedi)")
+            print("❌ UnityBridge: showUnity çağrıldı ama ufw nil.")
             return
         }
 
-        guard let unityVC = ufw.appController()?.rootViewController else {
-            print("❌ UnityBridge: Unity rootViewController bulunamadı (appController nil olabilir).")
+        // Unity runEmbedded yalnız 1 kez (appController nil ise)
+        if ufw.appController() == nil {
+            print("✅ UnityBridge: Unity runEmbedded başlatılıyor...")
+            ufw.runEmbedded(
+                withArgc: CommandLine.argc,
+                argv: CommandLine.unsafeArgv,
+                appLaunchOpts: nil
+            )
+        }
+
+        guard let root = ufw.appController()?.rootViewController else {
+            print("❌ UnityBridge: rootViewController alınamadı.")
             return
         }
 
-        unityVC.modalPresentationStyle = .fullScreen
+        unityRootVC = root
 
-        if let top = topViewController() {
-            // Zaten gösteriliyorsa tekrar present etme
-            if top.presentedViewController === unityVC { return }
-            top.present(unityVC, animated: true)
-            print("✅ UnityBridge: Unity VC presented.")
+        // Zaten görünürse tekrar present etme
+        if isUnityAlreadyVisible(unityRoot: root) {
+            print("ℹ️ UnityBridge: Unity zaten görünür (noop).")
+            return
+        }
+
+        guard let presenter = topMostViewController() else {
+            print("❌ UnityBridge: presenter bulunamadı.")
+            return
+        }
+
+        // Crash fix: Unity VC kendi kendini present edemez
+        if presenter === root {
+            print("❌ UnityBridge: presenter == unityRoot, present iptal.")
+            return
+        }
+
+        print("✅ UnityBridge: Unity present ediliyor... presenter=\(type(of: presenter))")
+        presenter.present(root, animated: true)
+    }
+
+    func hideUnity() {
+        guard let unityRootVC else { return }
+
+        if unityRootVC.presentingViewController != nil {
+            unityRootVC.dismiss(animated: true)
         } else {
-            print("❌ UnityBridge: topViewController bulunamadı.")
+            topMostViewController()?.dismiss(animated: true)
         }
     }
 
     func unloadUnity() {
         guard let ufw else { return }
+        print("ℹ️ UnityBridge: unloadUnity çağrıldı.")
         ufw.unloadApplication()
-        isUnityRunning = false
         self.ufw = nil
-        print("✅ UnityBridge: Unity unload.")
+        self.unityRootVC = nil
     }
 
-    // MARK: - Framework loading
+    // MARK: - UnityFramework Loading
 
     private func loadUnityFramework() -> UnityFramework? {
+        let fm = FileManager.default
 
-        // 0) Eğer UnityFramework class zaten RAM’deyse onu dene
-        if let existing = ufw { return existing }
-
-        // 1) App içindeki Frameworks dizini (en sık doğru olan)
-        let builtIn = Bundle.main.builtInPlugInsPath ?? ""
-        let privateFw = Bundle.main.privateFrameworksPath ?? ""
-        let fwDir = Bundle.main.bundlePath + "/Frameworks"
-
-        let candidates = [
-            privateFw + "/UnityFramework.framework",
-            fwDir + "/UnityFramework.framework",
-            builtIn + "/UnityFramework.framework"
-        ]
-
-        for path in candidates {
-            if FileManager.default.fileExists(atPath: path) {
-                print("✅ UnityBridge: UnityFramework bulundu -> \(path)")
-                if let ufw = loadUnityFramework(at: path) {
-                    return ufw
-                } else {
-                    print("❌ UnityBridge: bulundu ama load edilemedi -> \(path)")
-                }
-            } else {
-                // Debug için istersen aç:
-                // print("ℹ️ UnityBridge: yok -> \(path)")
+        // 1) App/Frameworks/UnityFramework.framework
+        if let frameworksURL = Bundle.main.privateFrameworksURL {
+            let ufwURL = frameworksURL.appendingPathComponent("UnityFramework.framework")
+            if fm.fileExists(atPath: ufwURL.path) {
+                return loadUnityFramework(from: ufwURL)
             }
         }
 
-        // 2) Bundle search fallback
-        if let bundlePath = Bundle.main.path(forResource: "UnityFramework", ofType: "framework") {
-            print("✅ UnityBridge: fallback path bulundu -> \(bundlePath)")
-            return loadUnityFramework(at: bundlePath)
+        // 2) Bundle fallback
+        if let ufwURL = Bundle.main.url(forResource: "UnityFramework", withExtension: "framework") {
+            return loadUnityFramework(from: ufwURL)
         }
 
-        print("❌ UnityBridge: UnityFramework.framework hiçbir path’te bulunamadı.")
-        print("ℹ️ Debug: privateFrameworksPath=\(Bundle.main.privateFrameworksPath ?? "nil")")
-        print("ℹ️ Debug: bundlePath=\(Bundle.main.bundlePath)")
         return nil
     }
 
-    private func loadUnityFramework(at path: String) -> UnityFramework? {
-        guard let bundle = Bundle(path: path) else {
-            print("❌ UnityBridge: Bundle(path:) nil -> \(path)")
+    private func loadUnityFramework(from url: URL) -> UnityFramework? {
+        guard let bundle = Bundle(url: url) else {
+            print("❌ UnityBridge: Bundle(url:) failed \(url.path)")
             return nil
         }
 
         if !bundle.isLoaded {
-            do { try bundle.loadAndReturnError() }
-            catch {
-                print("❌ UnityBridge: bundle.load error -> \(error)")
+            do {
+                try bundle.loadAndReturnError()
+            } catch {
+                print("❌ UnityBridge: UnityFramework bundle load error: \(error)")
                 return nil
             }
         }
 
         guard let principal = bundle.principalClass as? UnityFramework.Type else {
-            print("❌ UnityBridge: principalClass UnityFramework.Type değil -> \(path)")
+            print("❌ UnityBridge: principalClass UnityFramework.Type değil.")
             return nil
         }
 
-        return principal.getInstance()
-    }
-
-    // MARK: - Execute header (arm64 fix)
-
-    private func executeHeaderPtr() -> UnsafePointer<MachHeader> {
-        guard let hdr = _dyld_get_image_header(0) else {
-            fatalError("UnityBridge: _dyld_get_image_header(0) nil")
+        guard let framework = principal.getInstance() else {
+            print("❌ UnityBridge: UnityFramework.getInstance() nil döndü.")
+            return nil
         }
-        return UnsafeRawPointer(hdr).assumingMemoryBound(to: MachHeader.self)
+
+        return framework
     }
 
-    // MARK: - Top VC
+    // MARK: - Execute Header (✅ FIXED)
 
-    private func topViewController(base: UIViewController? = nil) -> UIViewController? {
-        let baseVC: UIViewController?
+    /// UnityFramework.setExecuteHeader() için doğru tipte pointer döndürür
+    typealias MachHeader = mach_header_64
 
-        if let base { baseVC = base }
-        else {
-            if let ws = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive }),
-               let key = ws.windows.first(where: { $0.isKeyWindow }) {
-                baseVC = key.rootViewController
-            } else {
-                baseVC = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController
+    private func getExecuteHeader() -> UnsafePointer<MachHeader> {
+        guard let header = _dyld_get_image_header(0) else {
+            fatalError("❌ _dyld_get_image_header(0) returned nil")
+        }
+
+        // mach_header*  -> mach_header_64*
+        return header.withMemoryRebound(to: MachHeader.self, capacity: 1) { $0 }
+    }
+
+    // MARK: - Presenter Helpers
+
+    private func isUnityAlreadyVisible(unityRoot: UIViewController) -> Bool {
+        if unityRoot.presentingViewController != nil { return true }
+        if let top = topMostViewController() {
+            if top === unityRoot { return true }
+            if top.presentedViewController === unityRoot { return true }
+        }
+        return false
+    }
+
+    private func topMostViewController() -> UIViewController? {
+        guard let root = keyWindowRootViewController() else { return nil }
+
+        var top: UIViewController = root
+
+        while true {
+            if let presented = top.presentedViewController {
+                top = presented
+                continue
             }
+            if let nav = top as? UINavigationController, let visible = nav.visibleViewController {
+                top = visible
+                continue
+            }
+            if let tab = top as? UITabBarController, let selected = tab.selectedViewController {
+                top = selected
+                continue
+            }
+            break
         }
 
-        guard let root = baseVC else { return nil }
+        return top
+    }
 
-        if let nav = root as? UINavigationController {
-            return topViewController(base: nav.visibleViewController)
-        }
-        if let tab = root as? UITabBarController, let selected = tab.selectedViewController {
-            return topViewController(base: selected)
-        }
-        if let presented = root.presentedViewController {
-            return topViewController(base: presented)
-        }
-        return root
+    private func keyWindowRootViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+
+        let window = scenes
+            .flatMap { $0.windows }
+            .first(where: { $0.isKeyWindow })
+
+        return window?.rootViewController
     }
 }
