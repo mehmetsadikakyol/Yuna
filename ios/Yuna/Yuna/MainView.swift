@@ -32,7 +32,9 @@ struct MainView: View {
 
                 // Start Button (center)
                 Button {
-                    appState.route = .unity
+                    //appState.route = .unity
+                    UnityBridge.shared.startUnity()
+                    
                 } label: {
                     Text("Start")
                         .font(.system(size: 20, weight: .bold))
