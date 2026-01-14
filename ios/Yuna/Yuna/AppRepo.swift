@@ -67,17 +67,20 @@ class AppRepo {
     static var priceWeekly: String = ""
     static var priceYearly: String = ""
     
-    static var priceWeeklyDirect: String = "9.99"
-    static var priceYearlyDirect: String = "79.99"
+    static var priceWeeklyDirect: String = ""
+    static var priceYearlyDirect: String = ""
     
-    static var priceTrialWeekly: String = "0"
-    static var priceTrialYearly: String = "0"
+    static var priceTrialWeekly: String = ""
+    static var priceTrialYearly: String = ""
+
     
-    static var purchaseWeekly: String = ""
-    static var purchaseWeeklyDirect: String = ""
+    static let appBundleId = "com.coreapps.yuna"
     
-    static var purchaseYearly: String = ""
-    static var purchaseYearlyDirect: String = ""
+    static let purchaseWeekly = "weekly"
+    static let purchaseYearly = "yearly"
+    
+    static let purchaseWeeklyDirect = "weeklydirect"
+    static let purchaseYearlyDirect = "yearlydirect"
     
 
     public static var checkingProUser = false
@@ -232,6 +235,47 @@ class AppRepo {
         SwiftyStoreKit.verifyReceipt(using: appleValidator, completion: completion)
     }
     
+    static func verifySubs(_ receipt:ReceiptInfo, _ productId:String, _ expireSaveKey:String) -> VerifySubscriptionResult
+    {
+        let purchaseResult = SwiftyStoreKit.verifySubscription(
+            ofType: .autoRenewable,
+            productId: productId,
+            inReceipt: receipt)
+        
+        
+        switch purchaseResult {
+        case .purchased(let expiryDate, let items):
+            print("product is valid until \(expiryDate)\n\(items)\n")
+            
+                let savedExpiry = UserDefaults.standard.object(forKey: expireSaveKey) as? Date
+
+                // Eğer mevcut kayıt yoksa veya yeni tarih daha ileri ise güncelle
+                if savedExpiry == nil {
+                    UserDefaults.standard.set(expiryDate, forKey: expireSaveKey)
+                } else if expiryDate > savedExpiry! {
+                    UserDefaults.standard.set(expiryDate, forKey: expireSaveKey)
+                }
+            
+            
+        case .expired(let expiryDate, let items):
+            print("product is expired since \(expiryDate)\n\(items)\n")
+            
+            if UserDefaults.standard.object(forKey: expireSaveKey) != nil {
+                UserDefaults.standard.removeObject(forKey: expireSaveKey)
+            }
+            
+            
+            
+        case .notPurchased:
+            print("This product has never been purchased")
+            
+            
+            
+        }
+        
+        return purchaseResult
+        
+    }
     
     static func verifyReceiptAndSubs() async -> Bool {
         await withCheckedContinuation { continuation in
@@ -241,101 +285,81 @@ class AppRepo {
                 case .success(let receipt):
                     
                     // weekly
-                    let productIdWeekly = ProjectEditViewController.appBundleId + "." + ProjectEditViewController.purchaseWeekly
-                    let purchaseResultWeekly = SubscriptionViewController.verifySubs(receipt, productIdWeekly, "lastWeeklyProExpiryDate")
+                    let productIdWeekly = AppRepo.appBundleId + "." + AppRepo.purchaseWeekly
+                    let purchaseResultWeekly = AppRepo.verifySubs(receipt, productIdWeekly, "lastWeeklyProExpiryDate")
                     
                     switch purchaseResultWeekly {
                     case .purchased(let expiryDate, let items):
-                        ProjectEditViewController.weeklyPremiumStatus = .premium
-                        ProjectEditViewController.weeklyPurchasedBefore = true
+                        AppRepo.weeklyPremiumStatus = .premium
+                        AppRepo.weeklyPurchasedBefore = true
                     case .expired(let expiryDate, let items):
-                        if (ProjectEditViewController.weeklyPremiumStatus == .initial) {
-                            ProjectEditViewController.weeklyPremiumStatus = .free
-                            ProjectEditViewController.weeklyPurchasedBefore = true
+                        if (AppRepo.weeklyPremiumStatus == .initial) {
+                            AppRepo.weeklyPremiumStatus = .free
+                            AppRepo.weeklyPurchasedBefore = true
                         }
                     case .notPurchased:
-                        if (ProjectEditViewController.weeklyPremiumStatus == .initial){
-                            ProjectEditViewController.weeklyPremiumStatus = .free
+                        if (AppRepo.weeklyPremiumStatus == .initial){
+                            AppRepo.weeklyPremiumStatus = .free
                         }
                     }
                     
                     // weekly direct
-                    let productIdWeeklyDirect = ProjectEditViewController.appBundleId + "." + ProjectEditViewController.purchaseWeeklyDirect
-                    let purchaseResultWeeklyDirect = SubscriptionViewController.verifySubs(receipt, productIdWeeklyDirect, "lastWeeklyDirectProExpiryDate")
+                    let productIdWeeklyDirect = AppRepo.appBundleId + "." + AppRepo.purchaseWeeklyDirect
+                    let purchaseResultWeeklyDirect = AppRepo.verifySubs(receipt, productIdWeeklyDirect, "lastWeeklyDirectProExpiryDate")
                     
                     switch purchaseResultWeeklyDirect {
                     case .purchased(let expiryDate, let items):
-                        ProjectEditViewController.weeklyDirectPremiumStatus = .premium
-                        ProjectEditViewController.weeklyDirectPurchasedBefore = true
+                        AppRepo.weeklyDirectPremiumStatus = .premium
+                        AppRepo.weeklyDirectPurchasedBefore = true
                     case .expired(let expiryDate, let items):
-                        if (ProjectEditViewController.weeklyDirectPremiumStatus == .initial) {
-                            ProjectEditViewController.weeklyDirectPremiumStatus = .free
-                            ProjectEditViewController.weeklyDirectPurchasedBefore = true
+                        if (AppRepo.weeklyDirectPremiumStatus == .initial) {
+                            AppRepo.weeklyDirectPremiumStatus = .free
+                            AppRepo.weeklyDirectPurchasedBefore = true
                         }
                     case .notPurchased:
-                        if (ProjectEditViewController.weeklyDirectPremiumStatus == .initial){
-                            ProjectEditViewController.weeklyDirectPremiumStatus = .free
+                        if (AppRepo.weeklyDirectPremiumStatus == .initial){
+                            AppRepo.weeklyDirectPremiumStatus = .free
                         }
                     }
                     
                     // yearly
-                    let productIdYearly = ProjectEditViewController.appBundleId + "." + ProjectEditViewController.purchaseYearly
-                    let purchaseResultYearly = SubscriptionViewController.verifySubs(receipt, productIdYearly, "lastYearlyProExpiryDate")
+                    let productIdYearly = AppRepo.appBundleId + "." + AppRepo.purchaseYearly
+                    let purchaseResultYearly = AppRepo.verifySubs(receipt, productIdYearly, "lastYearlyProExpiryDate")
                     
                     switch purchaseResultYearly {
                     case .purchased(let expiryDate, let items):
-                        ProjectEditViewController.yearlyPremiumStatus = .premium
-                        ProjectEditViewController.yearlyPurchasedBefore = true
+                        AppRepo.yearlyPremiumStatus = .premium
+                        AppRepo.yearlyPurchasedBefore = true
                     case .expired(let expiryDate, let items):
-                        if (ProjectEditViewController.yearlyPremiumStatus == .initial) {
-                            ProjectEditViewController.yearlyPremiumStatus = .free
-                            ProjectEditViewController.yearlyPurchasedBefore = true
+                        if (AppRepo.yearlyPremiumStatus == .initial) {
+                            AppRepo.yearlyPremiumStatus = .free
+                            AppRepo.yearlyPurchasedBefore = true
                         }
                     case .notPurchased:
-                        if (ProjectEditViewController.yearlyPremiumStatus == .initial){
-                            ProjectEditViewController.yearlyPremiumStatus = .free
+                        if (AppRepo.yearlyPremiumStatus == .initial){
+                            AppRepo.yearlyPremiumStatus = .free
                         }
                     }
                     
                     // yearly direct
-                    let productIdYearlyDirect = ProjectEditViewController.appBundleId + "." + ProjectEditViewController.purchaseYearlyDirect
-                    let purchaseResultYearlyDirect = SubscriptionViewController.verifySubs(receipt, productIdYearlyDirect, "lastYearlyDirectProExpiryDate")
+                    let productIdYearlyDirect = AppRepo.appBundleId + "." + AppRepo.purchaseYearlyDirect
+                    let purchaseResultYearlyDirect = AppRepo.verifySubs(receipt, productIdYearlyDirect, "lastYearlyDirectProExpiryDate")
                     
                     switch purchaseResultYearlyDirect {
                     case .purchased(let expiryDate, let items):
-                        ProjectEditViewController.yearlyDirectPremiumStatus = .premium
-                        ProjectEditViewController.yearlyDirectPurchasedBefore = true
+                        AppRepo.yearlyDirectPremiumStatus = .premium
+                        AppRepo.yearlyDirectPurchasedBefore = true
                     case .expired(let expiryDate, let items):
-                        if (ProjectEditViewController.yearlyDirectPremiumStatus == .initial) {
-                            ProjectEditViewController.yearlyDirectPremiumStatus = .free
-                            ProjectEditViewController.yearlyDirectPurchasedBefore = true
+                        if (AppRepo.yearlyDirectPremiumStatus == .initial) {
+                            AppRepo.yearlyDirectPremiumStatus = .free
+                            AppRepo.yearlyDirectPurchasedBefore = true
                         }
                     case .notPurchased:
-                        if (ProjectEditViewController.yearlyDirectPremiumStatus == .initial){
-                            ProjectEditViewController.yearlyDirectPremiumStatus = .free
+                        if (AppRepo.yearlyDirectPremiumStatus == .initial){
+                            AppRepo.yearlyDirectPremiumStatus = .free
                         }
                     }
-                    
-                    // monthly
-                    let productIdMonthly = ProjectEditViewController.appBundleId + "." + ProjectEditViewController.purchaseMonthly
-                    let purchaseResultMonthly = SubscriptionViewController.verifySubs(receipt, productIdMonthly, "lastMonthlyProExpiryDate")
-                    
-                    switch purchaseResultMonthly {
-                    case .purchased(let expiryDate, let items):
-                        ProjectEditViewController.monthlyPremiumStatus = .premium
-                        ProjectEditViewController.monthlyPurchasedBefore = true
-                    case .expired(let expiryDate, let items):
-                        if (ProjectEditViewController.monthlyPremiumStatus == .initial) {
-                            ProjectEditViewController.monthlyPremiumStatus = .free
-                            ProjectEditViewController.monthlyPurchasedBefore = true
-                        }
-                    case .notPurchased:
-                        if (ProjectEditViewController.monthlyPremiumStatus == .initial){
-                            ProjectEditViewController.monthlyPremiumStatus = .free
-                        }
-                    }
-                    
-                    
+                 
                     continuation.resume(returning: true) // ✅ Başarılı
                     
                     
@@ -347,6 +371,187 @@ class AppRepo {
             }
         }
     }
+    
+    static public func isProUserFastQueryWithoutCheck() -> Bool
+    {
+        
+        if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
+            if Date() < expiry {
+                return true
+            }
+        }
+            
+            
+        if (AppRepo.weeklyPremiumStatus == .premium ||
+            AppRepo.yearlyPremiumStatus == .premium ||
+            AppRepo.yearlyDirectPremiumStatus == .premium ||
+            AppRepo.weeklyDirectPremiumStatus == .premium)
+        {
+            return true
+        }
+        
+        return false
+    }
+        
+        
+    static public func isProUser() async -> Bool
+    {
+        // test_premium
+        //AppRepo.weeklyPremiumStatus = .premium
+        
+        if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
+            if Date() < expiry {
+                return true
+            }
+        }
+            
+        if (AppRepo.weeklyPremiumStatus == .premium ||
+            AppRepo.yearlyPremiumStatus == .premium ||
+            AppRepo.yearlyDirectPremiumStatus == .premium ||
+            AppRepo.weeklyDirectPremiumStatus == .premium)
+        {
+            return true
+        }
+        
+        if (AppRepo.weeklyPremiumStatus == .free &&
+            AppRepo.yearlyPremiumStatus == .free &&
+            AppRepo.yearlyDirectPremiumStatus == .free &&
+            AppRepo.weeklyDirectPremiumStatus == .free)
+        {
+            return false
+        }
+        
+        if (AppRepo.priceWeekly == "" &&
+            AppRepo.priceYearly == "")
+        {
+            await AppRepo.checkPrices()
+        }
+        
+        // .error || .initial
+        if (AppRepo.weeklyPremiumStatus == .initial &&
+            AppRepo.yearlyPremiumStatus == .initial &&
+            AppRepo.yearlyDirectPremiumStatus == .initial &&
+            AppRepo.weeklyDirectPremiumStatus == .initial)
+        {
+            await AppRepo.checkProUser()
+        }
+        
+        if (AppRepo.weeklyPremiumStatus == .premium ||
+            AppRepo.yearlyPremiumStatus == .premium ||
+            AppRepo.yearlyDirectPremiumStatus == .premium ||
+            AppRepo.weeklyDirectPremiumStatus == .premium)
+        {
+            return true
+        }
+        
+        return false
+        
+    }
+    
+    static public func checkPrices() async {
+
+        await getInfo(AppRepo.purchaseWeekly)
+        
+        await getInfo(AppRepo.purchaseWeeklyDirect)
+        
+        await getInfo(AppRepo.purchaseYearly)
+        
+        await getInfo(AppRepo.purchaseYearlyDirect)
+        
+    }
+    
+    static func getInfo(_ purchase: String) async {
+        await withCheckedContinuation { continuation in
+            
+            SwiftyStoreKit.retrieveProductsInfo([AppRepo.appBundleId + "." + purchase]) { result in
+                
+                if let product = result.retrievedProducts.first {
+                    
+                    let price = product.price as NSDecimalNumber  // Ürünün fiyatını al
+                    
+                    // Para birimi formatlayıcı
+                    let formatter = NumberFormatter()
+                    formatter.numberStyle = .currency
+                    formatter.locale = product.priceLocale  // Kullanıcının bölgesine uygun format
+                    
+                    
+                    let priceString = product.localizedPrice!
+                    
+                    
+                    if (purchase == AppRepo.purchaseWeekly)
+                    {
+                        AppRepo.priceWeekly = priceString
+                        
+                        if let introPrice = product.introductoryPrice {
+                            if let trialPrice = introPrice.localizedPrice
+                            {
+                                AppRepo.priceTrialWeekly = trialPrice
+                                AppRepo.priceTrialWeeklyDecimal = introPrice.price as NSDecimalNumber
+                            }
+                        }
+                        
+                        
+                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
+                        {
+                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
+                        }*/
+                        
+                    }
+                    else if (purchase == AppRepo.purchaseWeeklyDirect)
+                    {
+                        AppRepo.priceWeeklyDirect = priceString
+                        
+                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
+                        {
+                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
+                        }*/
+                        
+                    }
+                    else if (purchase == AppRepo.purchaseYearly)
+                    {
+                        AppRepo.priceYearly = priceString
+                        
+                        if let introPrice = product.introductoryPrice {
+                            if let trialPrice = introPrice.localizedPrice
+                            {
+                                AppRepo.priceTrialYearly = trialPrice
+                                AppRepo.priceTrialYearlyDecimal = introPrice.price as NSDecimalNumber
+                            }
+                        }
+                        
+                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
+                        {
+                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
+                        }*/
+                        
+                    }
+                    else if (purchase == AppRepo.purchaseYearlyDirect)
+                    {
+                        AppRepo.priceYearlyDirect = priceString
+                        
+                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
+                        {
+                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
+                        }*/
+                        
+                    }
+                    
+                    
+                } else if let invalidProductId = result.invalidProductIDs.first {
+                    
+                    print(invalidProductId)
+                    // invalidProductId
+                } else {
+                    let errorString = result.error?.localizedDescription ?? "Unknown error. Please contact support"
+                    print(errorString)
+                }
+                
+                continuation.resume()
+            }
+        }
+    }
+    
+    
     
 
 }

@@ -71,7 +71,7 @@ struct SubscriptionPaywallView: View {
                 planRow(
                     title: "Weekly",
                     price: vm.freeTrialEnabled
-                        ? "Then " + AppRepo.priceYearly + "/week"
+                        ? "Then " + AppRepo.priceWeekly + "/week"
                         : AppRepo.priceWeeklyDirect + "/week",
                     selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect, isPopular: true, isTrialEnabled: vm.freeTrialEnabled
                 )
