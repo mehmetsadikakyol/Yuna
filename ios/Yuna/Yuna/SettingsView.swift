@@ -11,12 +11,10 @@ struct SettingsView: View {
     @State private var showShareSheet = false
 
     // MARK: - URLs (şimdilik placeholder)
-    private let termsURL = URL(string: "https://coreapps.co/terms")!
-    private let privacyURL = URL(string: "https://coreapps.co/privacy")!
-    private let tutorialsURL = URL(string: "https://coreapps.co/tutorials")!
-
+    private let termsURL = URL(string: "https://yuna.coreapps.co/terms-of-use.html")!
+    private let privacyURL = URL(string: "https://yuna.coreapps.co/privacy-policy.html")!
+   
     /// Paylaşılacak link (App Store linkini sonra koyarsın)
-    private let shareURL = URL(string: "https://apps.apple.com")!
 
     var body: some View {
         ZStack {
@@ -152,22 +150,20 @@ struct SettingsView: View {
 
     // MARK: - Actions
     private func requestReview() {
-        if let scene = UIApplication.shared.connectedScenes
-            .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
-            SKStoreReviewController.requestReview(in: scene)
-        }
+      
+        var components = URLComponents(url: shareURL, resolvingAgainstBaseURL: false)
+
+        components?.queryItems = [URLQueryItem(name: "action", value: "write-review")]
+
+        guard let writeReviewURL = components?.url else {
+        return}
+        UIApplication.shared.open(writeReviewURL)
     }
 
     private func openMail() {
-        // En basit yöntem: Mail app’i açar. (MailCompose eklemek istersen sonra ekleriz.)
-        let email = "support@coreapps.co"
-        let subject = "Yuna Support"
-        let body = ""
-        let urlString =
-        "mailto:\(email)?subject=\(subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&body=\(body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
-
-        if let url = URL(string: urlString) {
-            UIApplication.shared.open(url)
+        let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+        if let emailURL = URL(string: "mailto:support@clipit.is?subject=Yuna%20Review%20-%20V.\(appVersion)") {
+            UIApplication.shared.open(emailURL, options: [:], completionHandler: nil)
         }
     }
 }
