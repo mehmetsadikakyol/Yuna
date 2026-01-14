@@ -5,10 +5,9 @@ final class UnityBridge: NSObject {
 
     static let shared = UnityBridge()
 
-    private var ufw: UnityFramework!
+    private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
 
-    // Unity daha önce başlatıldı mı?
     private var isInitialized: Bool { ufw != nil }
 
     // MARK: - Public API
@@ -22,12 +21,28 @@ final class UnityBridge: NSObject {
         guard let ufw else { return }
 
         // Unity root view controller’ını al
-        let unityVC = ufw.appController()?.rootViewController
-        unityVC?.modalPresentationStyle = .fullScreen
-
-        if let unityVC {
-            presenter.present(unityVC, animated: true)
+        guard let unityVC = ufw.appController()?.rootViewController else {
+            print("❌ UnityBridge: unity rootViewController nil")
+            return
         }
+
+        // ✅ 1) Presenter zaten Unity ise (topMost bazen Unity döner) -> present etme
+        if presenter === unityVC {
+            print("⚠️ UnityBridge: presenter Unity VC, tekrar present etmiyorum.")
+            return
+        }
+
+        // ✅ 2) Unity zaten ekranda mı? -> tekrar present etme
+        if presenter.presentedViewController === unityVC {
+            print("⚠️ UnityBridge: Unity zaten presented, tekrar etmiyorum.")
+            return
+        }
+
+        // ✅ 3) Başka bir VC present edilmişse, onun üstünden present et
+        let safePresenter = presenter.topMostPresented()
+
+        unityVC.modalPresentationStyle = .fullScreen
+        safePresenter.present(unityVC, animated: true)
     }
 
     /// Unity’den çık (native'e dön)
@@ -39,73 +54,83 @@ final class UnityBridge: NSObject {
     // MARK: - Init Unity
 
     private func initUnity() {
-        // host window’u yakala (SwiftUI app’de window’a ihtiyacımız var)
         hostWindow = UIApplication.shared
             .connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .first(where: { $0.isKeyWindow })
 
-        guard let hostWindow else {
+        guard hostWindow != nil else {
             print("❌ UnityBridge: hostWindow bulunamadı.")
             return
         }
 
-  
-        self.ufw = loadUnityFramework()!
+        guard let framework = loadUnityFramework() else {
+            print("❌ UnityBridge: UnityFramework yüklenemedi.")
+            return
+        }
 
-        // Unity data bundle id (Unity export ile uyumlu olmalı)
-        ufw.setDataBundleId("com.unity3d.framework")
+        self.ufw = framework
 
-        // Unity’yi native app içinde başlat
-        ufw.runEmbedded(
+        // Unity data bundle id
+        // (Sende şu an bu değer çalışıyor, aynen bırakıyorum.)
+        framework.setDataBundleId("com.unity3d.framework")
+
+        framework.runEmbedded(
             withArgc: CommandLine.argc,
             argv: CommandLine.unsafeArgv,
             appLaunchOpts: nil
         )
     }
-  
-        private func unityFrameworkURL() -> URL? {
-            // Embedded frameworks genelde burada olur
-            if let url = Bundle.main.privateFrameworksURL?
-                .appendingPathComponent("UnityFramework.framework") {
-                return url
-            }
+
+    // MARK: - Framework Loading
+
+    private func unityFrameworkURL() -> URL? {
+        Bundle.main.privateFrameworksURL?
+            .appendingPathComponent("UnityFramework.framework")
+    }
+
+    private func loadUnityFramework() -> UnityFramework? {
+        if let ufw { return ufw }
+
+        guard let fwURL = unityFrameworkURL() else {
+            print("❌ UnityBridge: privateFrameworksURL yok (frameworks klasörü bulunamadı)")
             return nil
         }
 
-        func loadUnityFramework() -> UnityFramework? {
-            if let ufw { return ufw }
-
-            guard let fwURL = unityFrameworkURL() else {
-                print("❌ UnityBridge: privateFrameworksURL yok (frameworks klasörü bulunamadı)")
-                return nil
-            }
-
-            let bundle = Bundle(url: fwURL)
-            if bundle == nil {
-                print("❌ UnityBridge: Bundle(url:) failed -> \(fwURL.path)")
-                return nil
-            }
-
-            if bundle?.isLoaded == false {
-                do {
-                    try bundle?.load()
-                } catch {
-                    print("❌ UnityBridge: bundle.load() error:", error)
-                    return nil
-                }
-            }
-
-            // UnityFramework principal class
-            guard let principalClass = bundle?.principalClass as? UnityFramework.Type else {
-                print("❌ UnityBridge: principalClass UnityFramework.Type değil")
-                return nil
-            }
-
-            let framework = principalClass.getInstance()
-            self.ufw = framework
-            return framework
+        guard let bundle = Bundle(url: fwURL) else {
+            print("❌ UnityBridge: Bundle(url:) failed -> \(fwURL.path)")
+            return nil
         }
-    
+
+        if !bundle.isLoaded {
+            do {
+                try bundle.loadAndReturnError()
+            } catch {
+                print("❌ UnityBridge: bundle.load() error:", error)
+                return nil
+            }
+        }
+
+        guard let principalClass = bundle.principalClass as? UnityFramework.Type else {
+            print("❌ UnityBridge: principalClass UnityFramework.Type değil")
+            return nil
+        }
+
+        let framework = principalClass.getInstance()
+        self.ufw = framework
+        return framework
+    }
+}
+
+// MARK: - Helpers
+
+private extension UIViewController {
+    func topMostPresented() -> UIViewController {
+        var vc: UIViewController = self
+        while let presented = vc.presentedViewController {
+            vc = presented
+        }
+        return vc
+    }
 }
