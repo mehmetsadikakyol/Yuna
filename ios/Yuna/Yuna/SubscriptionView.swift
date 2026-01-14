@@ -208,7 +208,10 @@ struct SubscriptionPaywallView: View {
                 .font(.system(size: 22))
         }
         .padding()
-        .background(vm.freeTrialEnabled ? selectedBG : Color.clear)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(vm.freeTrialEnabled ? selectedBG : Color.clear)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 14)
                 .stroke(vm.freeTrialEnabled ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
@@ -218,7 +221,7 @@ struct SubscriptionPaywallView: View {
             vm.toggleFreeTrial()
         }
     }
-
+    
     // MARK: - Plan Row
     private func planRow(title: String, price: String, selected: Bool) -> some View {
         HStack {
@@ -233,7 +236,10 @@ struct SubscriptionPaywallView: View {
                 .font(.system(size: 14))
         }
         .padding()
-        .background(selected ? selectedBG : Color.clear)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(selected ? selectedBG : Color.clear)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 14)
                 .stroke(selected ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
