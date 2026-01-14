@@ -14,8 +14,8 @@ final class SubscriptionViewModel: ObservableObject {
     }
 
     // MARK: - UI State
-    @Published var selectedPurchaseType: PurchaseType = .weekly
-    @Published var freeTrialEnabled: Bool = true
+    @Published var selectedPurchaseType: PurchaseType = .weeklyDirect
+    @Published var freeTrialEnabled: Bool = false
     @Published var isLoading: Bool = false
     @Published var showAlert: Bool = false
     @Published var alertTitle: String = ""

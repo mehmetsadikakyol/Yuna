@@ -11,11 +11,11 @@ class AppRepo {
     static var priceWeekly: String = ""
     static var priceYearly: String = ""
     
-    static var priceWeeklyDirect: String = ""
-    static var priceYearlyDirect: String = ""
+    static var priceWeeklyDirect: String = "9.99"
+    static var priceYearlyDirect: String = "79.99"
     
-    static var priceTrialWeekly: String = ""
-    static var priceTrialYearly: String = ""
+    static var priceTrialWeekly: String = "0"
+    static var priceTrialYearly: String = "0"
     
     static var purchaseWeekly: String = ""
     static var purchaseWeeklyDirect: String = ""
