@@ -551,7 +551,95 @@ class AppRepo {
         }
     }
     
+    static func showMessage(question: String, text: String, showCancel: Bool, completion:@escaping (_ result: Bool)->Void)
+    {
+        
+        let alert = AVmixAlertViewController(
+            title: question,
+            message: text,
+            showCancel: showCancel,
+            okColor: UIColor.init(red: 0.0 / 255.0, green: 202.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0),
+            cancelColor: UIColor.init(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
+        ) { result in
+            if result {
+                completion(true)
+            } else {
+                completion(false)
+            }
+        }
+        if let topVC = UIApplication.shared.topMostViewController() {
+            topVC.present(alert, animated: true)
+        }
+        
+        
+        
+    }
     
+    static func restorePurchases() {
+        
+        SwiftyStoreKit.restorePurchases(atomically: true) { results in
+            
+            for purchase in results.restoredPurchases where purchase.needsFinishTransaction {
+                // Deliver content from server, then:
+                SwiftyStoreKit.finishTransaction(purchase.transaction)
+            }
+            
+            if results.restoreFailedPurchases.count > 0 {
+                print("Restore Failed: \(results.restoreFailedPurchases)")
+                
+                DispatchQueue.main.async {
+                    
+                    
+                    
+                    self.showMessage(question: NSLocalizedString("Restore failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
+                        
+                        //self.safeExit()
+                        //ProgressHUD.dismiss()
+                    })
+                    
+                    
+                }
+                
+            } else if results.restoredPurchases.count > 0 {
+                print("Restore Success: \(results.restoredPurchases)")
+                
+                DispatchQueue.main.async {
+                    
+                     
+                    self.showMessage(question: NSLocalizedString("Purchases Restored", comment: ""), text: NSLocalizedString("All purchases have been restored.", comment: ""), showCancel: false, completion:  { (result) in
+                        
+                        //self.safeExit()
+                        
+                        //ProgressHUD.dismiss()
+                    })
+                    
+                    Task {
+                        await AppRepo.checkProUser()
+                       }
+                    
+                    
+                    
+                }
+                
+            } else {
+                print("Nothing to Restore")
+                
+                DispatchQueue.main.async {
+                    
+                    
+                    self.showMessage(question: NSLocalizedString("Nothing to restore", comment: ""), text: NSLocalizedString("No previous purchases were found.", comment: ""), showCancel: false, completion:  { (result) in
+                        //self.safeExit()
+                        
+                        //ProgressHUD.dismiss()
+                    })
+                    
+                    
+                }
+                
+                
+            }
+        }
+    }
     
 
 }

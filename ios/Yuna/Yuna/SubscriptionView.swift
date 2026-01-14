@@ -140,8 +140,7 @@ struct SubscriptionPaywallView: View {
             VStack(alignment: .trailing, spacing: 10) {
 
                 Button {
-                    // Şimdilik test
-                    print("RESTORE tapped (test)")
+                    AppRepo.restorePurchases()
                 } label: {
                     Text("Restore")
                         .font(.system(size: 14, weight: .regular))
