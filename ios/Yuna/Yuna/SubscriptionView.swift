@@ -15,7 +15,7 @@ struct SubscriptionPaywallView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject var vm = SubscriptionViewModel.shared
 
-    private let bgColor = Color(red: 14/255, green: 20/255, blue: 24/255)
+    private let bgColor = Color.appBackgroundColor
     private let selectedBG = Color(red: 28/255, green: 42/255, blue: 47/255)
 
     
@@ -107,7 +107,7 @@ struct SubscriptionPaywallView: View {
                         .frame(maxWidth: .infinity, minHeight: 60)
                         .background(
                             LinearGradient(
-                                colors: [.yellow, .orange, .pink],
+                                colors: [.SellColor1, .SellColor2, .SellColor3],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -225,7 +225,7 @@ struct SubscriptionPaywallView: View {
             Spacer()
 
             Image(systemName: vm.freeTrialEnabled ? "checkmark.circle.fill" : "circle")
-                .foregroundColor(vm.freeTrialEnabled ? .green : .gray)
+                .foregroundColor(vm.freeTrialEnabled ? Color.MidSellColor : .gray)
                 .font(.system(size: 22))
         }
         .padding()
@@ -236,7 +236,7 @@ struct SubscriptionPaywallView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(vm.freeTrialEnabled ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
+                .stroke(vm.freeTrialEnabled ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
         )
         .padding(.horizontal, 30)
         .onTapGesture {
@@ -265,7 +265,7 @@ struct SubscriptionPaywallView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(selected ? Color.green : Color.gray.opacity(0.5), lineWidth: 1)
+                .stroke(selected ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
         )
         .padding(.horizontal, 30)
     }
