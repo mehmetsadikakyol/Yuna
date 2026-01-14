@@ -15,6 +15,7 @@ struct SettingsView: View {
     private let privacyURL = URL(string: "https://yuna.coreapps.co/privacy-policy.html")!
    
     /// Paylaşılacak link (App Store linkini sonra koyarsın)
+    private let shareURL = URL(string: "https://apps.apple.com/app/id6757748187")!
 
     var body: some View {
         ZStack {
