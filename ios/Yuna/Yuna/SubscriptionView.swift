@@ -45,7 +45,7 @@ struct SubscriptionPaywallView: View {
             LinearGradient(
                 gradient: Gradient(stops: [
                     .init(color: .clear, location: 0.0),
-                    .init(color: .clear, location: 0.75),
+                    .init(color: .clear, location: 0.65),
                     .init(color: Color.appBackgroundColor, location: 1.0)
                 ]),
                 startPoint: .top,
@@ -77,9 +77,9 @@ struct SubscriptionPaywallView: View {
                 planRow(
                     title: "Weekly",
                     price: vm.freeTrialEnabled
-                        ? AppRepo.priceTrialWeekly + " due today"
+                        ? "Then " + AppRepo.priceYearly + "/week"
                         : AppRepo.priceWeeklyDirect + "/week",
-                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect, isPopular: true
+                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect, isPopular: true, isTrialEnabled: vm.freeTrialEnabled
                 )
                 .onTapGesture {
                     vm.selectWeekly()
@@ -91,7 +91,7 @@ struct SubscriptionPaywallView: View {
                     price: vm.freeTrialEnabled
                         ? "Then " + AppRepo.priceYearly + "/year"
                         : AppRepo.priceYearlyDirect + "/year",
-                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect, isPopular: false
+                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect, isPopular: false, isTrialEnabled: vm.freeTrialEnabled
                 )
                 .onTapGesture {
                     vm.selectYearly()
@@ -209,8 +209,8 @@ struct SubscriptionPaywallView: View {
                         .foregroundColor(.white)
 
                     Text(AppRepo.priceTrialWeekly + " due today")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.7))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.yellow)
                 } else {
                     Text("Not sure yet?")
                         .font(.system(size: 16, weight: .medium))
@@ -249,12 +249,12 @@ struct SubscriptionPaywallView: View {
         title: String,
         price: String,
         selected: Bool,
-        isPopular: Bool
+        isPopular: Bool,
+        isTrialEnabled: Bool
     ) -> some View {
 
         ZStack(alignment: .topLeading) {
 
-            // 🔹 Ana kart
             HStack {
                 Text(title)
                     .foregroundColor(.white)
@@ -262,36 +262,43 @@ struct SubscriptionPaywallView: View {
 
                 Spacer()
 
+                // ✅ Sadece fiyat (tek satır) -> yükseklik sabit kalır
                 Text(price)
-                    .foregroundColor(.white.opacity(0.8))
                     .font(.system(size: 14))
+                    .foregroundColor(.white.opacity(0.8))
+                    .padding(.trailing, 16)
+                    .offset(y: isTrialEnabled ? 10 : 0) // trial varsa fiyat biraz aşağı
             }
             .padding()
-            .contentShape(Rectangle()) // boşluklar da tıklanır
+            .frame(height: 60) // ✅ SABİT YÜKSEKLİK (ClipIt gibi)
+            .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 14)
                     .fill(selected ? selectedBG : Color.clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(
-                        selected ? Color.MidSellColor : Color.gray.opacity(0.5),
-                        lineWidth: 1
-                    )
+                    .stroke(selected ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
             )
+            // ✅ Trial yazısı yer kaplamadan üstte görünür
+            .overlay(alignment: .trailing) {
+                if isTrialEnabled {
+                    Text("Free for 3 days")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.trailing, 32)
+                        .padding(.top, -22)
+                }
+            }
 
-            // ⭐ MOST POPULAR BADGE
+            // ⭐ MOST POPULAR
             if isPopular {
                 Text("MOST POPULAR")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(
-                        Capsule()
-                            .fill(Color.init(red: 128/255.0, green: 64/255.0, blue: 255/255.0))
-                    )
-                    // 👇 üst çizgiye bindirme ayarı
+                    .background(Capsule().fill(Color.init(red: 128/255.0, green: 64/255.0, blue: 255/255.0)))
                     .offset(x: 20, y: -10)
             }
         }
