@@ -99,6 +99,14 @@ struct StartAnimationView: View {
     }
 
     private func animationFinished() {
-        appState.route = .welcome
+        
+        if (appState.onboardingCompleted)
+        {
+            appState.route = .paywall
+        }
+        else {
+            appState.route = .welcome
+        }
+        
     }
 }

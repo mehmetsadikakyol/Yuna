@@ -45,9 +45,9 @@ struct SubscriptionPaywallView: View {
 
                 // Description
                 Text("Talk without limits, deeper connection, and full customization with Yuna.")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
-                    .padding(.horizontal, 30)
+                    .padding(.horizontal, 18)
 
                 // Free Trial Toggle
                 freeTrialToggle
@@ -115,7 +115,7 @@ struct SubscriptionPaywallView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.white)
-                    .padding(12)
+                    .padding(6)
                     .contentShape(Rectangle())
             }
 
@@ -129,40 +129,44 @@ struct SubscriptionPaywallView: View {
                     print("RESTORE tapped (test)")
                 } label: {
                     Text("Restore")
-                        .font(.system(size: 13, weight: .regular))
+                        .font(.system(size: 14, weight: .regular))
                         .foregroundColor(.white)
                         .underline()
                 }
-
-                Button {
-                    // Privacy
-                    if let url = URL(string: "https://coreapps.co/privacy") {
-                        UIApplication.shared.open(url)
+                
+                if (AppRepo.checkFixed() == false)
+                {
+                    
+                    Button {
+                        // Privacy
+                        if let url = URL(string: "http://yuna.coreapps.co/privacy-policy.html") {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text("Privacy Policy")
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundColor(.white)
+                            .underline()
                     }
-                } label: {
-                    Text("Privacy Policy")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(.white)
-                        .underline()
-                }
-
-                Button {
-                    // Terms
-                    if let url = URL(string: "https://coreapps.co/terms") {
-                        UIApplication.shared.open(url)
+                    
+                    Button {
+                        // Terms
+                        if let url = URL(string: "http://yuna.coreapps.co/terms-of-use.html") {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text("Terms of Use")
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundColor(.white)
+                            .underline()
                     }
-                } label: {
-                    Text("Terms of Use")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(.white)
-                        .underline()
                 }
             }
-            .padding(.trailing, 18)
+            .padding(.trailing, 30)
         }
-        .padding(.top, 12) // safe area ile birlikte çalışır
-        .padding(.leading, 10)
-        .padding(.top, safeAreaTopPadding)
+        .padding(.top, 2) // safe area ile birlikte çalışır
+        .padding(.leading, 26)
+        
     }
 
     // Safe area top padding (status bar / notch)
