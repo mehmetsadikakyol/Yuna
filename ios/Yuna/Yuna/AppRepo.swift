@@ -594,7 +594,7 @@ class AppRepo {
                     self.showMessage(question: NSLocalizedString("Restore failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
                         
                         //self.safeExit()
-                        //ProgressHUD.dismiss()
+                        ProgressHUD.dismiss()
                     })
                     
                     
@@ -610,7 +610,7 @@ class AppRepo {
                         
                         //self.safeExit()
                         
-                        //ProgressHUD.dismiss()
+                        ProgressHUD.dismiss()
                     })
                     
                     Task {
@@ -630,7 +630,7 @@ class AppRepo {
                     self.showMessage(question: NSLocalizedString("Nothing to restore", comment: ""), text: NSLocalizedString("No previous purchases were found.", comment: ""), showCancel: false, completion:  { (result) in
                         //self.safeExit()
                         
-                        //ProgressHUD.dismiss()
+                        ProgressHUD.dismiss()
                     })
                     
                     

@@ -140,6 +140,13 @@ struct SubscriptionPaywallView: View {
             VStack(alignment: .trailing, spacing: 10) {
 
                 Button {
+                    ProgressHUD.colorBackground = UIColor.init(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.3)
+                    ProgressHUD.colorHUD = UIColor.init(red: 26.0/255.0, green: 28.0/255.0, blue: 36.0/255.0, alpha: 1.0)
+                    ProgressHUD.colorProgress = .gray
+                    ProgressHUD.colorAnimation = .gray
+                    ProgressHUD.colorStatus = .white
+                    ProgressHUD.animate(NSLocalizedString("Restore in Progress…", comment: ""), interaction: false)
+                    
                     AppRepo.restorePurchases()
                 } label: {
                     Text("Restore")
