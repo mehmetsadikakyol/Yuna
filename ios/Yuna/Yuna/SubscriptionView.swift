@@ -109,19 +109,19 @@ struct SubscriptionPaywallView: View {
                     
                     if (vm.selectedPurchaseType == .weekly)
                     {
-                        AppRepo.purchase(AppRepo.purchaseWeekly)
+                        AppRepo.purchase(AppRepo.purchaseWeekly, appState: appState)
                     }
                     else if (vm.selectedPurchaseType == .yearly)
                     {
-                        AppRepo.purchase(AppRepo.purchaseYearly)
+                        AppRepo.purchase(AppRepo.purchaseYearly, appState: appState)
                     }
                     else if (vm.selectedPurchaseType == .weeklyDirect)
                     {
-                        AppRepo.purchase(AppRepo.purchaseWeeklyDirect)
+                        AppRepo.purchase(AppRepo.purchaseWeeklyDirect, appState: appState)
                     }
                     else if (vm.selectedPurchaseType == .yearlyDirect)
                     {
-                        AppRepo.purchase(AppRepo.purchaseYearlyDirect)
+                        AppRepo.purchase(AppRepo.purchaseYearlyDirect, appState: appState)
                     }
                     
                     
@@ -178,7 +178,7 @@ struct SubscriptionPaywallView: View {
                     ProgressHUD.colorStatus = .white
                     ProgressHUD.animate(NSLocalizedString("Restore in Progress…", comment: ""), interaction: false)
                     
-                    AppRepo.restorePurchases()
+                    AppRepo.restorePurchases(appState: appState)
                 } label: {
                     Text("Restore")
                         .font(.system(size: 14, weight: .regular))

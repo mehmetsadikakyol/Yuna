@@ -577,7 +577,7 @@ class AppRepo {
         
     }
     
-    static func restorePurchases() {
+    static func restorePurchases(appState: AppState) {
         
         SwiftyStoreKit.restorePurchases(atomically: true) { results in
             
@@ -595,7 +595,7 @@ class AppRepo {
                     
                     self.showMessage(question: NSLocalizedString("Restore failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
                         
-                        //appState.route = .main
+                       
                         ProgressHUD.dismiss()
                     })
                     
@@ -610,7 +610,7 @@ class AppRepo {
                      
                     self.showMessage(question: NSLocalizedString("Purchases Restored", comment: ""), text: NSLocalizedString("All purchases have been restored.", comment: ""), showCancel: false, completion:  { (result) in
                         
-                        //appState.route = .main
+                        appState.route = .main
                         
                         ProgressHUD.dismiss()
                     })
@@ -630,7 +630,7 @@ class AppRepo {
                     
                     
                     self.showMessage(question: NSLocalizedString("Nothing to restore", comment: ""), text: NSLocalizedString("No previous purchases were found.", comment: ""), showCancel: false, completion:  { (result) in
-                        //appState.route = .main
+                        
                         
                         ProgressHUD.dismiss()
                     })
@@ -644,7 +644,7 @@ class AppRepo {
     }
     
     
-    static func purchase(_ purchase: String) {
+    static func purchase(_ purchase: String, appState: AppState) {
         
         SwiftyStoreKit.purchaseProduct(AppRepo.appBundleId + "." + purchase, atomically: true) { result in
             
@@ -686,7 +686,7 @@ class AppRepo {
                     AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful. Enjoy pro features.", comment: ""), showCancel: false, completion:  { (result) in
                         
                         
-                        //appState.route = .main
+                        appState.route = .main
                         
                         ProgressHUD.dismiss()
                         
@@ -701,16 +701,23 @@ class AppRepo {
             case .error(let error):
                 print("Purchase Failed: \(error)")
                 DispatchQueue.main.async {
-                    //self.safeExit()
                     
-                    ProgressHUD.dismiss()
+                    
+                    
+                    self.showMessage(question: NSLocalizedString("Purchase failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
+                        
+                       
+                        ProgressHUD.dismiss()
+                    })
+                    
                     
                 }
                 
             case .deferred(purchase: let purchase):
                 print("TODO : deferred")
                 DispatchQueue.main.async {
-                    //self.safeExit()
+                    
+                    appState.route = .main
                     
                     ProgressHUD.dismiss()
                     
