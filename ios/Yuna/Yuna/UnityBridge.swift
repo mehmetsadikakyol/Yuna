@@ -1,6 +1,12 @@
 import UIKit
 import UnityFramework
 
+@_cdecl("YunaUnityReady")
+public func YunaUnityReady() {
+    // Unity sahne hazır dedi → close butonunu göster
+    UnityBridge.shared.setCloseVisible(true)
+}
+
 final class UnityBridge: NSObject {
 
     static let shared = UnityBridge()
@@ -8,6 +14,8 @@ final class UnityBridge: NSObject {
     private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
     private var hostRootVC: UIViewController?
+    
+    public static var unityReady: Bool = false
 
     // ✅ Close overlay refs (touch bozmasın diye sadece buton alanı kadar)
     private weak var closeButtonContainer: UIView?
@@ -19,9 +27,12 @@ final class UnityBridge: NSObject {
 
     /// Unity'yi aç (SwiftUI üstüne PRESENT etme; root VC swap yap)
     func showUnity() {
+        
         if !isInitialized {
             initUnity()
         }
+        
+        
 
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
@@ -54,6 +65,11 @@ final class UnityBridge: NSObject {
 
         // ✅ X butonu overlay (touch'ı bozmayan minimal container)
         installCloseButton(on: unityVC)
+        
+        if (UnityBridge.unityReady)
+        {
+            setCloseVisible(true)
+        }
 
         // ✅ Ekranı Unity'ye çevir
         window.rootViewController = unityVC
@@ -108,6 +124,14 @@ final class UnityBridge: NSObject {
             appLaunchOpts: nil
         )
 
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("YunaUnityReady"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.setCloseVisible(true)
+        }
+        
         print("✅ UnityBridge: runEmbedded OK")
     }
 
@@ -132,11 +156,11 @@ final class UnityBridge: NSObject {
 
     // MARK: - Close Button (touch bozmasın)
 
+    // UnityBridge içinde
+
     private func installCloseButton(on unityVC: UIViewController) {
-        // Zaten ekliyse tekrar ekleme
         if closeButtonContainer != nil { return }
 
-        // ✅ Sadece 44x44 alan kaplayan container (Unity touch bozulmaz)
         let container = UIView()
         container.backgroundColor = .clear
         container.isUserInteractionEnabled = true
@@ -149,7 +173,6 @@ final class UnityBridge: NSObject {
         button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         button.layer.cornerRadius = 16
         button.clipsToBounds = true
-
         button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
 
         container.addSubview(button)
@@ -168,10 +191,29 @@ final class UnityBridge: NSObject {
             button.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
 
+        // ✅ BAŞTA GİZLE
+        container.alpha = 0
+        container.isHidden = true
+
         self.closeButtonContainer = container
         self.closeButton = button
     }
 
+    /// Unity sahne hazır olunca çağıracağız
+    func setCloseVisible(_ visible: Bool) {
+        DispatchQueue.main.async {
+            guard let c = self.closeButtonContainer else { return }
+            if visible {
+                UnityBridge.unityReady = true
+                c.isHidden = false
+                UIView.animate(withDuration: 0.25) { c.alpha = 1 }
+            } else {
+                c.alpha = 0
+                c.isHidden = true
+            }
+        }
+    }
+    
     @objc private func closeTapped() {
         hideUnity()
     }
