@@ -47,16 +47,7 @@ public class FreeLookTouchInput : MonoBehaviour
 
     void Update()
     {
-        if (Input.touchCount > 0)
-        {
-            var t = Input.GetTouch(0);
-            Debug.Log("📱 touchCount=" + Input.touchCount + " phase=" + t.phase + " pos=" + t.position);
-        }
-        else
-        {
-            Debug.Log("📱 touchCount=0");
-        }
-
+        
     #if UNITY_EDITOR
         HandleMouse();
     #else

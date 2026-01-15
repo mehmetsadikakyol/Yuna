@@ -122,6 +122,6 @@ final class UnityBridge: NSObject {
 
     @objc private func debugPan(_ g: UIPanGestureRecognizer) {
         let p = g.location(in: g.view)
-        print("👆 UNITY SCREEN PAN:", g.state, "pos:", p)
+        //print("👆 UNITY SCREEN PAN:", g.state, "pos:", p)
     }
 }
