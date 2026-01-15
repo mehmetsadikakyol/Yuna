@@ -33,9 +33,7 @@ struct MainView: View {
                 // Start Button (center)
                 Button {
                     //appState.route = .unity
-                    if let topVC = UIApplication.shared.topMostViewController() {
-                           UnityBridge.shared.presentUnity(from: topVC)
-                       }
+                    UnityBridge.shared.showUnity()
                     
                 } label: {
                     Text("Start")

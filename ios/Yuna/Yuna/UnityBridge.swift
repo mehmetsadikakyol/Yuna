@@ -7,48 +7,63 @@ final class UnityBridge: NSObject {
 
     private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
+    private var hostRootVC: UIViewController?
 
     private var isInitialized: Bool { ufw != nil }
 
-    // MARK: - Public API
+    // MARK: - Public
 
-    /// Unity'yi aç (start)
-    func presentUnity(from presenter: UIViewController) {
+    /// Unity'yi aç (SwiftUI üstüne PRESENT etme; root VC swap yap)
+    func showUnity() {
         if !isInitialized {
             initUnity()
         }
 
-        guard let ufw else { return }
+        guard let ufw = ufw else {
+            print("❌ UnityBridge: ufw nil")
+            return
+        }
 
-        // Unity root view controller’ını al
+        guard let window = hostWindow else {
+            print("❌ UnityBridge: hostWindow nil")
+            return
+        }
+
         guard let unityVC = ufw.appController()?.rootViewController else {
-            print("❌ UnityBridge: unity rootViewController nil")
+            print("❌ UnityBridge: unityVC nil")
             return
         }
 
-        // ✅ 1) Presenter zaten Unity ise (topMost bazen Unity döner) -> present etme
-        if presenter === unityVC {
-            print("⚠️ UnityBridge: presenter Unity VC, tekrar present etmiyorum.")
-            return
+        // ✅ root VC'yi sakla (geri dönebilmek için)
+        if hostRootVC == nil {
+            hostRootVC = window.rootViewController
         }
 
-        // ✅ 2) Unity zaten ekranda mı? -> tekrar present etme
-        if presenter.presentedViewController === unityVC {
-            print("⚠️ UnityBridge: Unity zaten presented, tekrar etmiyorum.")
-            return
-        }
+        // ✅ Unity view gerçekten touch alabilsin
+        unityVC.view.isUserInteractionEnabled = true
+        unityVC.view.isMultipleTouchEnabled = true
 
-        // ✅ 3) Başka bir VC present edilmişse, onun üstünden present et
-        let safePresenter = presenter.topMostPresented()
+        // ✅ Debug: Unity ekranda pan geliyor mu?
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(debugPan(_:)))
+        pan.cancelsTouchesInView = false
+        unityVC.view.addGestureRecognizer(pan)
 
-        unityVC.modalPresentationStyle = .fullScreen
-        safePresenter.present(unityVC, animated: true)
+        // ✅ Ekranı Unity'ye çevir
+        window.rootViewController = unityVC
+        window.makeKeyAndVisible()
+
+        print("✅ UnityBridge: rootViewController -> Unity")
     }
 
-    /// Unity’den çık (native'e dön)
-    func dismissUnity(animated: Bool = true) {
-        guard let ufw else { return }
-        ufw.appController()?.rootViewController.dismiss(animated: animated)
+    /// Unity'den çık (native'e dön)
+    func hideUnity() {
+        guard let window = hostWindow else { return }
+        guard let hostRootVC = hostRootVC else { return }
+
+        window.rootViewController = hostRootVC
+        window.makeKeyAndVisible()
+
+        print("✅ UnityBridge: rootViewController -> Host")
     }
 
     // MARK: - Init Unity
@@ -61,19 +76,18 @@ final class UnityBridge: NSObject {
             .first(where: { $0.isKeyWindow })
 
         guard hostWindow != nil else {
-            print("❌ UnityBridge: hostWindow bulunamadı.")
+            print("❌ UnityBridge: hostWindow bulunamadı")
             return
         }
 
         guard let framework = loadUnityFramework() else {
-            print("❌ UnityBridge: UnityFramework yüklenemedi.")
+            print("❌ UnityBridge: UnityFramework load edilemedi")
             return
         }
 
         self.ufw = framework
 
-        // Unity data bundle id
-        // (Sende şu an bu değer çalışıyor, aynen bırakıyorum.)
+        // Unity export'ta genelde bu kalır:
         framework.setDataBundleId("com.unity3d.framework")
 
         framework.runEmbedded(
@@ -81,56 +95,33 @@ final class UnityBridge: NSObject {
             argv: CommandLine.unsafeArgv,
             appLaunchOpts: nil
         )
+
+        print("✅ UnityBridge: runEmbedded OK")
     }
 
-    // MARK: - Framework Loading
-
     private func unityFrameworkURL() -> URL? {
-        Bundle.main.privateFrameworksURL?
-            .appendingPathComponent("UnityFramework.framework")
+        Bundle.main.privateFrameworksURL?.appendingPathComponent("UnityFramework.framework")
     }
 
     private func loadUnityFramework() -> UnityFramework? {
         if let ufw { return ufw }
 
-        guard let fwURL = unityFrameworkURL() else {
-            print("❌ UnityBridge: privateFrameworksURL yok (frameworks klasörü bulunamadı)")
-            return nil
-        }
-
-        guard let bundle = Bundle(url: fwURL) else {
-            print("❌ UnityBridge: Bundle(url:) failed -> \(fwURL.path)")
-            return nil
-        }
+        guard let fwURL = unityFrameworkURL() else { return nil }
+        guard let bundle = Bundle(url: fwURL) else { return nil }
 
         if !bundle.isLoaded {
-            do {
-                try bundle.loadAndReturnError()
-            } catch {
-                print("❌ UnityBridge: bundle.load() error:", error)
-                return nil
-            }
+            do { try bundle.load() } catch { return nil }
         }
 
-        guard let principalClass = bundle.principalClass as? UnityFramework.Type else {
-            print("❌ UnityBridge: principalClass UnityFramework.Type değil")
-            return nil
-        }
-
+        guard let principalClass = bundle.principalClass as? UnityFramework.Type else { return nil }
         let framework = principalClass.getInstance()
-        self.ufw = framework
         return framework
     }
-}
 
-// MARK: - Helpers
+    // MARK: - Debug Gesture
 
-private extension UIViewController {
-    func topMostPresented() -> UIViewController {
-        var vc: UIViewController = self
-        while let presented = vc.presentedViewController {
-            vc = presented
-        }
-        return vc
+    @objc private func debugPan(_ g: UIPanGestureRecognizer) {
+        let p = g.location(in: g.view)
+        print("👆 UNITY SCREEN PAN:", g.state, "pos:", p)
     }
 }
