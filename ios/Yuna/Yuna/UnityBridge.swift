@@ -9,6 +9,10 @@ final class UnityBridge: NSObject {
     private var hostWindow: UIWindow?
     private var hostRootVC: UIViewController?
 
+    // ✅ Close overlay refs (touch bozmasın diye sadece buton alanı kadar)
+    private weak var closeButtonContainer: UIView?
+    private weak var closeButton: UIButton?
+
     private var isInitialized: Bool { ufw != nil }
 
     // MARK: - Public
@@ -48,6 +52,9 @@ final class UnityBridge: NSObject {
         pan.cancelsTouchesInView = false
         unityVC.view.addGestureRecognizer(pan)
 
+        // ✅ X butonu overlay (touch'ı bozmayan minimal container)
+        installCloseButton(on: unityVC)
+
         // ✅ Ekranı Unity'ye çevir
         window.rootViewController = unityVC
         window.makeKeyAndVisible()
@@ -59,6 +66,11 @@ final class UnityBridge: NSObject {
     func hideUnity() {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
+
+        // (opsiyonel) Unity üstündeki butonu kaldır
+        closeButtonContainer?.removeFromSuperview()
+        closeButtonContainer = nil
+        closeButton = nil
 
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
@@ -116,6 +128,52 @@ final class UnityBridge: NSObject {
         guard let principalClass = bundle.principalClass as? UnityFramework.Type else { return nil }
         let framework = principalClass.getInstance()
         return framework
+    }
+
+    // MARK: - Close Button (touch bozmasın)
+
+    private func installCloseButton(on unityVC: UIViewController) {
+        // Zaten ekliyse tekrar ekleme
+        if closeButtonContainer != nil { return }
+
+        // ✅ Sadece 44x44 alan kaplayan container (Unity touch bozulmaz)
+        let container = UIView()
+        container.backgroundColor = .clear
+        container.isUserInteractionEnabled = true
+        container.translatesAutoresizingMaskIntoConstraints = false
+
+        let button = UIButton(type: .system)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.tintColor = .white
+        button.setImage(UIImage(systemName: "xmark"), for: .normal)
+        button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        button.layer.cornerRadius = 16
+        button.clipsToBounds = true
+
+        button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+
+        container.addSubview(button)
+        unityVC.view.addSubview(container)
+        unityVC.view.bringSubviewToFront(container)
+
+        NSLayoutConstraint.activate([
+            container.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            container.widthAnchor.constraint(equalToConstant: 44),
+            container.heightAnchor.constraint(equalToConstant: 44),
+
+            button.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            button.topAnchor.constraint(equalTo: container.topAnchor),
+            button.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+
+        self.closeButtonContainer = container
+        self.closeButton = button
+    }
+
+    @objc private func closeTapped() {
+        hideUnity()
     }
 
     // MARK: - Debug Gesture
