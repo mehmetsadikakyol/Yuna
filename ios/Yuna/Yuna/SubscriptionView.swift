@@ -65,7 +65,11 @@ struct SubscriptionPaywallView: View {
                     .padding(.horizontal, 18)
 
                 // Free Trial Toggle
-                freeTrialToggle
+                
+                if (AppRepo.freeTrialAvailable)
+                {
+                    freeTrialToggle
+                }
 
                 // Weekly
                 planRow(
