@@ -163,7 +163,7 @@ struct SettingsView: View {
 
     private func openMail() {
         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-        if let emailURL = URL(string: "mailto:support@clipit.is?subject=Yuna%20Review%20-%20V.\(appVersion)") {
+        if let emailURL = URL(string: "mailto:support@coreapps.co?subject=Yuna%20Review%20-%20V.\(appVersion)") {
             UIApplication.shared.open(emailURL, options: [:], completionHandler: nil)
         }
     }
