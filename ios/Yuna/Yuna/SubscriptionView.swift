@@ -98,6 +98,33 @@ struct SubscriptionPaywallView: View {
                 // Continue Button
                 Button {
                     print("PURCHASE:", vm.selectedPurchaseType)
+                    
+                    ProgressHUD.colorBackground = UIColor.init(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.3)
+                    ProgressHUD.colorHUD = UIColor.init(red: 26.0/255.0, green: 28.0/255.0, blue: 36.0/255.0, alpha: 1.0)
+                    ProgressHUD.colorProgress = .gray
+                    ProgressHUD.colorAnimation = .gray
+                    ProgressHUD.colorStatus = .white
+                    ProgressHUD.animate(NSLocalizedString("Purchase in Progress…", comment: ""), interaction: false)
+                    
+                    
+                    if (vm.selectedPurchaseType == .weekly)
+                    {
+                        AppRepo.purchase(AppRepo.purchaseWeekly)
+                    }
+                    else if (vm.selectedPurchaseType == .yearly)
+                    {
+                        AppRepo.purchase(AppRepo.purchaseYearly)
+                    }
+                    else if (vm.selectedPurchaseType == .weeklyDirect)
+                    {
+                        AppRepo.purchase(AppRepo.purchaseWeeklyDirect)
+                    }
+                    else if (vm.selectedPurchaseType == .yearlyDirect)
+                    {
+                        AppRepo.purchase(AppRepo.purchaseYearlyDirect)
+                    }
+                    
+                    
                 } label: {
                     Text("Continue")
                         .font(.system(size: 18, weight: .bold))

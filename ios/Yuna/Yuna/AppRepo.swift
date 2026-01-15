@@ -101,6 +101,8 @@ class AppRepo {
     static var priceTrialYearlyDecimal:NSDecimalNumber = NSDecimalNumber(value: 1)
    
     static public var freeTrialAvailable: Bool = false
+    
+    @EnvironmentObject var appState: AppState
    
     
     public static func checkFixed() -> Bool
@@ -593,7 +595,7 @@ class AppRepo {
                     
                     self.showMessage(question: NSLocalizedString("Restore failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
                         
-                        //self.safeExit()
+                        //appState.route = .main
                         ProgressHUD.dismiss()
                     })
                     
@@ -608,7 +610,7 @@ class AppRepo {
                      
                     self.showMessage(question: NSLocalizedString("Purchases Restored", comment: ""), text: NSLocalizedString("All purchases have been restored.", comment: ""), showCancel: false, completion:  { (result) in
                         
-                        //self.safeExit()
+                        //appState.route = .main
                         
                         ProgressHUD.dismiss()
                     })
@@ -628,7 +630,7 @@ class AppRepo {
                     
                     
                     self.showMessage(question: NSLocalizedString("Nothing to restore", comment: ""), text: NSLocalizedString("No previous purchases were found.", comment: ""), showCancel: false, completion:  { (result) in
-                        //self.safeExit()
+                        //appState.route = .main
                         
                         ProgressHUD.dismiss()
                     })
@@ -638,6 +640,88 @@ class AppRepo {
                 
                 
             }
+        }
+    }
+    
+    
+    static func purchase(_ purchase: String) {
+        
+        SwiftyStoreKit.purchaseProduct(AppRepo.appBundleId + "." + purchase, atomically: true) { result in
+            
+            if case .success(let purchase) = result {
+                // Deliver content from server, then:
+                if purchase.needsFinishTransaction {
+                    SwiftyStoreKit.finishTransaction(purchase.transaction)
+                }
+                
+                Task {
+                    await AppRepo.checkProUser()
+                   }
+            }
+            
+            switch result {
+            case .success(let purchase):
+                
+                print("Purchase Success: \(purchase.productId)")
+                 
+                
+                if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseWeekly)
+                {
+                    AppRepo.weeklyPremiumStatus = .premium
+                }
+                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseWeeklyDirect)
+                {
+                    AppRepo.weeklyDirectPremiumStatus = .premium
+                }
+                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseYearly)
+                {
+                    AppRepo.yearlyPremiumStatus = .premium
+                }
+                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseYearlyDirect)
+                {
+                    AppRepo.yearlyDirectPremiumStatus = .premium
+                }
+                
+                DispatchQueue.main.async {
+                    AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful. Enjoy pro features.", comment: ""), showCancel: false, completion:  { (result) in
+                        
+                        
+                        //appState.route = .main
+                        
+                        ProgressHUD.dismiss()
+                        
+                        
+                        
+                    })
+                }
+                
+                
+                
+                
+            case .error(let error):
+                print("Purchase Failed: \(error)")
+                DispatchQueue.main.async {
+                    //self.safeExit()
+                    
+                    ProgressHUD.dismiss()
+                    
+                }
+                
+            case .deferred(purchase: let purchase):
+                print("TODO : deferred")
+                DispatchQueue.main.async {
+                    //self.safeExit()
+                    
+                    ProgressHUD.dismiss()
+                    
+                }
+                
+                
+            }
+            
+            
+            
+            
         }
     }
     
