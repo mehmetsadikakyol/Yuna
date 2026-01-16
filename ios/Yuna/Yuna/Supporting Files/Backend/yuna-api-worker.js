@@ -1,5 +1,7 @@
 // Cloudflare Worker (module worker)
-// Route: POST https://<worker-url>/chat
+// Routes:
+//  - POST https://<worker-url>/chat   (Gemini JSON)
+//  - POST https://<worker-url>/tts    (ElevenLabs MP3)
 
 export default {
   async fetch(request, env) {
@@ -10,7 +12,11 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
 
-    if (url.pathname !== "/chat") {
+    // ✅ allow both routes
+    const isChat = url.pathname === "/chat";
+    const isTts = url.pathname === "/tts";
+
+    if (!isChat && !isTts) {
       return json({ error: "Not found" }, 404, request);
     }
 
@@ -24,6 +30,101 @@ export default {
     if (!env.APP_AUTH_TOKEN || auth !== expected) {
       return json({ error: "Unauthorized" }, 401, request);
     }
+
+    // -----------------------------
+    // ✅ /tts  (ElevenLabs)
+    // -----------------------------
+    if (isTts) {
+      // Expected JSON:
+      // { "text": "Hello", "emotion": "Neutral", "speed": 1.0, "voiceId"?: "...", "modelId"?: "..." }
+      const input = await request.json().catch(() => null);
+      if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+        return json(
+          { error: "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number }" },
+          400,
+          request
+        );
+      }
+
+      if (!env.ELEVENLABS_API_KEY) {
+        return json({ error: "Missing ELEVEN_API_KEY env var" }, 500, request);
+      }
+
+      // voice/model (env default, allow override if you want)
+      const voiceId = (input.voiceId && String(input.voiceId).trim()) || env.ELEVENLABS_VOICE_ID;
+      const modelId = (input.modelId && String(input.modelId).trim()) || env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+
+      if (!voiceId) {
+        return json({ error: "Missing ELEVEN_VOICE_ID env var (or pass voiceId)" }, 500, request);
+      }
+
+      const text = input.text.trim();
+      const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
+      const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+
+      // ElevenLabs voice settings
+      const stability = emotionToStability(emotion);
+      const similarityBoost =
+        Number.isFinite(Number(input.similarityBoost)) ? Number(input.similarityBoost) :
+        (Number.isFinite(Number(env.ELEVEN_SIMILARITY_BOOST)) ? Number(env.ELEVEN_SIMILARITY_BOOST) : 0.85);
+
+      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`;
+
+      const body = {
+        text,
+        model_id: modelId,
+        voice_settings: {
+          stability,
+          similarity_boost: similarityBoost,
+          use_speaker_boost: true,
+        },
+      };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "xi-api-key": env.ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg",
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        // Try to read error body as text/json
+        let errText = "";
+        try {
+          errText = await res.text();
+        } catch {}
+        console.warn(`⚠️ ElevenLabs HTTP ${res.status}: ${errText.slice(0, 300)}`);
+        return json(
+          { error: "ElevenLabs error", status: res.status, details: errText || "(no body)" },
+          502,
+          request
+        );
+      }
+
+      // ✅ Return MP3 bytes
+      const mp3 = await res.arrayBuffer();
+
+      // (Optional) if you want pitch/speed to be client-side only,
+      // keep returning raw mp3 and set AudioSource.pitch = speed in Unity.
+      // We still return speed as header for debugging.
+      return new Response(mp3, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "no-store",
+          ...corsHeaders(request),
+          "X-Yuna-Emotion": String(emotion),
+          "X-Yuna-Speed": String(speed),
+        },
+      });
+    }
+
+    // -----------------------------
+    // ✅ /chat  (YOUR ORIGINAL GEMINI)
+    // -----------------------------
 
     // ---- Parse input ----
     const input = await request.json().catch(() => null);
@@ -306,4 +407,17 @@ function json(obj, status, request) {
       ...corsHeaders(request),
     },
   });
+}
+
+// ---------------- ElevenLabs helpers ----------------
+
+function emotionToStability(emotion) {
+  // Stability: düşük = daha ekspresif, yüksek = daha stabil/monoton
+  switch (String(emotion || "Neutral")) {
+    case "Happy": return 0.35;
+    case "Sad": return 0.65;
+    case "Excited": return 0.25;
+    case "Calm": return 0.55;
+    default: return 0.30;
+  }
 }
