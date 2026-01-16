@@ -680,6 +680,11 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2202802192801268498, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.size
+      value: 165
+      objectReference: {fileID: 0}
     - target: {fileID: 5407327681329249362, guid: c7d806a99409d634ebda934d44132d2e,
         type: 3}
       propertyPath: m_LocalRotation.y
@@ -688,7 +693,11 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 356130023870358289, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 764828941}
   m_SourcePrefab: {fileID: 100100000, guid: c7d806a99409d634ebda934d44132d2e, type: 3}
 --- !u!4 &358676564 stripped
 Transform:
@@ -1030,6 +1039,50 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &764828939 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 356130023870358289, guid: c7d806a99409d634ebda934d44132d2e,
+    type: 3}
+  m_PrefabInstance: {fileID: 358676563}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &764828941
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 764828939}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2163de355e8fd8e4b83b631e07455323, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  updateMethod: 0
+  skinnedMeshRenderer: {fileID: 839265078}
+  blendShapes:
+  - phoneme: A
+    index: 150
+    maxWeight: 1
+  - phoneme: I
+    index: 155
+    maxWeight: 1
+  - phoneme: U
+    index: 159
+    maxWeight: 1
+  - phoneme: E
+    index: 153
+    maxWeight: 1
+  - phoneme: O
+    index: 159
+    maxWeight: 1
+  - phoneme: '-'
+    index: -1
+    maxWeight: 1
+  maxBlendShapeValue: 100
+  minVolume: -2.5
+  maxVolume: -1.5
+  smoothness: 0.05
+  usePhonemeBlend: 0
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -1079,6 +1132,12 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!137 &839265078 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2202802192801268498, guid: c7d806a99409d634ebda934d44132d2e,
+    type: 3}
+  m_PrefabInstance: {fileID: 358676563}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &945593660
 GameObject:
   m_ObjectHideFlags: 3
@@ -1443,7 +1502,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac0b09e7857660247b1477e93731de29, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!1 &1694388682
+--- !u!1 &1265494234
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1451,59 +1510,43 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1694388683}
+  - component: {fileID: 1265494235}
+  - component: {fileID: 1265494236}
+  - component: {fileID: 1265494237}
   m_Layer: 0
-  m_Name: AVATAR
+  m_Name: LipSync
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &1694388683
+--- !u!4 &1265494235
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1694388682}
+  m_GameObject: {fileID: 1265494234}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalRotation: {x: -0, y: -1, z: -0, w: 0}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 3, y: 3, z: 3}
+  m_LocalScale: {x: 0.33333334, y: 0.33333334, z: 0.33333334}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 358676564}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
---- !u!1 &1894689778
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1894689780}
-  - component: {fileID: 1894689779}
-  m_Layer: 0
-  m_Name: YunaActiveAudio
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!82 &1894689779
+  m_Children: []
+  m_Father: {fileID: 1694388683}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!82 &1265494236
 AudioSource:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1894689778}
+  m_GameObject: {fileID: 1265494234}
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 8300000, guid: e922431c644764587b3eb2957b30b3bd, type: 3}
-  m_PlayOnAwake: 0
+  m_PlayOnAwake: 1
   m_Volume: 1
   m_Pitch: 1
   Loop: 0
@@ -1588,21 +1631,69 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!4 &1894689780
+--- !u!114 &1265494237
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1265494234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 87560e04aa74c7a41acb9c87051c3b02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  profile: {fileID: 11400000, guid: 04d8d7db6114a384aaabeb1d02dd2013, type: 2}
+  onLipSyncUpdate:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 764828941}
+        m_TargetAssemblyTypeName: uLipSync.uLipSyncBlendShape, uLipSync.Runtime
+        m_MethodName: OnLipSyncUpdate
+        m_Mode: 0
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
+  outputSoundGain: 1
+  audioSourceProxy: {fileID: 0}
+--- !u!1 &1694388682
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1694388683}
+  m_Layer: 0
+  m_Name: AVATAR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1694388683
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1894689778}
+  m_GameObject: {fileID: 1694388682}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 3, y: 3, z: 3}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1265494235}
+  - {fileID: 358676564}
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1 &2104353460
 GameObject:
   m_ObjectHideFlags: 0
@@ -1634,7 +1725,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   workerTtsUrl: https://yuna-api.example.workers.dev/tts
   appAuthToken: yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd
-  audioSource: {fileID: 1894689779}
+  audioSource: {fileID: 1265494236}
 --- !u!4 &2104353462
 Transform:
   m_ObjectHideFlags: 0
@@ -1662,5 +1753,4 @@ SceneRoots:
   - {fileID: 377983156}
   - {fileID: 2104353462}
   - {fileID: 615886313}
-  - {fileID: 1894689780}
   - {fileID: 1694388683}
