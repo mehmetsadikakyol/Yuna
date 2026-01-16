@@ -14,12 +14,15 @@ final class UnityBridge: NSObject {
     private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
     private var hostRootVC: UIViewController?
-    
+
     public static var unityReady: Bool = false
 
     // ✅ Close overlay refs (touch bozmasın diye sadece buton alanı kadar)
     private weak var closeButtonContainer: UIView?
     private weak var closeButton: UIButton?
+
+    // ✅ Test button refs
+    private weak var testButton: UIButton?
 
     private var isInitialized: Bool { ufw != nil }
 
@@ -27,12 +30,10 @@ final class UnityBridge: NSObject {
 
     /// Unity'yi aç (SwiftUI üstüne PRESENT etme; root VC swap yap)
     func showUnity() {
-        
+
         if !isInitialized {
             initUnity()
         }
-        
-        
 
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
@@ -63,11 +64,11 @@ final class UnityBridge: NSObject {
         pan.cancelsTouchesInView = false
         unityVC.view.addGestureRecognizer(pan)
 
-        // ✅ X butonu overlay (touch'ı bozmayan minimal container)
+        // ✅ X butonu overlay + Test butonu
         installCloseButton(on: unityVC)
-        
-        if (UnityBridge.unityReady)
-        {
+        installTestButton(on: unityVC)
+
+        if UnityBridge.unityReady {
             setCloseVisible(true)
         }
 
@@ -83,10 +84,13 @@ final class UnityBridge: NSObject {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
 
-        // (opsiyonel) Unity üstündeki butonu kaldır
+        // (opsiyonel) Unity üstündeki butonları kaldır
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
+
+        testButton?.removeFromSuperview()
+        testButton = nil
 
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
@@ -131,7 +135,7 @@ final class UnityBridge: NSObject {
         ) { [weak self] _ in
             self?.setCloseVisible(true)
         }
-        
+
         print("✅ UnityBridge: runEmbedded OK")
     }
 
@@ -155,8 +159,6 @@ final class UnityBridge: NSObject {
     }
 
     // MARK: - Close Button (touch bozmasın)
-
-    // UnityBridge içinde
 
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
@@ -213,10 +215,120 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     @objc private func closeTapped() {
         hideUnity()
     }
+
+    // MARK: - Test Button (Cloudflare Worker request)
+
+    private func installTestButton(on unityVC: UIViewController) {
+        if testButton != nil { return }
+
+        let btn = UIButton(type: .system)
+        btn.translatesAutoresizingMaskIntoConstraints = false
+        btn.setTitle("Test", for: .normal)
+        btn.setTitleColor(.white, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        btn.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        btn.layer.cornerRadius = 12
+        btn.clipsToBounds = true
+        btn.addTarget(self, action: #selector(testRequestTapped), for: .touchUpInside)
+
+        unityVC.view.addSubview(btn)
+        unityVC.view.bringSubviewToFront(btn)
+
+        NSLayoutConstraint.activate([
+            btn.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            btn.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12 - 44 - 10), // X'in soluna
+            btn.heightAnchor.constraint(equalToConstant: 32),
+            btn.widthAnchor.constraint(equalToConstant: 60),
+        ])
+
+        self.testButton = btn
+    }
+
+    @objc private func testRequestTapped() {
+        Task {
+            do {
+                let response = try await callBackendTest(message: "Hello from iOS 👋", history: [
+                    ["role": "user", "content": "Hi Yuna"],
+                    ["role": "assistant", "content": "Hi! I'm here 💛"]
+                ])
+
+                print("✅ BACKEND RESPONSE:", response)
+
+                // İstersen Unity'ye de yolla:
+                // sendToUnity(jsonString: response.rawJSON)
+
+            } catch {
+                print("❌ BACKEND ERROR:", error)
+            }
+        }
+    }
+
+    // MARK: - Networking
+
+    private struct RosaResponse: Decodable {
+        let text: String
+        let action: String
+        let emotion: String
+        let speed: Double
+    }
+
+    private struct BackendDebugResult {
+        let parsed: RosaResponse
+        let rawJSON: String
+    }
+
+    /// Cloudflare Worker'a POST /chat atar, schema JSON alır
+    private func callBackendTest(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
+
+        // ✅ BURAYI KENDİ WORKER URL'inle değiştir
+        // Örn: https://yuna-worker.<sen>.workers.dev/chat
+        let endpoint = "https://yuna-api.example.workers.dev/chat"
+
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        // ✅ Worker auth
+        // APP_AUTH_TOKEN'ı iOS'ta bir yerden ver (şimdilik hardcode)
+        
+        request.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd", forHTTPHeaderField: "Authorization")
+
+        let body: [String: Any] = [
+            "message": message,
+            "history": history
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        let decoded = try JSONDecoder().decode(RosaResponse.self, from: data)
+        return BackendDebugResult(parsed: decoded, rawJSON: raw)
+    }
+
+    // (Opsiyonel) Unity'ye JSON string yollama iskeleti
+    // private func sendToUnity(jsonString: String) {
+    //     // Unity tarafında bir GameObject + method hazır olmalı:
+    //     // UnitySendMessage("Bridge", "OnBackendResponse", jsonString)
+    // }
 
     // MARK: - Debug Gesture
 
