@@ -698,6 +698,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 764828941}
+    - targetCorrespondingSourceObject: {fileID: 356130023870358289, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 764828943}
   m_SourcePrefab: {fileID: 100100000, guid: c7d806a99409d634ebda934d44132d2e, type: 3}
 --- !u!4 &358676564 stripped
 Transform:
@@ -1083,6 +1087,19 @@ MonoBehaviour:
   maxVolume: -1.5
   smoothness: 0.05
   usePhonemeBlend: 0
+--- !u!114 &764828943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 764828939}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29bacce89a1894dfaaabaebc67d9ec57, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  animator: {fileID: 0}
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -1545,7 +1562,7 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 8300000, guid: e922431c644764587b3eb2957b30b3bd, type: 3}
+  m_audioClip: {fileID: 0}
   m_PlayOnAwake: 1
   m_Volume: 1
   m_Pitch: 1
