@@ -7,6 +7,47 @@ public func YunaUnityReady() {
     UnityBridge.shared.setCloseVisible(true)
 }
 
+@_silgen_name("UnitySendMessage")
+func UnitySendMessage(
+    _ obj: UnsafePointer<CChar>,
+    _ method: UnsafePointer<CChar>,
+    _ msg: UnsafePointer<CChar>
+)
+
+struct YunaResponse: Codable {
+    let text: String
+    let action: String
+    let emotion: String
+    let speed: Float
+}
+
+
+func speakInUnity(from decoded: YunaResponse) {
+    // Unity tarafındaki SpeakPayload ile aynı alan adları olmalı
+    let payload: [String: Any] = [
+        "text": decoded.text,
+        "emotion": decoded.emotion,
+        "speed": decoded.speed
+    ]
+
+    guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+          let json = String(data: data, encoding: .utf8)
+    else {
+        print("❌ speakInUnity: JSON serialize failed")
+        return
+    }
+
+    json.withCString { msg in
+        "YunaUnityBridge".withCString { obj in
+            "SpeakFromiOS".withCString { method in
+                UnitySendMessage(obj, method, msg)
+            }
+        }
+    }
+}
+
+
+
 final class UnityBridge: NSObject {
 
     static let shared = UnityBridge()
@@ -269,15 +310,8 @@ final class UnityBridge: NSObject {
 
     // MARK: - Networking
 
-    private struct RosaResponse: Decodable {
-        let text: String
-        let action: String
-        let emotion: String
-        let speed: Double
-    }
-
     private struct BackendDebugResult {
-        let parsed: RosaResponse
+        let parsed: YunaResponse
         let rawJSON: String
     }
 
@@ -320,7 +354,12 @@ final class UnityBridge: NSObject {
             ])
         }
 
-        let decoded = try JSONDecoder().decode(RosaResponse.self, from: data)
+        let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
+        
+        // Unity'ye konuşmayı gönder
+        speakInUnity(from: decoded)
+        
+        
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
 
