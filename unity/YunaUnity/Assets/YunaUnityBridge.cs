@@ -11,12 +11,10 @@ public class YunaUnityBridge : MonoBehaviour
     {
         Instance = this;
 
-        Debug.Log($"[YunaUnityBridge] Awake. tts={(tts!=null ? "OK" : "NULL")}");
     }
 
     public void SpeakFromiOS(string json)
     {
-        Debug.Log("[YunaUnityBridge] SpeakFromiOS raw: " + json);
 
         var data = JsonUtility.FromJson<SpeakPayload>(json);
         if (data == null)

@@ -16,8 +16,7 @@ public class YunaTTSPlayer : MonoBehaviour
     // Swift: UnitySendMessage("YunaBridge", "SpeakFromiOS", "{\"text\":\"..\",\"emotion\":\"..\",\"speed\":1.0}")
     public void SpeakFromiOS(string json)
     {
-        Debug.Log($"[YunaTTS] ✅ SpeakFromiOS called. json len={ (json == null ? 0 : json.Length) } json={json}");
-
+ 
         if (string.IsNullOrEmpty(json))
         {
             Debug.LogError("[YunaTTS] ❌ SpeakFromiOS json empty");
@@ -41,8 +40,7 @@ public class YunaTTSPlayer : MonoBehaviour
             return;
         }
 
-        Debug.Log($"[YunaTTS] Parsed -> text='{payload.text}' emotion='{payload.emotion}' speed={payload.speed}");
-
+  
         Speak(payload.text, payload.emotion, payload.speed);
     }
 
@@ -57,18 +55,16 @@ public class YunaTTSPlayer : MonoBehaviour
     private void Awake()
     {
         if (!audioSource) audioSource = GetComponent<AudioSource>();
-        Debug.Log($"[YunaTTS] Awake. audioSource={(audioSource ? "OK" : "NULL")} obj='{gameObject.name}'");
     }
 
     private void Start()
     {
-        Debug.Log($"[YunaTTS] Start. workerTtsUrl={workerTtsUrl}");
+  
     }
 
     public void Speak(string text, string emotion = "Neutral", float speed = 1f)
     {
-        Debug.Log($"[YunaTTS] ▶️ Speak() called. textLen={(text == null ? 0 : text.Length)} emotion={emotion} speed={speed}");
-
+     
         if (!audioSource) audioSource = GetComponent<AudioSource>();
         if (!audioSource)
         {
@@ -100,14 +96,12 @@ public class YunaTTSPlayer : MonoBehaviour
 
     IEnumerator SpeakCoroutine(string text, string emotion, float speed)
     {
-        Debug.Log("[YunaTTS] 🌐 SpeakCoroutine start");
-
+    
         var payload = "{\"text\":" + JsonEscape(text) +
                       ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
                       ",\"speed\":" + speed.ToString("0.###") + "}";
 
-        Debug.Log($"[YunaTTS] Request payload: {payload}");
-
+    
         using (var req = new UnityWebRequest(workerTtsUrl, "POST"))
         {
             req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
@@ -121,8 +115,7 @@ public class YunaTTSPlayer : MonoBehaviour
             yield return req.SendWebRequest();
             var dt = Time.realtimeSinceStartup - startTime;
 
-            Debug.Log($"[YunaTTS] Response: result={req.result} code={req.responseCode} time={dt:0.000}s err={req.error}");
-
+        
             if (req.result != UnityWebRequest.Result.Success || req.responseCode >= 400)
             {
                 // ❗️DownloadHandlerAudioClip bazen text body'yi vermez; raw data okumaya çalışalım
@@ -156,17 +149,15 @@ public class YunaTTSPlayer : MonoBehaviour
                 yield break;
             }
 
-            Debug.Log($"[YunaTTS] ✅ clip ok. length={clip.length:0.00}s freq={clip.frequency} channels={clip.channels} samples={clip.samples}");
-
+        
             audioSource.pitch = Mathf.Clamp(speed, 0.5f, 2.0f);
             audioSource.clip = clip;
 
-            Debug.Log($"[YunaTTS] 🔊 Play() now. pitch={audioSource.pitch} volume={audioSource.volume} mute={audioSource.mute}");
             audioSource.Play();
 
             // Play gerçekten başladı mı kontrol
             yield return null;
-            Debug.Log($"[YunaTTS] isPlaying={audioSource.isPlaying}");
+    
         }
     }
 
