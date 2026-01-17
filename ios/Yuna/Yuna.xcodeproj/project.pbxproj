@@ -7,18 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ED5147DB2F1BDC0000CC48EA /* UnityFramework.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */; };
+		ED5147DC2F1BDC0000CC48EA /* UnityFramework.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */; };
 		ED660F352F164C260001CAD3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ED660F342F164C260001CAD3 /* Localizable.xcstrings */; };
 		ED660F372F1687C10001CAD3 /* TODO.txt in Resources */ = {isa = PBXBuildFile; fileRef = ED660F362F1687C10001CAD3 /* TODO.txt */; };
-		ED6622BF2F17903A0001CAD3 /* UnityFramework.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED6622BC2F1790230001CAD3 /* UnityFramework.framework */; };
-		ED6622C02F17903A0001CAD3 /* UnityFramework.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = ED6622BC2F1790230001CAD3 /* UnityFramework.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		ED6641D92F184BBC0001CAD3 /* SwiftyStoreKit in Frameworks */ = {isa = PBXBuildFile; productRef = ED6641D82F184BBC0001CAD3 /* SwiftyStoreKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		ED6622BB2F1790230001CAD3 /* PBXContainerItemProxy */ = {
+		ED5147D62F1BDBD400CC48EA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = ED6622AE2F1790230001CAD3 /* Unity-iPhone.xcodeproj */;
+			containerPortal = ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = 9D25AB9D213FB47800354C27;
 			remoteInfo = UnityFramework;
@@ -32,7 +32,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				ED6622C02F17903A0001CAD3 /* UnityFramework.framework in Embed Frameworks */,
+				ED5147DC2F1BDC0000CC48EA /* UnityFramework.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -40,11 +40,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = "Unity-iPhone.xcodeproj"; path = "/Users/dev/Projects/Yuna/unity-build/Unity-iPhone.xcodeproj"; sourceTree = "<absolute>"; };
 		ED6606C62F13AD6E0001CAD3 /* Yuna.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yuna.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED660F342F164C260001CAD3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		ED660F362F1687C10001CAD3 /* TODO.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = TODO.txt; sourceTree = "<group>"; };
-		ED6622AE2F1790230001CAD3 /* Unity-iPhone.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = "Unity-iPhone.xcodeproj"; path = "/Users/dev/Projects/Yuna/unity-build/Unity-iPhone.xcodeproj"; sourceTree = "<absolute>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -60,24 +60,32 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ED6622BF2F17903A0001CAD3 /* UnityFramework.framework in Frameworks */,
 				ED6641D92F184BBC0001CAD3 /* SwiftyStoreKit in Frameworks */,
+				ED5147DB2F1BDC0000CC48EA /* UnityFramework.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		ED5147CC2F1BDBD400CC48EA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
 		ED6606BD2F13AD6E0001CAD3 = {
 			isa = PBXGroup;
 			children = (
+				ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */,
 				ED660F362F1687C10001CAD3 /* TODO.txt */,
 				ED660F342F164C260001CAD3 /* Localizable.xcstrings */,
 				ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */,
 				ED6606C82F13AD6E0001CAD3 /* Yuna */,
 				ED6606C72F13AD6E0001CAD3 /* Products */,
 				ED660F4B2F1707210001CAD3 /* Frameworks */,
-				ED6622AE2F1790230001CAD3 /* Unity-iPhone.xcodeproj */,
 			);
 			sourceTree = "<group>";
 		};
@@ -94,14 +102,6 @@
 			children = (
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		ED6622B12F1790230001CAD3 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				ED6622BC2F1790230001CAD3 /* UnityFramework.framework */,
-			);
-			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -164,8 +164,8 @@
 			projectDirPath = "";
 			projectReferences = (
 				{
-					ProductGroup = ED6622B12F1790230001CAD3 /* Products */;
-					ProjectRef = ED6622AE2F1790230001CAD3 /* Unity-iPhone.xcodeproj */;
+					ProductGroup = ED5147CC2F1BDBD400CC48EA /* Products */;
+					ProjectRef = ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */;
 				},
 			);
 			projectRoot = "";
@@ -176,11 +176,11 @@
 /* End PBXProject section */
 
 /* Begin PBXReferenceProxy section */
-		ED6622BC2F1790230001CAD3 /* UnityFramework.framework */ = {
+		ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.framework;
 			path = UnityFramework.framework;
-			remoteRef = ED6622BB2F1790230001CAD3 /* PBXContainerItemProxy */;
+			remoteRef = ED5147D62F1BDBD400CC48EA /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXReferenceProxy section */
