@@ -51,6 +51,7 @@ public class YunaFaceExpressions : MonoBehaviour
             new ShapeWeight{ shapeName = "mouthSmileLeft",  weight = 90f },
             new ShapeWeight{ shapeName = "mouthSmileRight", weight = 90f },
             new ShapeWeight{ shapeName = "mouthDimpleRight",weight = 30f },
+            new ShapeWeight{ shapeName = "mouthStretchLeft",weight = 30f },
             new ShapeWeight{ shapeName = "eyeBlinkLeft",    weight = 10f },
             new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 10f },
         }
@@ -193,4 +194,6 @@ public class YunaFaceExpressions : MonoBehaviour
         Debug.Log("[YunaFaceExpressions] ✅ ClearExpression()");
         currentPreset = null;
     }
+
+
 }

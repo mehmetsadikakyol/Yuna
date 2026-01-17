@@ -1487,8 +1487,9 @@ MonoBehaviour:
   blendInSpeed: 10
   blendOutSpeed: 7
   masterIntensity: 1
-  debugLogs: 1
-  debugEveryNFrames: 30
+  applyInLateUpdate: 1
+  debugLogs: 0
+  debugWatchShape: mouthSmileLeft
   SmilePreset:
     name: Smile
     shapes:
@@ -1499,9 +1500,11 @@ MonoBehaviour:
     - shapeName: mouthDimpleRight
       weight: 30
     - shapeName: eyeBlinkLeft
-      weight: 100
+      weight: 10
     - shapeName: eyeBlinkRight
       weight: 10
+    - shapeName: mouthStretchLeft
+      weight: 30
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0

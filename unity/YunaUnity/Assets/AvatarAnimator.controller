@@ -80,7 +80,7 @@ AnimatorState:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Walk
+  m_Name: Idle_7
   m_Speed: 1
   m_CycleOffset: 0
   m_Transitions: []
@@ -93,8 +93,9 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7400000, guid: 841d31193d43df549abbbc9cd60f83b8, type: 2}
-  m_Tag: Walk
+  m_Motion: {fileID: -203655887218126122, guid: 8745aaf3fa6c44823a2e71e6ebb14634,
+    type: 3}
+  m_Tag: Idle
   m_SpeedParameter: 
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
