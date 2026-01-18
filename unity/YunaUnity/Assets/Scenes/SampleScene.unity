@@ -363,6 +363,45 @@ MonoBehaviour:
     shapes:
     - shapeName: "\u661F\u76EE"
       weight: 100
+  JoyPreset:
+    name: Joy
+    shapes:
+    - shapeName: mouthSmileLeft
+      weight: 60
+    - shapeName: mouthSmileRight
+      weight: 60
+    - shapeName: cheekSquintLeft
+      weight: 80
+    - shapeName: cheekSquintRight
+      weight: 80
+    - shapeName: eyeBlinkLeft
+      weight: 100
+    - shapeName: eyeBlinkRight
+      weight: 100
+  AngryPreset:
+    name: Angry
+    shapes:
+    - shapeName: mouthFrownRight
+      weight: 100
+    - shapeName: mouthFrownLeft
+      weight: 100
+    - shapeName: browDownLeft
+      weight: 100
+    - shapeName: browDownRight
+      weight: 100
+    - shapeName: noseSneerLeft
+      weight: 30
+    - shapeName: noseSneerRight
+      weight: 30
+  ConfusedPreset:
+    name: Confused
+    shapes:
+    - shapeName: browInnerUpSurprised
+      weight: 25
+    - shapeName: vrc.v_ou
+      weight: 90
+    - shapeName: "\u306F\u3061\u3085\u76EE"
+      weight: 100
 --- !u!95 &82676035 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
@@ -1367,7 +1406,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 82676034}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
-        m_MethodName: PlayStarEye
+        m_MethodName: PlayConfused
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

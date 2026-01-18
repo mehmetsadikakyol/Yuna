@@ -115,6 +115,32 @@ public class YunaFaceExpressions : MonoBehaviour
             new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 100f },
         }
     };
+    public ExpressionPreset AngryPreset = new ExpressionPreset
+    {
+        name = "Angry",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "mouthFrownRight", weight = 100f },
+            new ShapeWeight{ shapeName = "mouthFrownLeft", weight = 100f },
+            new ShapeWeight{ shapeName = "browDownLeft", weight = 100f },
+            new ShapeWeight{ shapeName = "browDownRight", weight = 100f },
+            new ShapeWeight{ shapeName = "noseSneerLeft", weight = 30f },
+            new ShapeWeight{ shapeName = "noseSneerRight", weight = 30f },
+        }
+    };
+    public ExpressionPreset ConfusedPreset = new ExpressionPreset
+    {
+        name = "Confused",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "browInnerUpSurprised", weight = 25f },
+            new ShapeWeight{ shapeName = "vrc.v_ou", weight = 90f },
+            new ShapeWeight{ shapeName = "はちゅ目", weight = 100f },
+        }
+    };
+
+
+    
 
     // ---------------- Runtime state ----------------
 
@@ -574,6 +600,18 @@ public class YunaFaceExpressions : MonoBehaviour
         currentPreset = JoyPreset;
     }
 
+    public void PlayAngry()
+    {    
+        currentPreset = AngryPreset;
+    }
+
+    public void PlayConfused()
+    {    
+        currentPreset = ConfusedPreset;
+    }
+
+
+
     public void PlayExpressionByName(string emotionName)
     {
         if (string.IsNullOrEmpty(emotionName)) return;
@@ -624,6 +662,13 @@ public class YunaFaceExpressions : MonoBehaviour
                 PlaySad();
                 break;
 
+            case "Angry":
+                PlayAngry();
+                break;
+
+            case "Confused":
+                PlayConfused();
+                break;
 
             default:
                 if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{emotionName}'");
