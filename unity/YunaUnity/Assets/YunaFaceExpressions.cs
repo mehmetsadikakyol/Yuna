@@ -93,6 +93,15 @@ public class YunaFaceExpressions : MonoBehaviour
             new ShapeWeight{ shapeName = "Inori_Blink_L", weight = 10f },
         }
     };
+    public ExpressionPreset StarEyePreset = new ExpressionPreset
+    {
+        name = "StarEye",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "星目", weight = 100f },
+    
+        }
+    };
 
     // ---------------- Runtime state ----------------
 
@@ -540,16 +549,33 @@ public class YunaFaceExpressions : MonoBehaviour
         // aynı satırı buraya da aynen kopyala.
     }
 
-    public void PlayExpressionByName(string name)
-    {
-        if (string.IsNullOrEmpty(name)) return;
+    public void PlayStarEye()
+    {    
+        currentPreset = StarEyePreset;
+    }
 
-        switch (name)
+    public void PlayExpressionByName(string emotionName)
+    {
+        if (string.IsNullOrEmpty(emotionName)) return;
+
+        switch (emotionName)
         {
-            case "Smile": PlaySmile(); break;
-            case "Sad":   PlaySad();   break;
+            case "Happy":
+            {
+                // %50 Smile / %50 StarEye (istersen oranı değiştirirsin)
+                bool pickSmile = UnityEngine.Random.value < 0.5f;
+
+                if (pickSmile) PlaySmile();
+                else PlayStarEye();
+                break;
+            }
+
+            case "Sad":
+                PlaySad();
+                break;
+
             default:
-                if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{name}'");
+                if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{emotionName}'");
                 break;
         }
     }

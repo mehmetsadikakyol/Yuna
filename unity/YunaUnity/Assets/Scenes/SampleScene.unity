@@ -145,6 +145,11 @@ PrefabInstance:
       propertyPath: m_BlendShapeWeights.Array.size
       value: 165
       objectReference: {fileID: 0}
+    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[142]
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
       propertyPath: m_Name
@@ -321,7 +326,7 @@ MonoBehaviour:
   gazeChangeInterval: {x: 2, y: 4.5}
   gazeLerpSpeed: 2
   gazeMaxWeight: 50
-  debugLogs: 1
+  debugLogs: 0
   debugWatchShape: eyeBlinkLeft
   SmilePreset:
     name: Smile
@@ -353,6 +358,11 @@ MonoBehaviour:
       weight: 10
     - shapeName: Inori_Blink_L
       weight: 10
+  StarEyePreset:
+    name: StarEye
+    shapes:
+    - shapeName: "\u661F\u76EE"
+      weight: 100
 --- !u!1 &159639087
 GameObject:
   m_ObjectHideFlags: 0
@@ -1349,9 +1359,9 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 0}
+      - m_Target: {fileID: 82676034}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
-        m_MethodName: PlaySad
+        m_MethodName: PlayStarEye
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -2105,7 +2115,7 @@ MonoBehaviour:
   onLipSyncUpdate:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 0}
+      - m_Target: {fileID: 82676033}
         m_TargetAssemblyTypeName: uLipSync.uLipSyncBlendShape, uLipSync.Runtime
         m_MethodName: OnLipSyncUpdate
         m_Mode: 0

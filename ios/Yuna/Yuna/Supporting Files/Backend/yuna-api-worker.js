@@ -11,6 +11,13 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
+      
+   
+
+      if (isRateLimitedSafe(request)) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      
 
     // ✅ allow both routes
     const isChat = url.pathname === "/chat";
@@ -463,5 +470,42 @@ function emotionToStability(emotion) {
     case "Neutral":
     default:
       return 0.50;
+  }
+}
+
+
+const ipHits = new Map();
+
+function getClientIp(request) {
+  return (
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0] ||
+    "unknown"
+  );
+}
+
+function isRateLimitedSafe(request) {
+  try {
+    const ip = getClientIp(request);
+    const now = Date.now();
+
+    const entry = ipHits.get(ip) || { count: 0, ts: now };
+
+    if (now - entry.ts > 60_000) {
+      entry.count = 1;
+      entry.ts = now;
+    } else {
+      entry.count++;
+    }
+
+    ipHits.set(ip, entry);
+
+    // 🔥 hard cap: map temizliği
+    if (ipHits.size > 1000) ipHits.clear();
+
+    return entry.count > 20;
+  } catch (e) {
+    // rate limit patlarsa request’i KESME
+    return false;
   }
 }
