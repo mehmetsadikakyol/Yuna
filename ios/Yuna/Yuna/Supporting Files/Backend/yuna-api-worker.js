@@ -262,7 +262,7 @@ Return EXACTLY this JSON shape:
 {
   "text": string (min 1 character),
   "action": one of ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"],
-  "emotion": one of ["Happy","Neutral","Sad","Excited","Calm"],
+  "emotion": one of ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"],
   "speed": number between 0.9 and 1.1
 }
 
@@ -412,12 +412,56 @@ function json(obj, status, request) {
 // ---------------- ElevenLabs helpers ----------------
 
 function emotionToStability(emotion) {
-  // Stability: düşük = daha ekspresif, yüksek = daha stabil/monoton
+  // Stability: düşük = daha ekspresif / canlı
+  //            yüksek = daha stabil / sakin / monoton
   switch (String(emotion || "Neutral")) {
-    case "Happy": return 0.35;
-    case "Sad": return 0.65;
-    case "Excited": return 0.25;
-    case "Calm": return 0.55;
-    default: return 0.30;
+
+    case "Happy":
+      // Smile / StarEye
+      return 0.35;
+
+    case "Joy":
+      // Daha coşkulu Happy
+      return 0.30;
+
+    case "Excited":
+      // En enerjik durum
+      return 0.22;
+
+    case "Flirty":
+      // Heart Eye, hafif yumuşak ama canlı
+      return 0.40;
+
+    case "Cute":
+      // Blush, yumuşak ama monoton değil
+      return 0.45;
+
+    case "Pouty":
+      // Pout, biraz duygu var ama abartı yok
+      return 0.50;
+
+    case "Sad":
+      // Düşük enerji, daha stabil
+      return 0.65;
+
+    case "Angry":
+      // Kontrollü ama sert ton
+      return 0.42;
+
+    case "Confused":
+      // Kararsız, hafif dalgalı
+      return 0.48;
+
+    case "Surprised":
+      // Anlık vurgu, ama çok kaotik olmasın
+      return 0.28;
+
+    case "Calm":
+      // Yumuşak, güven veren
+      return 0.55;
+
+    case "Neutral":
+    default:
+      return 0.50;
   }
 }
