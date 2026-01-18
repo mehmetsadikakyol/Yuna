@@ -313,8 +313,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 28a4c84396bc0480e88a17c501e5ced4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  animator: {fileID: 0}
-  faceRenderer: {fileID: 0}
+  animator: {fileID: 82676035}
+  faceRenderer: {fileID: 82676031}
   gazeAmount: 1.5
   blendInSpeed: 10
   blendOutSpeed: 7
@@ -363,6 +363,12 @@ MonoBehaviour:
     shapes:
     - shapeName: "\u661F\u76EE"
       weight: 100
+--- !u!95 &82676035 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
+    type: 3}
+  m_PrefabInstance: {fileID: 82676029}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &159639087
 GameObject:
   m_ObjectHideFlags: 0

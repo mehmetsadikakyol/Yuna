@@ -208,6 +208,8 @@ public class YunaFaceExpressions : MonoBehaviour
 
         if (autoEyeIdleEnabled)
         {
+            TickAutoEyeIdle();
+            /*
             if (!expressionActive)
             {
                 if (!autoEyeIdleRunning)
@@ -229,7 +231,7 @@ public class YunaFaceExpressions : MonoBehaviour
                 gazeCurrent = Vector2.Lerp(gazeCurrent, Vector2.zero, 8f * Time.deltaTime);
                 // blink’i de sıfırla
                 blinkStartAt = -1f;
-            }
+            }*/
         }
 
         // 3) Bu frame için additive overlay buffer'ını hazırla
@@ -297,15 +299,15 @@ public class YunaFaceExpressions : MonoBehaviour
         }
 
         // B) Auto eye idle -> addBuffer (sadece currentPreset yokken Update’te üretip buraya yansıttık)
-        if (autoEyeIdleEnabled && autoEyeIdleRunning && currentPreset == null && expressionAlpha <= 0.0001f)
-        {
+        //if (autoEyeIdleEnabled && autoEyeIdleRunning && currentPreset == null && expressionAlpha <= 0.0001f)
+        //{
             // Blink (ARKit: eyeBlinkLeft/Right)
             AddIfExists("eyeBlinkLeft",  GetBlinkWeight());
             AddIfExists("eyeBlinkRight", GetBlinkWeight());
 
             // Gaze (ARKit look directions)
             ApplyGazeToAddBuffer(gazeCurrent);
-        }
+        //}
     }
 
     void AddIfExists(string shape, float add)
