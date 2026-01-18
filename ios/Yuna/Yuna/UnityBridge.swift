@@ -292,7 +292,12 @@ final class UnityBridge: NSObject {
     @objc private func testRequestTapped() {
         Task {
             do {
-                let response = try await callBackendTest(message: "Hello from iOS 👋", history: [
+                /*let response = try await callBackendTest(message: "Hello from iOS 👋", history: [
+                    ["role": "user", "content": "Hi Yuna"],
+                    ["role": "assistant", "content": "Hi! I'm here 💛"]
+                ])*/
+                
+                let response = try await callBackendTest(message: "Can you please repeat that? Banana and mama and protector and boot and susy.", history: [
                     ["role": "user", "content": "Hi Yuna"],
                     ["role": "assistant", "content": "Hi! I'm here 💛"]
                 ])

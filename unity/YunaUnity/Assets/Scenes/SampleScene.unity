@@ -1466,6 +1466,33 @@ MonoBehaviour:
   - phoneme: '-'
     index: -1
     maxWeight: 1
+  - phoneme: CH
+    index: 151
+    maxWeight: 1
+  - phoneme: DD
+    index: 152
+    maxWeight: 1
+  - phoneme: FF
+    index: 154
+    maxWeight: 1
+  - phoneme: KK
+    index: 156
+    maxWeight: 1
+  - phoneme: NN
+    index: 157
+    maxWeight: 1
+  - phoneme: PP
+    index: 160
+    maxWeight: 1
+  - phoneme: RR
+    index: 161
+    maxWeight: 1
+  - phoneme: SS
+    index: 163
+    maxWeight: 1
+  - phoneme: TH
+    index: 164
+    maxWeight: 1
   maxBlendShapeValue: 100
   minVolume: -2.5
   maxVolume: -1.5
@@ -1478,7 +1505,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 764828939}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 28a4c84396bc0480e88a17c501e5ced4, type: 3}
   m_Name: 
@@ -1935,6 +1962,7 @@ GameObject:
   - component: {fileID: 1265494235}
   - component: {fileID: 1265494236}
   - component: {fileID: 1265494237}
+  - component: {fileID: 1265494238}
   m_Layer: 0
   m_Name: LipSync
   m_TagString: Untagged
@@ -2065,7 +2093,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87560e04aa74c7a41acb9c87051c3b02, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  profile: {fileID: 11400000, guid: 04d8d7db6114a384aaabeb1d02dd2013, type: 2}
+  profile: {fileID: 11400000, guid: 47d9898ec59df44b28f173bc5f35ec15, type: 2}
   onLipSyncUpdate:
     m_PersistentCalls:
       m_Calls:
@@ -2083,6 +2111,22 @@ MonoBehaviour:
         m_CallState: 2
   outputSoundGain: 1
   audioSourceProxy: {fileID: 0}
+--- !u!114 &1265494238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1265494234}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 354cff4bd7e4344c898201f2bf926e51, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  clip: {fileID: 8300000, guid: e8ce6316d09754fa9a6f0cc869dedb5d, type: 3}
+  start: 0.09259462
+  end: 0.5336619
+  crossFadeDuration: 0.05
 --- !u!1 &1694388682
 GameObject:
   m_ObjectHideFlags: 0
