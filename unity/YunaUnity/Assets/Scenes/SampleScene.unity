@@ -444,6 +444,34 @@ MonoBehaviour:
     shapes:
     - shapeName: "\u306F\u3041\u3068"
       weight: 100
+  BlushPreset:
+    name: Blush
+    shapes:
+    - shapeName: "\u7167\u308C1"
+      weight: 100
+  PoutPreset:
+    name: Pout
+    shapes:
+    - shapeName: browDownLeft
+      weight: 30
+    - shapeName: browDownRight
+      weight: 30
+    - shapeName: cheekPuff
+      weight: 70
+    - shapeName: eyeBlinkLeft
+      weight: 15
+    - shapeName: eyeBlinkRight
+      weight: 15
+    - shapeName: mouthFrownRight
+      weight: 100
+    - shapeName: mouthFrownLeft
+      weight: 100
+    - shapeName: mouthPucker
+      weight: 100
+    - shapeName: noseSneerLeft
+      weight: 50
+    - shapeName: noseSneerRight
+      weight: 50
 --- !u!95 &82676035 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
@@ -1448,7 +1476,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 82676034}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
-        m_MethodName: PlayHeartEye
+        m_MethodName: PlayPout
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

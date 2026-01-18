@@ -163,8 +163,35 @@ public class YunaFaceExpressions : MonoBehaviour
         }
     };
 
+    public ExpressionPreset BlushPreset = new ExpressionPreset
+    {
+        name = "Blush",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "照れ1", weight = 100f },
+        }
+    };
 
 
+    public ExpressionPreset PoutPreset = new ExpressionPreset
+    {
+        name = "Pout",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "browDownLeft",  weight = 30f },
+            new ShapeWeight{ shapeName = "browDownRight", weight = 30f },
+            new ShapeWeight{ shapeName = "cheekPuff",weight = 70f },
+            new ShapeWeight{ shapeName = "eyeBlinkLeft",    weight = 15f },
+            new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 15f },
+            new ShapeWeight{ shapeName = "mouthFrownRight", weight = 100f },
+            new ShapeWeight{ shapeName = "mouthFrownLeft", weight = 100f },
+            new ShapeWeight{ shapeName = "mouthPucker", weight = 100f },
+            new ShapeWeight{ shapeName = "noseSneerLeft", weight = 50f },
+            new ShapeWeight{ shapeName = "noseSneerRight", weight = 50f },
+        }
+    };
+
+  
 
     // ---------------- Runtime state ----------------
 
@@ -644,7 +671,15 @@ public class YunaFaceExpressions : MonoBehaviour
         currentPreset = HeartEyePreset;
     }
 
-    
+    public void PlayBlush()
+    {    
+        currentPreset = BlushPreset;
+    }
+
+    public void PlayPout()
+    {    
+        currentPreset = PoutPreset;
+    }
 
 
 
@@ -715,7 +750,15 @@ public class YunaFaceExpressions : MonoBehaviour
                 PlayHeartEye();
                 break;
 
+            case "Cute":
+                PlayBlush();
+                break;
 
+            case "Pouty":
+                PlayPout();
+                break;
+
+                
 
             default:
                 if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{emotionName}'");
