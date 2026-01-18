@@ -77,6 +77,22 @@ public class YunaFaceExpressions : MonoBehaviour
             new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 10f },
         }
     };
+    public ExpressionPreset SadPreset = new ExpressionPreset
+    {
+        name = "Sad",
+        shapes = new List<ShapeWeight>
+        {
+            // DUMMY — sen bunları gerçek isim/weight ile değiştireceksin
+            new ShapeWeight{ shapeName = "mouthPucker", weight = 70f },
+            new ShapeWeight{ shapeName = "mouthFrownRight", weight = 100f },
+            new ShapeWeight{ shapeName = "mouthFrownLeft", weight = 100f },
+            new ShapeWeight{ shapeName = "browInnerUp", weight = 100f },
+
+            // Göz/kaş vs. gerekiyorsa ekle
+            new ShapeWeight{ shapeName = "Inori_Blink_R", weight = 10f },
+            new ShapeWeight{ shapeName = "Inori_Blink_L", weight = 10f },
+        }
+    };
 
     // ---------------- Runtime state ----------------
 
@@ -512,5 +528,29 @@ public class YunaFaceExpressions : MonoBehaviour
     {
         if (debugLogs) Debug.Log($"[YunaFaceExpressions] ✅ PlayPreset({preset?.name ?? "NULL"})");
         currentPreset = preset;
+    }
+
+    public void PlaySad()
+    {
+        if (debugLogs) Debug.Log("[YunaFaceExpressions] ✅ PlaySad()");
+        currentPreset = SadPreset;
+
+        // Not: AutoEye pause/resume logic'in Update'te "expressionActive" ile zaten otomatik çalışıyor.
+        // Eğer PlaySmile içinde ekstra bir şey yaptıysan (örn. SnapshotBaseWeights gibi),
+        // aynı satırı buraya da aynen kopyala.
+    }
+
+    public void PlayExpressionByName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+
+        switch (name)
+        {
+            case "Smile": PlaySmile(); break;
+            case "Sad":   PlaySad();   break;
+            default:
+                if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{name}'");
+                break;
+        }
     }
 }

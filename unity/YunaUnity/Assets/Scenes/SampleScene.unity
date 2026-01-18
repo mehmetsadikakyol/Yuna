@@ -1247,7 +1247,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 764828947}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
-        m_MethodName: PlaySmile
+        m_MethodName: PlaySad
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -1560,6 +1560,21 @@ MonoBehaviour:
     - shapeName: eyeBlinkLeft
       weight: 10
     - shapeName: eyeBlinkRight
+      weight: 10
+  SadPreset:
+    name: Sad
+    shapes:
+    - shapeName: mouthPucker
+      weight: 70
+    - shapeName: mouthFrownRight
+      weight: 100
+    - shapeName: mouthFrownLeft
+      weight: 100
+    - shapeName: browInnerUp
+      weight: 100
+    - shapeName: Inori_Blink_R
+      weight: 10
+    - shapeName: Inori_Blink_L
       weight: 10
 --- !u!1 &832575517
 GameObject:
