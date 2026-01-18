@@ -685,6 +685,21 @@ PrefabInstance:
       propertyPath: m_BlendShapeWeights.Array.size
       value: 165
       objectReference: {fileID: 0}
+    - target: {fileID: 2202802192801268498, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[13]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2202802192801268498, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[15]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2202802192801268498, guid: c7d806a99409d634ebda934d44132d2e,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[16]
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5407327681329249362, guid: c7d806a99409d634ebda934d44132d2e,
         type: 3}
       propertyPath: m_LocalRotation.y
@@ -1518,6 +1533,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   animator: {fileID: 764828946}
   faceRenderer: {fileID: 839265078}
+  gazeAmount: 1.5
   blendInSpeed: 10
   blendOutSpeed: 7
   masterIntensity: 1
@@ -1527,7 +1543,7 @@ MonoBehaviour:
   blinkMaxWeight: 65
   gazeChangeInterval: {x: 2, y: 4.5}
   gazeLerpSpeed: 2
-  gazeMaxWeight: 100
+  gazeMaxWeight: 50
   debugLogs: 0
   debugWatchShape: eyeBlinkLeft
   SmilePreset:

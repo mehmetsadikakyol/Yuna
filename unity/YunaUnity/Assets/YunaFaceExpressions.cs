@@ -11,6 +11,10 @@ public class YunaFaceExpressions : MonoBehaviour
     public Animator animator;                 // Idle / body animasyonu koşan Animator
     public SkinnedMeshRenderer faceRenderer;  // Blendshape'lerin olduğu SMR
 
+    [Header("Auto Eye Idle - Gaze Tuning")]
+    [Range(0.1f, 20f)]
+    public float gazeAmount = 1f; // 6-12 genelde iyi
+
     [Header("Expression Smoothing")]
     public float blendInSpeed = 10f;
     public float blendOutSpeed = 7f;
@@ -327,7 +331,7 @@ public class YunaFaceExpressions : MonoBehaviour
             );
 
             // yumuşatmak için hedefi biraz küçült
-            gazeTarget *= 0.35f;
+            gazeTarget *= (0.35f * gazeAmount);
 
             if (debugLogs) Debug.Log($"[YunaFaceExpressions] AutoGaze new target=({gazeTarget.x:0.##},{gazeTarget.y:0.##})");
         }
