@@ -147,7 +147,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[139]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[140]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[141]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
       propertyPath: m_BlendShapeWeights.Array.data[142]
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      propertyPath: m_BlendShapeWeights.Array.data[143]
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
@@ -402,6 +422,28 @@ MonoBehaviour:
       weight: 90
     - shapeName: "\u306F\u3061\u3085\u76EE"
       weight: 100
+  SurprisedPreset:
+    name: Surprised
+    shapes:
+    - shapeName: browInnerUpSurprised
+      weight: 100
+    - shapeName: eyeWideLeft
+      weight: 100
+    - shapeName: eyeWideRight
+      weight: 100
+    - shapeName: jawOpen
+      weight: 20
+    - shapeName: mouthStretchLeft
+      weight: 30
+    - shapeName: mouthStretchRight
+      weight: 30
+    - shapeName: vrc.v_oh
+      weight: 100
+  HeartEyePreset:
+    name: HeartEye
+    shapes:
+    - shapeName: "\u306F\u3041\u3068"
+      weight: 100
 --- !u!95 &82676035 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
@@ -540,7 +582,7 @@ Transform:
   m_GameObject: {fileID: 159639087}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 4.3, z: -4}
+  m_LocalPosition: {x: 0, y: 4.3, z: -3}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -735,7 +777,7 @@ Transform:
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
   m_LocalRotation: {x: 0.043972887, y: -0.000000009311497, z: 4.0984985e-10, w: 0.99903274}
-  m_LocalPosition: {x: 0, y: 4.3, z: -4}
+  m_LocalPosition: {x: 0, y: 4.3, z: -3}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1406,7 +1448,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 82676034}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
-        m_MethodName: PlayConfused
+        m_MethodName: PlayHeartEye
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -1754,7 +1796,7 @@ Transform:
   m_GameObject: {fileID: 1018764004}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.8, z: 0}
+  m_LocalPosition: {x: 0, y: 3.8, z: 1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

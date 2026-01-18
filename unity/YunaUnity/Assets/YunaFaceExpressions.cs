@@ -139,8 +139,32 @@ public class YunaFaceExpressions : MonoBehaviour
         }
     };
 
+    public ExpressionPreset SurprisedPreset = new ExpressionPreset
+    {
+        name = "Surprised",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "browInnerUpSurprised", weight = 100f },
+            new ShapeWeight{ shapeName = "eyeWideLeft", weight = 100f },
+            new ShapeWeight{ shapeName = "eyeWideRight", weight = 100f },
+            new ShapeWeight{ shapeName = "jawOpen", weight = 20f },
+            new ShapeWeight{ shapeName = "mouthStretchLeft",weight = 30f },
+            new ShapeWeight{ shapeName = "mouthStretchRight",weight = 30f },
+            new ShapeWeight{ shapeName = "vrc.v_oh", weight = 100f },
+        }
+    };
 
-    
+    public ExpressionPreset HeartEyePreset = new ExpressionPreset
+    {
+        name = "HeartEye",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "はぁと", weight = 100f },
+        }
+    };
+
+
+
 
     // ---------------- Runtime state ----------------
 
@@ -610,6 +634,19 @@ public class YunaFaceExpressions : MonoBehaviour
         currentPreset = ConfusedPreset;
     }
 
+    public void PlaySurprised()
+    {    
+        currentPreset = SurprisedPreset;
+    }
+
+    public void PlayHeartEye()
+    {    
+        currentPreset = HeartEyePreset;
+    }
+
+    
+
+
 
 
     public void PlayExpressionByName(string emotionName)
@@ -669,6 +706,16 @@ public class YunaFaceExpressions : MonoBehaviour
             case "Confused":
                 PlayConfused();
                 break;
+
+            case "Surprised":
+                PlaySurprised();
+                break;
+
+            case "Flirty":
+                PlayHeartEye();
+                break;
+
+
 
             default:
                 if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{emotionName}'");
