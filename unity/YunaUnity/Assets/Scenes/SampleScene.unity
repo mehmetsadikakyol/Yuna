@@ -716,7 +716,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 356130023870358289, guid: c7d806a99409d634ebda934d44132d2e,
         type: 3}
       insertIndex: -1
-      addedObject: {fileID: 764828945}
+      addedObject: {fileID: 764828947}
   m_SourcePrefab: {fileID: 100100000, guid: c7d806a99409d634ebda934d44132d2e, type: 3}
 --- !u!4 &358676564 stripped
 Transform:
@@ -1230,7 +1230,7 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 764828945}
+      - m_Target: {fileID: 764828947}
         m_TargetAssemblyTypeName: YunaFaceExpressions, Assembly-CSharp
         m_MethodName: PlaySmile
         m_Mode: 1
@@ -1498,25 +1498,38 @@ MonoBehaviour:
   maxVolume: -1.5
   smoothness: 0.05
   usePhonemeBlend: 0
---- !u!114 &764828945
+--- !u!95 &764828946 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 6438676486767076305, guid: c7d806a99409d634ebda934d44132d2e,
+    type: 3}
+  m_PrefabInstance: {fileID: 358676563}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &764828947
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 764828939}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 28a4c84396bc0480e88a17c501e5ced4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  animator: {fileID: 764828946}
   faceRenderer: {fileID: 839265078}
   blendInSpeed: 10
   blendOutSpeed: 7
   masterIntensity: 1
-  applyInLateUpdate: 1
+  autoEyeIdleEnabled: 1
+  blinkInterval: {x: 2.8, y: 5}
+  blinkDuration: {x: 0.14, y: 0.22}
+  blinkMaxWeight: 65
+  gazeChangeInterval: {x: 2, y: 4.5}
+  gazeLerpSpeed: 2
+  gazeMaxWeight: 100
   debugLogs: 0
-  debugWatchShape: mouthSmileLeft
+  debugWatchShape: eyeBlinkLeft
   SmilePreset:
     name: Smile
     shapes:
@@ -1526,12 +1539,12 @@ MonoBehaviour:
       weight: 90
     - shapeName: mouthDimpleRight
       weight: 30
+    - shapeName: mouthStretchLeft
+      weight: 30
     - shapeName: eyeBlinkLeft
       weight: 10
     - shapeName: eyeBlinkRight
       weight: 10
-    - shapeName: mouthStretchLeft
-      weight: 30
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0

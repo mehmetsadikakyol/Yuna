@@ -1,32 +1,47 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 public class YunaFaceExpressions : MonoBehaviour
 {
-    [Header("Renderer")]
-    public SkinnedMeshRenderer faceRenderer;
+    [Header("Refs")]
+    public Animator animator;                 // Idle / body animasyonu koşan Animator
+    public SkinnedMeshRenderer faceRenderer;  // Blendshape'lerin olduğu SMR
 
-    [Header("Smoothing")]
+    [Header("Expression Smoothing")]
     public float blendInSpeed = 10f;
     public float blendOutSpeed = 7f;
     [Range(0f, 1f)] public float masterIntensity = 1f;
 
-    [Header("Apply Timing")]
-    [Tooltip("TRUE: LateUpdate'te uygula (başkaları Update'te yazıyorsa ezmek için)")]
-    public bool applyInLateUpdate = true;
+    [Header("Auto Eye Idle (Only when NO expression)")]
+    public bool autoEyeIdleEnabled = true;
+
+    [Tooltip("Blink aralığı (sn)")]
+    public Vector2 blinkInterval = new Vector2(2.8f, 5.0f);
+
+    [Tooltip("Göz kapama süresi (sn) (kapan + aç)")]
+    public Vector2 blinkDuration = new Vector2(0.14f, 0.22f);
+
+    [Range(0f, 100f)]
+    public float blinkMaxWeight = 65f;
+
+    [Tooltip("Bakış hedefi değiştirme aralığı (sn)")]
+    public Vector2 gazeChangeInterval = new Vector2(2.0f, 4.5f);
+
+    [Tooltip("Bakış blend hızı")]
+    public float gazeLerpSpeed = 2.0f;
+
+    [Range(0f, 100f)]
+    public float gazeMaxWeight = 10f;
 
     [Header("Debug")]
     public bool debugLogs = true;
-    [Tooltip("Sadece şu shape için frame-sonu kontrol logu basar")]
-    public string debugWatchShape = "mouthSmileLeft";
+    public string debugWatchShape = "eyeBlinkLeft";
 
-    private float expressionAlpha = 0f;
-    private ExpressionPreset currentPreset = null;
-
-    private readonly Dictionary<string, int> shapeIndex = new Dictionary<string, int>(StringComparer.Ordinal);
-    private readonly Dictionary<int, float> baseWeightSnap = new Dictionary<int, float>();
-    private readonly Dictionary<int, float> targetWeights = new Dictionary<int, float>();
+    // ---------------- Presets ----------------
 
     [Serializable]
     public class ShapeWeight
@@ -52,98 +67,183 @@ public class YunaFaceExpressions : MonoBehaviour
             new ShapeWeight{ shapeName = "mouthSmileRight", weight = 90f },
             new ShapeWeight{ shapeName = "mouthDimpleRight",weight = 30f },
             new ShapeWeight{ shapeName = "mouthStretchLeft",weight = 30f },
+
+            // Expression göz içeriyorsa kalsın; autoEyeIdle expression sırasında zaten duracak.
             new ShapeWeight{ shapeName = "eyeBlinkLeft",    weight = 10f },
             new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 10f },
         }
     };
 
-    void Awake()
-    {
-        if (!faceRenderer)
-            faceRenderer = GetComponentInChildren<SkinnedMeshRenderer>();
+    // ---------------- Runtime state ----------------
 
-        if (debugLogs)
+    private ExpressionPreset currentPreset = null;
+    private float expressionAlpha = 0f;
+
+    // blendShapeName -> mesh blendshape index
+    private readonly Dictionary<string, int> shapeIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    // expression targets: index -> weight
+    private readonly Dictionary<int, float> targetWeights = new Dictionary<int, float>();
+
+    // overlay add buffer (index -> addWeight)
+    private float[] addBuffer; // managed buffer
+    private int blendShapeCount = 0;
+
+    // --- auto eye state ---
+    private bool autoEyeIdleRunning = false;
+    private float nextBlinkAt = 0f;
+    private float blinkStartAt = -1f;
+    private float blinkDur = 0.18f;
+
+    private float nextGazeAt = 0f;
+    private Vector2 gazeTarget = Vector2.zero;   // x: horiz (-1..1), y: vert (-1..1)
+    private Vector2 gazeCurrent = Vector2.zero;
+
+    // ---------------- Playables (Animator üstüne additive) ----------------
+
+    private PlayableGraph graph;
+    private AnimatorControllerPlayable controllerPlayable;
+    private AnimationScriptPlayable jobPlayable;
+    private AnimationPlayableOutput output;
+
+    private RuntimeAnimatorController cachedController;
+
+    private NativeArray<PropertyStreamHandle> handles; // blendShape.<name> handle list (0..blendShapeCount-1)
+    private NativeArray<float> addValues;              // additive weights (0..100) same order
+
+    struct BlendshapeAddJob : IAnimationJob
+    {
+        public NativeArray<PropertyStreamHandle> handles;
+        public NativeArray<float> addValues;
+
+        public void ProcessAnimation(AnimationStream stream)
         {
-            Debug.Log($"[YunaFaceExpressions] Awake on GO='{gameObject.name}'. faceRenderer={(faceRenderer ? faceRenderer.name : "NULL")}");
-            if (faceRenderer)
+            for (int i = 0; i < handles.Length; i++)
             {
-                Debug.Log($"[YunaFaceExpressions] sharedMesh='{faceRenderer.sharedMesh?.name}'");
+                var h = handles[i];
+                if (!h.IsValid(stream)) continue;
+
+                float baseVal = h.GetFloat(stream);   // Animator/uLipSync ne yazdıysa
+                float add = addValues[i];             // bizim additive overlay
+                float finalVal = Mathf.Clamp(baseVal + add, 0f, 100f);
+                h.SetFloat(stream, finalVal);
             }
         }
 
-        BuildIndexCache();
-        SnapshotBaseWeights();
+        public void ProcessRootMotion(AnimationStream stream) { }
     }
 
-    void BuildIndexCache()
-    {
-        shapeIndex.Clear();
+    // ---------------- Unity lifecycle ----------------
 
-        if (!faceRenderer || !faceRenderer.sharedMesh)
+    void Awake()
+    {
+        if (!animator) animator = GetComponent<Animator>();
+        if (!faceRenderer) faceRenderer = GetComponentInChildren<SkinnedMeshRenderer>();
+
+        if (!animator || !faceRenderer || !faceRenderer.sharedMesh)
         {
-            Debug.LogError("[YunaFaceExpressions] faceRenderer/sharedMesh missing");
+            Debug.LogError("[YunaFaceExpressions] Missing animator/faceRenderer/sharedMesh");
+            enabled = false;
             return;
         }
 
-        var mesh = faceRenderer.sharedMesh;
-        int count = mesh.blendShapeCount;
+        BuildIndexCache();
+        SetupAdditivePlayableGraph();
 
-        if (debugLogs) Debug.Log($"[YunaFaceExpressions] Mesh='{mesh.name}', blendShapeCount={count}");
+        // Auto eye idle başlangıç
+        ResetAutoEyeIdle(immediate: true);
+        autoEyeIdleRunning = true;
 
-        for (int i = 0; i < count; i++)
+        if (debugLogs)
         {
-            string n = mesh.GetBlendShapeName(i);
-            if (!shapeIndex.ContainsKey(n))
-                shapeIndex.Add(n, i);
+            Debug.Log($"[YunaFaceExpressions] Awake OK. Animator='{animator.name}', faceRenderer='{faceRenderer.name}', blendShapes={blendShapeCount}");
         }
-
-        if (debugLogs) Debug.Log($"[YunaFaceExpressions] BuildIndexCache done. indexed={shapeIndex.Count}");
     }
 
-    void SnapshotBaseWeights()
+    void OnDisable()
     {
-        baseWeightSnap.Clear();
-        if (!faceRenderer || !faceRenderer.sharedMesh) return;
-
-        int count = faceRenderer.sharedMesh.blendShapeCount;
-        for (int i = 0; i < count; i++)
-            baseWeightSnap[i] = faceRenderer.GetBlendShapeWeight(i);
-
-        if (debugLogs) Debug.Log($"[YunaFaceExpressions] SnapshotBaseWeights done. captured={count}");
+        TeardownPlayableGraph();
     }
 
     void Update()
     {
-        // sadece alpha hesapla; applyInLateUpdate ise ağırlıkları burada uygulamayacağız
+        // 1) Expression alpha güncelle
         bool hasPreset = currentPreset != null;
         float targetAlpha = hasPreset ? 1f : 0f;
         float speed = hasPreset ? blendInSpeed : blendOutSpeed;
         expressionAlpha = Mathf.MoveTowards(expressionAlpha, targetAlpha, speed * Time.deltaTime);
 
-        if (!applyInLateUpdate)
-            ApplyWeights("Update");
-    }
+        // 2) Auto eye idle: sadece expression yokken çalışsın
+        // (expressionAlpha biraz düşerken de durmasını istiyorsun -> "expression is active" = preset var OR alpha > küçük eşik)
+        bool expressionActive = (currentPreset != null) || (expressionAlpha > 0.0001f);
 
-    void LateUpdate()
-    {
-        if (applyInLateUpdate)
-            ApplyWeights("LateUpdate");
-
-        // Frame sonunda gerçekten kaçta kaldı? (overwrite var mı net gösterir)
-        if (debugLogs && faceRenderer && !string.IsNullOrEmpty(debugWatchShape) && shapeIndex.TryGetValue(debugWatchShape, out var idx))
+        if (autoEyeIdleEnabled)
         {
-            float now = faceRenderer.GetBlendShapeWeight(idx);
-            Debug.Log($"[YunaFaceExpressions] END-OF-FRAME watch '{debugWatchShape}' = {now:0.##}");
+            if (!expressionActive)
+            {
+                if (!autoEyeIdleRunning)
+                {
+                    ResetAutoEyeIdle(immediate: true);
+                    autoEyeIdleRunning = true;
+                    if (debugLogs) Debug.Log("[YunaFaceExpressions] AutoEye RESUME");
+                }
+                TickAutoEyeIdle();
+            }
+            else
+            {
+                if (autoEyeIdleRunning)
+                {
+                    autoEyeIdleRunning = false;
+                    if (debugLogs) Debug.Log("[YunaFaceExpressions] AutoEye PAUSE (expression active)");
+                }
+                // expression aktifken auto eye additive = 0'a doğru sönsün istersen:
+                gazeCurrent = Vector2.Lerp(gazeCurrent, Vector2.zero, 8f * Time.deltaTime);
+                // blink’i de sıfırla
+                blinkStartAt = -1f;
+            }
+        }
+
+        // 3) Bu frame için additive overlay buffer'ını hazırla
+        BuildAdditiveBuffer();
+
+        // 4) NativeArray'e kopyala (job bunu kullanacak)
+        PushAdditiveToJob();
+
+        // Debug watch
+        if (debugLogs && !string.IsNullOrEmpty(debugWatchShape) && shapeIndex.TryGetValue(debugWatchShape, out var idx))
+        {
+            // Burada "final" readback almak zordur (job stream’de).
+            // Ama additive değerini göstermek bile yeterli:
+            Debug.Log($"[YunaFaceExpressions] add('{debugWatchShape}')={addBuffer[idx]:0.##} preset={(currentPreset?.name ?? "NULL")} alpha={expressionAlpha:0.00}");
         }
     }
 
-    void ApplyWeights(string phase)
+    // ---------------- Core: Expression additive ----------------
+
+    void BuildIndexCache()
     {
-        if (!faceRenderer) return;
+        shapeIndex.Clear();
 
-        if (currentPreset == null && expressionAlpha <= 0.0001f)
-            return;
+        var mesh = faceRenderer.sharedMesh;
+        blendShapeCount = mesh.blendShapeCount;
+        addBuffer = new float[blendShapeCount];
 
+        for (int i = 0; i < blendShapeCount; i++)
+        {
+            string n = mesh.GetBlendShapeName(i);
+            shapeIndex[n] = i;
+        }
+
+        if (debugLogs)
+            Debug.Log($"[YunaFaceExpressions] BuildIndexCache done. mesh='{mesh.name}' blendShapeCount={blendShapeCount}");
+    }
+
+    void BuildAdditiveBuffer()
+    {
+        // buffer sıfırla
+        Array.Clear(addBuffer, 0, addBuffer.Length);
+
+        // A) Expression preset -> addBuffer
         targetWeights.Clear();
         if (currentPreset != null)
         {
@@ -157,43 +257,256 @@ public class YunaFaceExpressions : MonoBehaviour
                 }
                 targetWeights[idx] = sw.weight;
             }
-        }
 
-        if (debugLogs)
-            Debug.Log($"[YunaFaceExpressions] {phase}: preset={(currentPreset?.name ?? "NULL")} alpha={expressionAlpha:0.00} targets={targetWeights.Count}");
-
-        foreach (var kv in targetWeights)
-        {
-            int idx = kv.Key;
-            float presetW = kv.Value * masterIntensity;
-
-            // base’i her frame okumak: (anim/ulipsync vs) üzerine eklemek için
-            float baseNow = faceRenderer.GetBlendShapeWeight(idx);
-
-            float finalW = Mathf.Clamp(baseNow + (presetW * expressionAlpha), 0f, 100f);
-            faceRenderer.SetBlendShapeWeight(idx, finalW);
-
-            if (debugLogs && currentPreset != null && currentPreset.name == "Smile")
+            foreach (var kv in targetWeights)
             {
-                // çok spam olmasın diye sadece 1-2 shape loglamak istersen burada kısıtlayabilirsin
-                // Debug.Log($"SET idx={idx} baseNow={baseNow:0.##} preset={presetW:0.##} final={finalW:0.##}");
+                int idx = kv.Key;
+                float presetW = kv.Value * masterIntensity;          // 0..100
+                float add = presetW * expressionAlpha;               // alpha ile yumuşat
+                addBuffer[idx] += add;
             }
         }
+
+        // B) Auto eye idle -> addBuffer (sadece currentPreset yokken Update’te üretip buraya yansıttık)
+        if (autoEyeIdleEnabled && autoEyeIdleRunning && currentPreset == null && expressionAlpha <= 0.0001f)
+        {
+            // Blink (ARKit: eyeBlinkLeft/Right)
+            AddIfExists("eyeBlinkLeft",  GetBlinkWeight());
+            AddIfExists("eyeBlinkRight", GetBlinkWeight());
+
+            // Gaze (ARKit look directions)
+            ApplyGazeToAddBuffer(gazeCurrent);
+        }
     }
 
-    // --- Public API ---
+    void AddIfExists(string shape, float add)
+    {
+        if (add <= 0.0001f) return;
+        if (!shapeIndex.TryGetValue(shape, out int idx)) return;
+        addBuffer[idx] += add;
+    }
+
+    // ---------------- Auto eye idle (blink + subtle gaze) ----------------
+
+    void ResetAutoEyeIdle(bool immediate)
+    {
+        float now = Time.time;
+
+        nextBlinkAt = now + UnityEngine.Random.Range(blinkInterval.x, blinkInterval.y);
+        blinkStartAt = -1f;
+        blinkDur = UnityEngine.Random.Range(blinkDuration.x, blinkDuration.y);
+
+        nextGazeAt = now + UnityEngine.Random.Range(gazeChangeInterval.x, gazeChangeInterval.y);
+        gazeTarget = Vector2.zero;
+        if (immediate) gazeCurrent = Vector2.zero;
+    }
+
+    void TickAutoEyeIdle()
+    {
+        float now = Time.time;
+
+        // --- Blink schedule ---
+        if (blinkStartAt < 0f && now >= nextBlinkAt)
+        {
+            blinkStartAt = now;
+            blinkDur = UnityEngine.Random.Range(blinkDuration.x, blinkDuration.y);
+            nextBlinkAt = now + UnityEngine.Random.Range(blinkInterval.x, blinkInterval.y);
+
+            if (debugLogs) Debug.Log($"[YunaFaceExpressions] AutoBlink START dur={blinkDur:0.###}");
+        }
+
+        // --- Gaze schedule ---
+        if (now >= nextGazeAt)
+        {
+            nextGazeAt = now + UnityEngine.Random.Range(gazeChangeInterval.x, gazeChangeInterval.y);
+
+            // çok küçük random bakış (VR için doğal)
+            gazeTarget = new Vector2(
+                UnityEngine.Random.Range(-1f, 1f),
+                UnityEngine.Random.Range(-0.6f, 0.6f)
+            );
+
+            // yumuşatmak için hedefi biraz küçült
+            gazeTarget *= 0.35f;
+
+            if (debugLogs) Debug.Log($"[YunaFaceExpressions] AutoGaze new target=({gazeTarget.x:0.##},{gazeTarget.y:0.##})");
+        }
+
+        gazeCurrent = Vector2.Lerp(gazeCurrent, gazeTarget, gazeLerpSpeed * Time.deltaTime);
+    }
+
+    float GetBlinkWeight()
+    {
+        if (blinkStartAt < 0f) return 0f;
+
+        float t = (Time.time - blinkStartAt) / Mathf.Max(0.0001f, blinkDur);
+        if (t >= 1f)
+        {
+            blinkStartAt = -1f;
+            return 0f;
+        }
+
+        // 0..1 boyunca kapat-aç: ease in/out
+        // ilk yarı kapan, ikinci yarı aç
+        if (t < 0.5f)
+        {
+            float k = t / 0.5f;
+            k = EaseInOut(k);
+            return blinkMaxWeight * k;
+        }
+        else
+        {
+            float k = (t - 0.5f) / 0.5f;
+            k = EaseInOut(1f - k);
+            return blinkMaxWeight * k;
+        }
+    }
+
+    void ApplyGazeToAddBuffer(Vector2 gaze01)
+    {
+        // gaze01: x horiz (-1..1), y vert (-1..1)
+        // ARKit shapes: eyeLookUpLeft/Right, eyeLookDownLeft/Right, eyeLookInLeft/Right, eyeLookOutLeft/Right
+
+        float x = Mathf.Clamp(gaze01.x, -1f, 1f);
+        float y = Mathf.Clamp(gaze01.y, -1f, 1f);
+
+        float up = Mathf.Max(0f, y) * gazeMaxWeight;
+        float down = Mathf.Max(0f, -y) * gazeMaxWeight;
+
+        // Horizontal: "in/out" sağ-sol gözde ters hissedilebilir; ARKit isimleri genelde:
+        // Left eye: In = buruna doğru (sağa), Out = dışa (sola)
+        // Right eye: In = buruna doğru (sola), Out = dışa (sağa)
+        float leftIn = Mathf.Max(0f, x) * gazeMaxWeight;
+        float leftOut = Mathf.Max(0f, -x) * gazeMaxWeight;
+
+        float rightOut = Mathf.Max(0f, x) * gazeMaxWeight;
+        float rightIn = Mathf.Max(0f, -x) * gazeMaxWeight;
+
+        AddIfExists("eyeLookUpLeft", up);
+        AddIfExists("eyeLookUpRight", up);
+        AddIfExists("eyeLookDownLeft", down);
+        AddIfExists("eyeLookDownRight", down);
+
+        AddIfExists("eyeLookInLeft", leftIn);
+        AddIfExists("eyeLookOutLeft", leftOut);
+
+        AddIfExists("eyeLookOutRight", rightOut);
+        AddIfExists("eyeLookInRight", rightIn);
+    }
+
+    static float EaseInOut(float t)
+    {
+        // smoothstep
+        t = Mathf.Clamp01(t);
+        return t * t * (3f - 2f * t);
+    }
+
+    // ---------------- Playables glue ----------------
+
+    void SetupAdditivePlayableGraph()
+    {
+        cachedController = animator.runtimeAnimatorController;
+        if (!cachedController)
+        {
+            Debug.LogError("[YunaFaceExpressions] Animator controller missing!");
+            enabled = false;
+            return;
+        }
+
+        // Animator'ın controller’ı Playables’a taşınacak (çift çalışmayı engelle)
+        animator.runtimeAnimatorController = null;
+
+        var mesh = faceRenderer.sharedMesh;
+
+        // handle arrays: her blendshape için bir stream property handle
+        handles = new NativeArray<PropertyStreamHandle>(mesh.blendShapeCount, Allocator.Persistent);
+        addValues = new NativeArray<float>(mesh.blendShapeCount, Allocator.Persistent);
+
+        for (int i = 0; i < mesh.blendShapeCount; i++)
+        {
+            string name = mesh.GetBlendShapeName(i);
+            // Property path: "blendShape.<Name>"
+            handles[i] = animator.BindStreamProperty(faceRenderer.transform, typeof(SkinnedMeshRenderer), "blendShape." + name);
+            addValues[i] = 0f;
+        }
+
+        graph = PlayableGraph.Create("YunaFaceExpressionsGraph");
+        graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+
+        controllerPlayable = AnimatorControllerPlayable.Create(graph, cachedController);
+
+        var job = new BlendshapeAddJob
+        {
+            handles = handles,
+            addValues = addValues
+        };
+
+        jobPlayable = AnimationScriptPlayable.Create(graph, job);
+        jobPlayable.AddInput(controllerPlayable, 0, 1f);
+
+        output = AnimationPlayableOutput.Create(graph, "YunaFaceExpressionsOutput", animator);
+        output.SetSourcePlayable(jobPlayable);
+
+        graph.Play();
+
+        if (debugLogs)
+            Debug.Log("[YunaFaceExpressions] PlayableGraph started. Additive overlay enabled.");
+    }
+
+    void PushAdditiveToJob()
+    {
+        if (!addValues.IsCreated || addBuffer == null) return;
+
+        // addBuffer (managed) -> addValues (native)
+        int n = Mathf.Min(addBuffer.Length, addValues.Length);
+        for (int i = 0; i < n; i++)
+            addValues[i] = addBuffer[i];
+
+        // bazı Unity sürümlerinde job data refresh gerekebilir:
+        var job = jobPlayable.GetJobData<BlendshapeAddJob>();
+        job.addValues = addValues;
+        jobPlayable.SetJobData(job);
+    }
+
+    void TeardownPlayableGraph()
+    {
+        if (graph.IsValid()) graph.Destroy();
+        if (handles.IsCreated) handles.Dispose();
+        if (addValues.IsCreated) addValues.Dispose();
+
+        // controller'ı geri tak
+        if (animator && cachedController && animator.runtimeAnimatorController == null)
+            animator.runtimeAnimatorController = cachedController;
+    }
+
+    // ---------------- Public API (senin akışın) ----------------
+
+    /// <summary>
+    /// Gemini yanıt gelir gelmez: expression’ı başlat. (AutoEye otomatik pause olur)
+    /// </summary>
     public void PlaySmile()
     {
-        Debug.Log("[YunaFaceExpressions] ✅ PlaySmile()");
+        if (debugLogs) Debug.Log("[YunaFaceExpressions] ✅ PlaySmile()");
         currentPreset = SmilePreset;
-        SnapshotBaseWeights();
+        // AutoEye pause'u Update içinde otomatik
     }
 
+    /// <summary>
+    /// ElevenLabs sesi geldi ve çalmaya başladı anda: expression’ı temizle. (AutoEye otomatik resume olur)
+    /// </summary>
     public void ClearExpression()
     {
-        Debug.Log("[YunaFaceExpressions] ✅ ClearExpression()");
+        if (debugLogs) Debug.Log("[YunaFaceExpressions] ✅ ClearExpression()");
         currentPreset = null;
+        // AutoEye resume'u Update içinde otomatik
     }
 
-
+    /// <summary>
+    /// Genel preset oynatmak istersen
+    /// </summary>
+    public void PlayPreset(ExpressionPreset preset)
+    {
+        if (debugLogs) Debug.Log($"[YunaFaceExpressions] ✅ PlayPreset({preset?.name ?? "NULL"})");
+        currentPreset = preset;
+    }
 }
