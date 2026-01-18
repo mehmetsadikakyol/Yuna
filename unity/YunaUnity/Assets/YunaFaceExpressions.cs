@@ -102,6 +102,19 @@ public class YunaFaceExpressions : MonoBehaviour
     
         }
     };
+     public ExpressionPreset JoyPreset = new ExpressionPreset
+    {
+        name = "Joy",
+        shapes = new List<ShapeWeight>
+        {
+            new ShapeWeight{ shapeName = "mouthSmileLeft",  weight = 60f },
+            new ShapeWeight{ shapeName = "mouthSmileRight", weight = 60f },
+            new ShapeWeight{ shapeName = "cheekSquintLeft",weight = 80f },
+            new ShapeWeight{ shapeName = "cheekSquintRight",weight = 80f },
+            new ShapeWeight{ shapeName = "eyeBlinkLeft",    weight = 100f },
+            new ShapeWeight{ shapeName = "eyeBlinkRight",   weight = 100f },
+        }
+    };
 
     // ---------------- Runtime state ----------------
 
@@ -556,12 +569,22 @@ public class YunaFaceExpressions : MonoBehaviour
         currentPreset = StarEyePreset;
     }
 
+    public void PlayJoy()
+    {    
+        currentPreset = JoyPreset;
+    }
+
     public void PlayExpressionByName(string emotionName)
     {
         if (string.IsNullOrEmpty(emotionName)) return;
 
         switch (emotionName)
         {
+            case "Neutral":
+            {
+                break;
+            }
+
             case "Happy":
             {
                 // %50 Smile / %50 StarEye (istersen oranı değiştirirsin)
@@ -572,9 +595,35 @@ public class YunaFaceExpressions : MonoBehaviour
                 break;
             }
 
+            case "Joy":
+            {
+                // %50 Smile / %50 StarEye (istersen oranı değiştirirsin)
+                bool pick = UnityEngine.Random.value < 0.5f;
+
+                if (pick) PlaySmile();
+                else PlayJoy();
+                break;
+            }
+
+            case "Excited":
+            {
+                // %50 Smile / %50 StarEye (istersen oranı değiştirirsin)
+                bool pick = UnityEngine.Random.value < 0.5f;
+
+                if (pick) PlayStarEye();
+                else PlayJoy();
+                break;
+            }
+
+            case "Calm":
+            {
+                break;
+            }
+
             case "Sad":
                 PlaySad();
                 break;
+
 
             default:
                 if (debugLogs) Debug.LogWarning($"[YunaFaceExpressions] Unknown expression '{emotionName}'");
