@@ -2,9 +2,15 @@ using UnityEngine;
 using UnityEngine.Networking;
 using System.Collections;
 using System.Text;
+using System.Runtime.InteropServices;
 
 public class YunaTTSPlayer : MonoBehaviour
 {
+    #if UNITY_IOS && !UNITY_EDITOR
+    [DllImport("__Internal")]
+    private static extern void YunaUnityTTSFinished();
+    #endif
+
     [Header("Backend")]
     public string workerTtsUrl = "https://yuna-api.example.workers.dev/tts";
     public string appAuthToken = "<APP_AUTH_TOKEN>";
@@ -154,11 +160,22 @@ public class YunaTTSPlayer : MonoBehaviour
             audioSource.clip = clip;
 
             audioSource.Play();
+            StopAllCoroutines();
+            StartCoroutine(WaitAudioEndThenNotify());
 
-            // Play gerçekten başladı mı kontrol
-            yield return null;
-    
         }
+    }
+
+    private IEnumerator WaitAudioEndThenNotify()
+    {
+        // Play çağrısı bu frame’de isPlaying true olmayabilir → 1 frame bekle
+        yield return null;
+
+        yield return new WaitWhile(() => audioSource != null && audioSource.isPlaying);
+
+       #if UNITY_IOS && !UNITY_EDITOR
+            YunaUnityTTSFinished();
+        #endif
     }
 
     static string EscapePlain(string s)

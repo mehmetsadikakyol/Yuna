@@ -9,6 +9,13 @@ public func YunaUnityReady() {
     UnityBridge.shared.setCloseVisible(true)
 }
 
+@_cdecl("YunaUnityTTSFinished")
+public func YunaUnityTTSFinished() {
+    UnityBridge.shared.onUnityTTSFinished()
+}
+
+//YunaUnityTTSFinished()
+
 @_silgen_name("UnitySendMessage")
 func UnitySendMessage(
     _ obj: UnsafePointer<CChar>,
@@ -85,6 +92,15 @@ final class UnityBridge: NSObject {
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
     private weak var textButton: UIButton?
+    
+    // ✅ Conversation gate (TTS playing while we should NOT listen)
+    private var isAwaitingUnityTTS = false
+    private var autoRestartListeningAfterUnity = true   // istersen kapat
+
+    // ✅ “User said …” overlay
+    private weak var heardOverlay: UIView?
+    private weak var heardLabel: UILabel?
+    private var heardHideTimer: Timer?
 
     // ✅ Speech-to-text
     private let audioEngine = AVAudioEngine()
@@ -405,15 +421,99 @@ final class UnityBridge: NSObject {
         self.chatBarContainer = container
         self.micButton = mic
         self.textButton = text
+        
+        // ✅ Heard overlay (input bar'ın üstünde)
+        let overlay = UIView()
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        overlay.layer.cornerRadius = 14
+        overlay.clipsToBounds = true
+        overlay.isHidden = true
+        overlay.alpha = 0
+
+        let lbl = UILabel()
+        lbl.translatesAutoresizingMaskIntoConstraints = false
+        lbl.textColor = .white
+        lbl.font = .systemFont(ofSize: 14, weight: .semibold)
+        lbl.numberOfLines = 2
+        lbl.textAlignment = .left
+
+        overlay.addSubview(lbl)
+        unityVC.view.addSubview(overlay)
+        unityVC.view.bringSubviewToFront(overlay)
+
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            overlay.bottomAnchor.constraint(equalTo: container.topAnchor, constant: -10),
+            overlay.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+
+            lbl.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 12),
+            lbl.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
+            lbl.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 10),
+            lbl.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
+        ])
+
+        self.heardOverlay = overlay
+        self.heardLabel = lbl
+    }
+    
+    private func showHeardOverlay(_ text: String) {
+        DispatchQueue.main.async {
+            self.heardHideTimer?.invalidate()
+            self.heardHideTimer = nil
+
+            self.heardLabel?.text = text
+
+            guard let v = self.heardOverlay else { return }
+            v.isHidden = false
+            UIView.animate(withDuration: 0.18) { v.alpha = 1 }
+
+            // 2.5 sn sonra kendi kendine gizle
+            self.heardHideTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+                self?.hideHeardOverlay()
+            }
+            if let t = self.heardHideTimer {
+                RunLoop.main.add(t, forMode: .common)
+            }
+        }
+    }
+
+    private func hideHeardOverlay() {
+        DispatchQueue.main.async {
+            self.heardHideTimer?.invalidate()
+            self.heardHideTimer = nil
+
+            guard let v = self.heardOverlay else { return }
+            UIView.animate(withDuration: 0.18, animations: { v.alpha = 0 }) { _ in
+                v.isHidden = true
+            }
+        }
     }
     
     @objc private func micTapped() {
-        if isListening {
-            stopListening()
-        } else {
-            Task { await startListeningFlow() }
-        }
-    }
+          if isAwaitingUnityTTS {
+              // TTS bitmeden mic açma
+              return
+          }
+
+          if isListening {
+              stopListening()
+          } else {
+              Task { await startListeningFlow() }
+          }
+      }
+    
+    private func prepareForPlayback() {
+           do {
+               let s = AVAudioSession.sharedInstance()
+               // Unity / AVAudioPlayer vb. rahat çalsın diye:
+               try s.setCategory(.playback, mode: .default, options: [.duckOthers, .allowBluetooth])
+               try s.setActive(true)
+           } catch {
+               print("⚠️ prepareForPlayback error:", error)
+           }
+       }
 
     private func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
@@ -444,7 +544,7 @@ final class UnityBridge: NSObject {
         // mic permission (AVAudioSession)
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: [.duckOthers, .allowBluetooth])
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             print("❌ AVAudioSession error:", error)
@@ -519,6 +619,15 @@ final class UnityBridge: NSObject {
                           // Final geldi → timer stop + cleanup
                           self.stopSTTMonitorTimer()
                           self.finishListeningCleanup(cancelTask: false)
+                
+                // ✅ UI: kullanıcının söylediğini göster
+                                self.showHeardOverlay(text)
+
+                                // ✅ Artık Unity TTS başlayacak: auto listen kapalı
+                                self.isAwaitingUnityTTS = true
+
+                                // ✅ Ses çalma için audio session'ı playback moduna çek (mikrofon kapandıktan hemen sonra)
+                                self.prepareForPlayback()
 
                           let now = Date()
                           if now.timeIntervalSince(self.lastFinalTextAt) >= self.minSecondsBetweenFinalSends {
@@ -620,6 +729,16 @@ final class UnityBridge: NSObject {
             stopSTTMonitorTimer()
             finishListeningCleanup(cancelTask: true)
         }
+    
+    public func onUnityTTSFinished() {
+           // Unity "ses bitti" dedi
+           isAwaitingUnityTTS = false
+           hideHeardOverlay()
+
+           if autoRestartListeningAfterUnity {
+               Task { await startListeningFlow() }
+           }
+       }
 
     @objc private func textTapped() {
         guard let topVC = topMostViewController() else { return }
