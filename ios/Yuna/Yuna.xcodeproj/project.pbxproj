@@ -47,9 +47,22 @@
 		ED660F362F1687C10001CAD3 /* TODO.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = TODO.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		ED93DDB72F1EB5AA003F5902 /* Exceptions for "Yuna" folder in "Yuna" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = ED6606C52F13AD6E0001CAD3 /* Yuna */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		ED6606C82F13AD6E0001CAD3 /* Yuna */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				ED93DDB72F1EB5AA003F5902 /* Exceptions for "Yuna" folder in "Yuna" target */,
+			);
 			path = Yuna;
 			sourceTree = "<group>";
 		};
@@ -348,6 +361,9 @@
 					"$(PROJECT_DIR)/Frameworks",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Yuna/Info.plist;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -396,6 +412,9 @@
 					"$(PROJECT_DIR)/Frameworks",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Yuna/Info.plist;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

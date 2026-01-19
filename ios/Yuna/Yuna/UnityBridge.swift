@@ -1,5 +1,7 @@
 import UIKit
 import UnityFramework
+import Speech
+import AVFoundation
 
 @_cdecl("YunaUnityReady")
 public func YunaUnityReady() {
@@ -67,6 +69,25 @@ final class UnityBridge: NSObject {
 
     private var isInitialized: Bool { ufw != nil }
 
+
+   
+    // ✅ Bottom chat bar refs
+    private weak var chatBarContainer: UIView?
+    private weak var micButton: UIButton?
+    private weak var textButton: UIButton?
+
+    // ✅ Speech-to-text
+    private let audioEngine = AVAudioEngine()
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")) // istersen en-US / tr-TR
+    private var isListening = false
+    private var lastFinalTextAt: Date = .distantPast
+
+    // “Final transcript gelince gönder” eşiği (spam olmasın)
+    private let minSecondsBetweenFinalSends: TimeInterval = 1.2
+    
+    
     // MARK: - Public
 
     /// Unity'yi aç (SwiftUI üstüne PRESENT etme; root VC swap yap)
@@ -108,7 +129,9 @@ final class UnityBridge: NSObject {
         // ✅ X butonu overlay + Test butonu
         installCloseButton(on: unityVC)
         installTestButton(on: unityVC)
-
+        installChatBar(on: unityVC)
+        
+     
         if UnityBridge.unityReady {
             setCloseVisible(true)
         }
@@ -125,6 +148,13 @@ final class UnityBridge: NSObject {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
 
+        stopListening()
+        chatBarContainer?.removeFromSuperview()
+        chatBarContainer = nil
+        micButton = nil
+        textButton = nil
+        
+        
         // (opsiyonel) Unity üstündeki butonları kaldır
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
@@ -307,7 +337,232 @@ final class UnityBridge: NSObject {
             }
         }
     }
+    
+    private func installChatBar(on unityVC: UIViewController) {
+        if chatBarContainer != nil { return }
 
+        let container = UIView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        container.layer.cornerRadius = 18
+        container.clipsToBounds = true
+        container.isUserInteractionEnabled = true
+
+        // Mic button (toggle)
+        let mic = UIButton(type: .system)
+        mic.translatesAutoresizingMaskIntoConstraints = false
+        mic.tintColor = .white
+        mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
+        mic.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        mic.layer.cornerRadius = 18
+        mic.clipsToBounds = true
+        mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
+
+        // Text button
+        let text = UIButton(type: .system)
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.tintColor = .white
+        text.setTitle("Text", for: .normal)
+        text.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        text.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        text.layer.cornerRadius = 18
+        text.clipsToBounds = true
+        text.addTarget(self, action: #selector(textTapped), for: .touchUpInside)
+
+        container.addSubview(mic)
+        container.addSubview(text)
+
+        unityVC.view.addSubview(container)
+        unityVC.view.bringSubviewToFront(container)
+
+        NSLayoutConstraint.activate([
+            container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
+            container.heightAnchor.constraint(equalToConstant: 56),
+
+            mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+            mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            mic.widthAnchor.constraint(equalToConstant: 44),
+            mic.heightAnchor.constraint(equalToConstant: 44),
+
+            text.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
+            text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            text.widthAnchor.constraint(equalToConstant: 90),
+            text.heightAnchor.constraint(equalToConstant: 44),
+        ])
+
+        self.chatBarContainer = container
+        self.micButton = mic
+        self.textButton = text
+    }
+    
+    @objc private func micTapped() {
+        if isListening {
+            stopListening()
+        } else {
+            Task { await startListeningFlow() }
+        }
+    }
+
+    private func setMicUI(listening: Bool) {
+        DispatchQueue.main.async {
+            guard let mic = self.micButton else { return }
+            if listening {
+                mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
+                mic.backgroundColor = UIColor.systemRed.withAlphaComponent(0.45)
+            } else {
+                mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
+                mic.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+            }
+        }
+    }
+
+    private func startListeningFlow() async {
+        // 1) permission
+        let speechAuth = await withCheckedContinuation { cont in
+            SFSpeechRecognizer.requestAuthorization { status in
+                cont.resume(returning: status)
+            }
+        }
+
+        guard speechAuth == .authorized else {
+            print("❌ Speech auth not authorized:", speechAuth.rawValue)
+            return
+        }
+
+        // mic permission (AVAudioSession)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: [.duckOthers, .allowBluetooth])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            print("❌ AVAudioSession error:", error)
+            return
+        }
+
+        startListening()
+    }
+
+    private func startListening() {
+        if isListening { return }
+
+        recognitionTask?.cancel()
+        recognitionTask = nil
+
+        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
+        guard let request = recognitionRequest else { return }
+
+        request.shouldReportPartialResults = true
+
+        let inputNode = audioEngine.inputNode
+        let recordingFormat = inputNode.outputFormat(forBus: 0)
+
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
+            request.append(buffer)
+        }
+
+        audioEngine.prepare()
+        do {
+            try audioEngine.start()
+        } catch {
+            print("❌ audioEngine start error:", error)
+            return
+        }
+
+        isListening = true
+        setMicUI(listening: true)
+
+        recognitionTask = speechRecognizer?.recognitionTask(with: request) { [weak self] result, error in
+            guard let self else { return }
+
+            if let error {
+                print("❌ STT error:", error)
+                self.stopListening()
+                return
+            }
+
+            guard let result else { return }
+
+            let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return }
+
+            // İstersen partial text’i sadece logla
+            // print("🎙 partial:", text)
+
+            if result.isFinal {
+                let now = Date()
+                if now.timeIntervalSince(self.lastFinalTextAt) >= self.minSecondsBetweenFinalSends {
+                    self.lastFinalTextAt = now
+                    self.sendChatToBackend(text)
+                }
+            }
+        }
+    }
+
+    private func stopListening() {
+        if !isListening { return }
+
+        audioEngine.stop()
+        audioEngine.inputNode.removeTap(onBus: 0)
+
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+
+        recognitionTask?.cancel()
+        recognitionTask = nil
+
+        isListening = false
+        setMicUI(listening: false)
+
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {}
+    }
+
+    @objc private func textTapped() {
+        guard let topVC = topMostViewController() else { return }
+
+        let alert = UIAlertController(title: "Message", message: nil, preferredStyle: .alert)
+        alert.addTextField { tf in
+            tf.placeholder = "Type…"
+            tf.autocapitalizationType = .sentences
+        }
+
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak alert, weak self] _ in
+            guard let self else { return }
+            let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !text.isEmpty else { return }
+            self.sendChatToBackend(text)
+        })
+
+        topVC.present(alert, animated: true)
+    }
+    
+    private func sendChatToBackend(_ message: String) {
+        Task {
+            do {
+                let response = try await callBackendTest(message: message, history: [])
+                print("✅ BACKEND RESPONSE:", response.rawJSON)
+                // Unity’ye konuşmayı zaten speakInUnity(from:) içinde yolluyorsun
+            } catch {
+                print("❌ BACKEND ERROR:", error)
+            }
+        }
+    }
+
+    private func topMostViewController() -> UIViewController? {
+        guard let window = hostWindow else { return nil }
+        var top = window.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
+    }
+    
+    
     // MARK: - Networking
 
     private struct BackendDebugResult {
