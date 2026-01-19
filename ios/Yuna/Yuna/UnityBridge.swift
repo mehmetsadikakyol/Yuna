@@ -69,8 +69,8 @@ final class UnityBridge: NSObject {
 
    
     // ✅ Stop conditions
-    private let silenceTimeout: TimeInterval = 1.15   // 1.0 ~ 1.3 önerdin
-    private let maxUtterance: TimeInterval = 12.0     // 10-15s önerdin
+    private let silenceTimeout: TimeInterval = 2.0   // 1.0 ~ 1.3 önerdin
+    private let maxUtterance: TimeInterval = 15.0     // 10-15s önerdin
 
     // ✅ Stop-condition state
     private var hasDetectedSpeech = false      // konuşma başladı mı?
