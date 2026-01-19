@@ -3,16 +3,7 @@ import UnityFramework
 import Speech
 import AVFoundation
 
-@_cdecl("YunaUnityReady")
-public func YunaUnityReady() {
-    // Unity sahne hazır dedi → close butonunu göster
-    UnityBridge.shared.setCloseVisible(true)
-}
 
-@_cdecl("YunaUnityTTSFinished")
-public func YunaUnityTTSFinished() {
-    UnityBridge.shared.onUnityTTSFinished()
-}
 
 
 @_silgen_name("UnitySendMessage")
@@ -146,10 +137,6 @@ final class UnityBridge: NSObject {
         unityVC.view.isUserInteractionEnabled = true
         unityVC.view.isMultipleTouchEnabled = true
 
-        // ✅ Debug: Unity ekranda pan geliyor mu?
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(debugPan(_:)))
-        pan.cancelsTouchesInView = false
-        unityVC.view.addGestureRecognizer(pan)
 
         // ✅ X butonu overlay + Test butonu
         installCloseButton(on: unityVC)
@@ -230,6 +217,16 @@ final class UnityBridge: NSObject {
             queue: .main
         ) { [weak self] _ in
             self?.setCloseVisible(true)
+        }
+        
+           
+        
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("YunaUnityTTSFinished"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.onUnityTTSFinished()
         }
 
         print("✅ UnityBridge: runEmbedded OK")
@@ -870,10 +867,5 @@ final class UnityBridge: NSObject {
     //     // UnitySendMessage("Bridge", "OnBackendResponse", jsonString)
     // }
 
-    // MARK: - Debug Gesture
-
-    @objc private func debugPan(_ g: UIPanGestureRecognizer) {
-        let p = g.location(in: g.view)
-        //print("👆 UNITY SCREEN PAN:", g.state, "pos:", p)
-    }
+ 
 }
