@@ -505,15 +505,20 @@ final class UnityBridge: NSObject {
       }
     
     private func prepareForPlayback() {
-           do {
-               let s = AVAudioSession.sharedInstance()
-               // Unity / AVAudioPlayer vb. rahat çalsın diye:
-               try s.setCategory(.playback, mode: .default, options: [.duckOthers, .allowBluetooth])
-               try s.setActive(true)
-           } catch {
-               print("⚠️ prepareForPlayback error:", error)
-           }
-       }
+        do {
+            let s = AVAudioSession.sharedInstance()
+
+            // ✅ Önce record tarafını temiz kapatmak daha stabil
+            try s.setActive(false, options: .notifyOthersOnDeactivation)
+
+            // ✅ Playback için allowBluetooth burada gereksiz (ve bazı cihazlarda sorun çıkarabiliyor)
+            try s.setCategory(.playback, mode: .default, options: [.duckOthers])
+
+            try s.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            print("⚠️ prepareForPlayback error:", error)
+        }
+    }
 
     private func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
@@ -544,7 +549,7 @@ final class UnityBridge: NSObject {
         // mic permission (AVAudioSession)
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             print("❌ AVAudioSession error:", error)
