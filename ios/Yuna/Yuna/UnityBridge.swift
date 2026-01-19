@@ -14,7 +14,6 @@ public func YunaUnityTTSFinished() {
     UnityBridge.shared.onUnityTTSFinished()
 }
 
-//YunaUnityTTSFinished()
 
 @_silgen_name("UnitySendMessage")
 func UnitySendMessage(
@@ -508,18 +507,30 @@ final class UnityBridge: NSObject {
         do {
             let s = AVAudioSession.sharedInstance()
 
-            // ✅ Önce record tarafını temiz kapatmak daha stabil
-            try s.setActive(false, options: .notifyOthersOnDeactivation)
+            // Session'ı temizle
+            /*try s.setActive(false, options: .notifyOthersOnDeactivation)
 
-            // ✅ Playback için allowBluetooth burada gereksiz (ve bazı cihazlarda sorun çıkarabiliyor)
+            // ✅ Playback sırasında bile .playAndRecord'ta kal (Unity için daha stabil)
+            try s.setCategory(.playAndRecord,
+                              mode: .default,
+                              options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+
+            // ✅ Route'u garantiye al
+            try s.overrideOutputAudioPort(.speaker)
+
+            try s.setActive(true, options: .notifyOthersOnDeactivation)*/
+            
+            try s.overrideOutputAudioPort(.speaker)
             try s.setCategory(.playback, mode: .default, options: [.duckOthers])
+            try s.setActive(true)
+            
 
-            try s.setActive(true, options: .notifyOthersOnDeactivation)
+            // Debug istersen:
+            // print("🔊 category:", s.category, "mode:", s.mode, "route:", s.currentRoute.outputs)
         } catch {
             print("⚠️ prepareForPlayback error:", error)
         }
     }
-
     private func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
             guard let mic = self.micButton else { return }
@@ -549,7 +560,8 @@ final class UnityBridge: NSObject {
         // mic permission (AVAudioSession)
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+            try session.overrideOutputAudioPort(.speaker)
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             print("❌ AVAudioSession error:", error)
@@ -623,7 +635,7 @@ final class UnityBridge: NSObject {
             if result.isFinal {
                           // Final geldi → timer stop + cleanup
                           self.stopSTTMonitorTimer()
-                          self.finishListeningCleanup(cancelTask: false)
+                self.finishListeningCleanup(cancelTask: false, deactivateSession: false)
                 
                 // ✅ UI: kullanıcının söylediğini göster
                                 self.showHeardOverlay(text)
@@ -706,19 +718,29 @@ final class UnityBridge: NSObject {
     }
 
     /// Cleanup helper (cancelTask true ise task cancel)
-    private func finishListeningCleanup(cancelTask: Bool) {
+    private func finishListeningCleanup(cancelTask: Bool, deactivateSession: Bool = true) {
+        // ✅ Audio engine / tap mutlaka kapansın (isFinal bazen kendiliğinden geliyor)
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        audioEngine.inputNode.removeTap(onBus: 0)
+
+        recognitionRequest?.endAudio()
+
         if cancelTask {
             recognitionTask?.cancel()
         }
         recognitionTask = nil
-
         recognitionRequest = nil
+
         speechStartAt = nil
         isStoppingGracefully = false
 
-        do {
-            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        } catch { }
+        if deactivateSession {
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch { }
+        }
     }
     
     private func stopListening() {
