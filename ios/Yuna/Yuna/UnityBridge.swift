@@ -72,8 +72,11 @@ final class UnityBridge: NSObject {
     private let silenceTimeout: TimeInterval = 1.15   // 1.0 ~ 1.3 önerdin
     private let maxUtterance: TimeInterval = 12.0     // 10-15s önerdin
 
+    // ✅ Stop-condition state
+    private var hasDetectedSpeech = false      // konuşma başladı mı?
+    private var speechStartedAt: Date? = nil   // konuşma başladıysa başlangıç zamanı
+    
     private var sttMonitorTimer: Timer?
-    private var speechStartAt: Date?
     private var lastSpeechActivityAt: Date = .distantPast
     private var lastPartialText: String = ""
     private var isStoppingGracefully = false
@@ -574,9 +577,10 @@ final class UnityBridge: NSObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         
-        // ✅ stop-condition state init
-        speechStartAt = Date()
-        lastSpeechActivityAt = Date()
+        // ✅ stop-condition state init (KONUŞMA başlayana kadar timer kuralı işlemeyecek)
+        hasDetectedSpeech = false
+        speechStartedAt = nil
+        lastSpeechActivityAt = .distantPast
         lastPartialText = ""
         isStoppingGracefully = false
         startSTTMonitorTimer()
@@ -622,11 +626,22 @@ final class UnityBridge: NSObject {
             // İstersen partial text’i sadece logla
             // print("🎙 partial:", text)
             
-            // ✅ Speech activity: text değiştikçe "konuşma var" say
-                      if text != self.lastPartialText {
-                          self.lastPartialText = text
-                          self.lastSpeechActivityAt = Date()
-                      }
+            if text != self.lastPartialText {
+                self.lastPartialText = text
+
+                let now = Date()
+
+                // ✅ İlk kez anlamlı konuşma algılandıysa: timer'ı ARM et
+                if !self.hasDetectedSpeech {
+                    self.hasDetectedSpeech = true
+                    self.speechStartedAt = now
+                    // İlk konuşma anı aynı zamanda aktivitedir
+                    self.lastSpeechActivityAt = now
+                } else {
+                    // konuşma devam ediyorsa aktiviteyi güncelle
+                    self.lastSpeechActivityAt = now
+                }
+            }
             
 
             if result.isFinal {
@@ -662,16 +677,17 @@ final class UnityBridge: NSObject {
 
             let now = Date()
 
-            // 1) Max utterance
-            if let start = self.speechStartAt, now.timeIntervalSince(start) >= self.maxUtterance {
-                // print("⏱️ MaxUtterance reached -> graceful stop")
+            // ✅ Konuşma başlamadan timeout yok: 50 sn sessiz kalsa da dinlemeye devam
+            guard self.hasDetectedSpeech else { return }
+
+            // 1) Max utterance (konuşma başlangıcından itibaren)
+            if let start = self.speechStartedAt, now.timeIntervalSince(start) >= self.maxUtterance {
                 self.stopListeningGracefully()
                 return
             }
 
-            // 2) Silence timeout
+            // 2) Silence timeout (son aktiviteden itibaren)
             if now.timeIntervalSince(self.lastSpeechActivityAt) >= self.silenceTimeout {
-                // print("🤫 Silence timeout -> graceful stop")
                 self.stopListeningGracefully()
                 return
             }
@@ -730,7 +746,10 @@ final class UnityBridge: NSObject {
         recognitionTask = nil
         recognitionRequest = nil
 
-        speechStartAt = nil
+        hasDetectedSpeech = false
+        speechStartedAt = nil
+        lastSpeechActivityAt = .distantPast
+        lastPartialText = ""
         isStoppingGracefully = false
 
         if deactivateSession {
