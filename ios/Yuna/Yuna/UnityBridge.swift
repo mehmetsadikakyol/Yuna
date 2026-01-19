@@ -71,6 +71,16 @@ final class UnityBridge: NSObject {
 
 
    
+    // ✅ Stop conditions
+    private let silenceTimeout: TimeInterval = 1.15   // 1.0 ~ 1.3 önerdin
+    private let maxUtterance: TimeInterval = 12.0     // 10-15s önerdin
+
+    private var sttMonitorTimer: Timer?
+    private var speechStartAt: Date?
+    private var lastSpeechActivityAt: Date = .distantPast
+    private var lastPartialText: String = ""
+    private var isStoppingGracefully = false
+    
     // ✅ Bottom chat bar refs
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
@@ -449,6 +459,13 @@ final class UnityBridge: NSObject {
 
         recognitionTask?.cancel()
         recognitionTask = nil
+        
+        // ✅ stop-condition state init
+        speechStartAt = Date()
+        lastSpeechActivityAt = Date()
+        lastPartialText = ""
+        isStoppingGracefully = false
+        startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let request = recognitionRequest else { return }
@@ -490,36 +507,119 @@ final class UnityBridge: NSObject {
 
             // İstersen partial text’i sadece logla
             // print("🎙 partial:", text)
+            
+            // ✅ Speech activity: text değiştikçe "konuşma var" say
+                      if text != self.lastPartialText {
+                          self.lastPartialText = text
+                          self.lastSpeechActivityAt = Date()
+                      }
+            
 
             if result.isFinal {
-                let now = Date()
-                if now.timeIntervalSince(self.lastFinalTextAt) >= self.minSecondsBetweenFinalSends {
-                    self.lastFinalTextAt = now
-                    self.sendChatToBackend(text)
-                }
+                          // Final geldi → timer stop + cleanup
+                          self.stopSTTMonitorTimer()
+                          self.finishListeningCleanup(cancelTask: false)
+
+                          let now = Date()
+                          if now.timeIntervalSince(self.lastFinalTextAt) >= self.minSecondsBetweenFinalSends {
+                              self.lastFinalTextAt = now
+                              self.sendChatToBackend(text)
+                          }
+                      }
+        }
+    }
+
+    private func startSTTMonitorTimer() {
+        stopSTTMonitorTimer()
+
+        sttMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            guard self.isListening else { return }
+            guard !self.isStoppingGracefully else { return }
+
+            let now = Date()
+
+            // 1) Max utterance
+            if let start = self.speechStartAt, now.timeIntervalSince(start) >= self.maxUtterance {
+                // print("⏱️ MaxUtterance reached -> graceful stop")
+                self.stopListeningGracefully()
+                return
+            }
+
+            // 2) Silence timeout
+            if now.timeIntervalSince(self.lastSpeechActivityAt) >= self.silenceTimeout {
+                // print("🤫 Silence timeout -> graceful stop")
+                self.stopListeningGracefully()
+                return
+            }
+        }
+
+        // Timer'ın runloop'a girmesi için:
+        RunLoop.main.add(sttMonitorTimer!, forMode: .common)
+    }
+
+    private func stopSTTMonitorTimer() {
+        sttMonitorTimer?.invalidate()
+        sttMonitorTimer = nil
+    }
+
+    /// ✅ Silence/maxUtterance için: cancel etmeden "final" bekleyen stop
+    private func stopListeningGracefully() {
+        guard isListening else { return }
+        guard !isStoppingGracefully else { return }
+        isStoppingGracefully = true
+
+        // Mic kapat + request'e "audio bitti" de (final üretmesi için)
+        audioEngine.stop()
+        audioEngine.inputNode.removeTap(onBus: 0)
+        recognitionRequest?.endAudio()
+
+        // UI state: artık dinlemiyoruz gibi göster
+        isListening = false
+        setMicUI(listening: false)
+
+        // Timer'ı durdur
+        stopSTTMonitorTimer()
+
+        // Güvenlik: bazen final gelmezse task'i bir süre sonra cancel edelim
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self else { return }
+            if self.recognitionTask != nil {
+                // print("⚠️ Final gelmedi -> force cancel")
+                self.finishListeningCleanup(cancelTask: true)
             }
         }
     }
 
-    private func stopListening() {
-        if !isListening { return }
-
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
-
-        recognitionRequest?.endAudio()
-        recognitionRequest = nil
-
-        recognitionTask?.cancel()
+    /// Cleanup helper (cancelTask true ise task cancel)
+    private func finishListeningCleanup(cancelTask: Bool) {
+        if cancelTask {
+            recognitionTask?.cancel()
+        }
         recognitionTask = nil
 
-        isListening = false
-        setMicUI(listening: false)
+        recognitionRequest = nil
+        speechStartAt = nil
+        isStoppingGracefully = false
 
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        } catch {}
+        } catch { }
     }
+    
+    private func stopListening() {
+            if !isListening { return }
+
+            audioEngine.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+            recognitionRequest?.endAudio()
+
+            isListening = false
+            setMicUI(listening: false)
+
+            stopSTTMonitorTimer()
+            finishListeningCleanup(cancelTask: true)
+        }
 
     @objc private func textTapped() {
         guard let topVC = topMostViewController() else { return }
