@@ -20,6 +20,13 @@ struct YunaResponse: Codable {
     let assistantName: String?
 }
 
+extension YunaIdentity {
+    static func getAssistantName() -> String {
+        // ileride UserDefaults’ta saklayıp UI’dan değiştirirsin
+        return "Yuna"
+    }
+}
+
 func speakInUnity(from decoded: YunaResponse) {
     let payload: [String: Any] = [
         "text": decoded.text,
@@ -130,6 +137,9 @@ final class UnityBridge: NSObject {
     // ✅ Close overlay refs
     private weak var closeButtonContainer: UIView?
     private weak var closeButton: UIButton?
+    
+    // ✅ New Chat button refs
+    private weak var newChatButton: UIButton?
     
     // ✅ Test button refs
     private weak var testButton: UIButton?
@@ -254,6 +264,9 @@ final class UnityBridge: NSObject {
         
         testButton?.removeFromSuperview()
         testButton = nil
+        
+        newChatButton?.removeFromSuperview()
+        newChatButton = nil
         
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
@@ -386,6 +399,68 @@ final class UnityBridge: NSObject {
         hideUnity()
     }
     
+    // MARK: - Public Chat Controls
+
+    /// New Chat = sadece mevcut conversation akışını sıfırlar (memory kalır)
+    public func resetConversation() {
+        YunaIdentity.clearConversationId()
+        print("🧼 ResetConversation: conversationId cleared (local). Next message will create a new conversation.")
+    }
+
+    /// Forget Me = server’da memory + message history sil, sonra conversationId sıfırla
+    public func forgetMe() {
+        Task {
+            do {
+                try await callBackendForgetMe()
+                YunaIdentity.clearConversationId()
+                print("🧨 ForgetMe: server cleared (memory+history), local conversationId cleared.")
+            } catch {
+                print("❌ ForgetMe error:", error)
+            }
+        }
+    }
+    
+    // MARK: - Backend: Forget Me
+
+    private func callBackendForgetMe() async throws {
+        let endpoint = "https://yuna-api.example.workers.dev/user/forget"
+
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
+        }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        let body: [String: Any] = [
+            "userId": userId
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        // İstersen JSON parse edip ok:true doğrulayabilirsin.
+        print("✅ ForgetMe backend OK:", raw)
+    }
+    
     // MARK: - Test Button
     
     private func installTestButton(on unityVC: UIViewController) {
@@ -457,7 +532,17 @@ final class UnityBridge: NSObject {
         text.clipsToBounds = true
         text.addTarget(self, action: #selector(textTapped), for: .touchUpInside)
         
+        let newChat = UIButton(type: .system)
+        newChat.translatesAutoresizingMaskIntoConstraints = false
+        newChat.tintColor = .white
+        newChat.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
+        newChat.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        newChat.layer.cornerRadius = 18
+        newChat.clipsToBounds = true
+        newChat.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
+        
         container.addSubview(mic)
+        container.addSubview(newChat)
         container.addSubview(text)
         
         unityVC.view.addSubview(container)
@@ -473,6 +558,11 @@ final class UnityBridge: NSObject {
             mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             mic.widthAnchor.constraint(equalToConstant: 44),
             mic.heightAnchor.constraint(equalToConstant: 44),
+            
+            newChat.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 10),
+            newChat.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            newChat.widthAnchor.constraint(equalToConstant: 44),
+            newChat.heightAnchor.constraint(equalToConstant: 44),
             
             text.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
             text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
@@ -518,6 +608,33 @@ final class UnityBridge: NSObject {
         
         self.heardOverlay = overlay
         self.heardLabel = lbl
+        self.newChatButton = newChat
+    }
+    
+    @objc private func newChatTapped() {
+        if isAwaitingUnityTTS { return }
+        
+        guard let topVC = topMostViewController() else { return }
+
+        let alert = UIAlertController(
+            title: "New Chat",
+            message: "Start a new chat? Your long-term memory will stay, but the current conversation context will reset.",
+            preferredStyle: .alert
+        )
+
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Start", style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            self.resetConversation()
+
+            // opsiyonel: kullanıcıya küçük bir feedback ver
+            self.showHeardOverlay("✅ New chat started")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                self?.hideHeardOverlay()
+            }
+        })
+
+        topVC.present(alert, animated: true)
     }
     
     @objc private func micTapped() {
@@ -663,7 +780,7 @@ final class UnityBridge: NSObject {
         // ✅ persona: user isterse adı değiştirebilsin
         // (burayı daha sonra UI’dan yönetirsin)
         let persona: [String: Any] = [
-            "assistantName": "Yuna" // örn: "Jane"
+            "assistantName": YunaIdentity.getAssistantName()
             // "style": "..." istersen eklenebilir
         ]
         
