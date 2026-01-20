@@ -16,7 +16,6 @@ export default {
       return new Response("Too Many Requests", { status: 429 });
     }
 
-    // ✅ allow both routes
     const isChat = url.pathname === "/chat";
     const isTts = url.pathname === "/tts";
 
@@ -39,8 +38,6 @@ export default {
     // ✅ /tts  (ElevenLabs) — STREAM THROUGH (no buffering)
     // -----------------------------
     if (isTts) {
-      // Expected JSON:
-      // { "text": "Hello", "emotion": "Neutral", "speed": 1.0, "voiceId"?: "...", "modelId"?: "..." }
       const input = await request.json().catch(() => null);
       if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
         return json(
@@ -54,7 +51,6 @@ export default {
         return json({ error: "Missing ELEVEN_API_KEY env var" }, 500, request);
       }
 
-      // voice/model (env default, allow override if you want)
       const voiceId = (input.voiceId && String(input.voiceId).trim()) || env.ELEVENLABS_VOICE_ID;
       const modelId =
         (input.modelId && String(input.modelId).trim()) ||
@@ -69,16 +65,13 @@ export default {
       const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
       const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
 
-      // ElevenLabs voice settings
       const stability = emotionToStability(emotion);
       const similarityBoost =
         Number.isFinite(Number(input.similarityBoost))
           ? Number(input.similarityBoost)
           : (Number.isFinite(Number(env.ELEVEN_SIMILARITY_BOOST)) ? Number(env.ELEVEN_SIMILARITY_BOOST) : 0.85);
 
-      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(
-        voiceId
-      )}/stream`;
+      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`;
 
       const body = {
         text,
@@ -101,7 +94,6 @@ export default {
       });
 
       if (!res.ok) {
-        // Try to read error body as text/json
         let errText = "";
         try {
           errText = await res.text();
@@ -114,35 +106,24 @@ export default {
         );
       }
 
-      // ✅ STREAM: forward ElevenLabs stream directly (no await arrayBuffer)
-      // Keep headers minimal/clean; add CORS + debug headers
       const headers = new Headers();
-
-      // Content type
       headers.set("Content-Type", "audio/mpeg");
-
-      // No cache
       headers.set("Cache-Control", "no-store");
 
-      // CORS
       const cors = corsHeaders(request);
       for (const [k, v] of Object.entries(cors)) headers.set(k, v);
 
-      // Debug headers
       headers.set("X-Yuna-Emotion", String(emotion));
       headers.set("X-Yuna-Speed", String(speed));
 
-      return new Response(res.body, {
-        status: 200,
-        headers,
-      });
+      return new Response(res.body, { status: 200, headers });
     }
 
     // -----------------------------
-    // ✅ /chat  (YOUR ORIGINAL GEMINI)
+    // ✅ /chat  (Gemini) — optimized for speed
     // -----------------------------
+    const chatStart = Date.now();
 
-    // ---- Parse input ----
     const input = await request.json().catch(() => null);
     if (!input || typeof input.message !== "string" || input.message.trim().length === 0) {
       return json(
@@ -153,15 +134,12 @@ export default {
     }
 
     const userMessage = input.message.trim();
-    const history = Array.isArray(input.history) ? input.history : [];
+    const history = Array.isArray(input.history) ? input.history : []; // şu an boş gönderiyorsun, sorun değil
 
-    // ---- Env checks ----
     if (!env.GEMINI_API_KEY) {
       return json({ error: "Missing GEMINI_API_KEY env var" }, 500, request);
     }
 
-    // IMPORTANT: Use a model that exists & supports generateContent JSON schema mode
-    // Default to gemini-2.5-flash (can override via env.GEMINI_MODEL)
     const model = env.GEMINI_MODEL || "gemini-2.5-flash";
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -169,31 +147,34 @@ export default {
     )}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
 
     const systemPrompt = buildSystemPrompt();
+    const schema = buildYunaSchema();
 
-    // ---- Gemini request with Structured Output ----
-    const schema = buildYunaSchema(); // OBJECT schema for {text,action,emotion,speed}
-    const maxAttempts = 2;
+    // ✅ Artık emotion schema + prompt uyumlu => retry ihtiyacı çok düşer
+    const maxAttempts = 1;
 
     let parsed = null;
     let lastRaw = "";
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const geminiStart = Date.now();
+
       const payload = {
-        system_instruction: {
-          parts: [{ text: systemPrompt }],
-        },
+        system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [
           ...historyToGemini(history),
           { role: "user", parts: [{ text: userMessage }] },
         ],
         generationConfig: {
-          // Force JSON output
           responseMimeType: "application/json",
           responseSchema: schema,
 
-          temperature: 0.8,
+          // ✅ speed/stability tweaks
+          temperature: 0.6,
           topP: 0.9,
-          maxOutputTokens: 220,
+          maxOutputTokens: 140,
+
+          // ✅ BIG WIN: disable thinking
+          thinkingConfig: { thinkingBudget: 32 },
         },
       };
 
@@ -205,6 +186,8 @@ export default {
 
       const data = await res.json().catch(() => null);
 
+      const geminiMs = Date.now() - geminiStart;
+
       if (!res.ok || !data) {
         const errText = data ? JSON.stringify(data) : "(no json)";
         console.warn(`⚠️ Gemini HTTP error ${res.status} ${errText}`);
@@ -212,57 +195,35 @@ export default {
         continue;
       }
 
-      // Gemini returns candidates[0].content.parts[].text
       const text = extractGeminiText(data);
       lastRaw = text;
 
-      // ⚠️ When responseMimeType is application/json,
-      // Gemini often returns the JSON as a STRING in the "text" field.
-      // So we parse:
-      // 1) parse outer if it's a string containing JSON
-      // 2) parse again if needed
       let obj = safeParseJson(text);
-
-      // If the model returned a JSON-string (e.g. "\"{...}\"" or "\"[...]\"")
-      if (typeof obj === "string") {
-        obj = safeParseJson(obj);
-      }
+      if (typeof obj === "string") obj = safeParseJson(obj);
 
       if (obj && isValidYunaResponse(obj)) {
         parsed = normalize(obj);
-        break;
-      }
 
-      console.warn(
-        `⚠️ Gemini returned non-matching JSON. rawText: ${String(text).slice(0, 200)}`
-      );
-
-      if (attempt < maxAttempts) {
-        // Add a corrective message into history for next attempt
-        history.push({
-          role: "user",
-          content: "Return ONLY valid JSON matching the schema. No extra text.",
+        // ✅ timing headers (debug)
+        const totalMs = Date.now() - chatStart;
+        return jsonWithHeaders(parsed, 200, request, {
+          "X-Chat-Ms": String(totalMs),
+          "X-Gemini-Ms": String(geminiMs),
         });
       }
+
+      console.warn(`⚠️ Gemini returned non-matching JSON. rawText: ${String(text).slice(0, 200)}`);
+
+      // maxAttempts=1 => buraya normalde düşmemeyi hedefliyoruz
     }
 
-    if (!parsed) {
-      // Fallback: always return valid schema
-      parsed = {
-        text: fallbackText(userMessage),
-        action: "OnlyTalk",
-        emotion: "Neutral",
-        speed: 1.0,
-      };
-
-      // (optional) debug: expose lastRaw only in dev
-      if (env.DEBUG === "1") {
-        parsed._debug_raw = lastRaw; // remove this in prod if you want strict keys only
-      }
-    }
-
-    // If you want STRICT no extra keys in response, ensure we don’t leak _debug_raw:
-    if (parsed._debug_raw) delete parsed._debug_raw;
+    // Fallback
+    parsed = {
+      text: fallbackText(userMessage),
+      action: "OnlyTalk",
+      emotion: "Neutral",
+      speed: 1.0,
+    };
 
     return json(parsed, 200, request);
   },
@@ -294,26 +255,28 @@ Rules:
 }
 
 function buildYunaSchema() {
+  // ✅ Schema prompt ile aynı emotion listesini kullanıyor (retry azaltır)
   return {
     type: "OBJECT",
     properties: {
       text: { type: "STRING", minLength: 1 },
       action: {
         type: "STRING",
-        enum: ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk"],
+        enum: ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"],
       },
       emotion: {
         type: "STRING",
-        enum: ["Happy", "Neutral", "Sad", "Excited", "Calm"],
+        enum: ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"],
       },
       speed: { type: "NUMBER", minimum: 0.9, maximum: 1.1 },
     },
-    required: ["text", "action", "emotion", "speed"],
-    propertyOrdering: ["text", "action", "emotion", "speed"],
+    required: ["text","action","emotion","speed"],
+    propertyOrdering: ["text","action","emotion","speed"],
   };
 }
 
 function historyToGemini(history) {
+  // şimdilik history boş; ileride eklersen burada -6 yaparsın
   const slice = history.slice(-10);
   return slice
     .filter(
@@ -331,26 +294,22 @@ function historyToGemini(history) {
 function extractGeminiText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return "";
-  const t = parts.map((p) => p?.text || "").join("");
-  return String(t).trim();
+  return String(parts.map((p) => p?.text || "").join("")).trim();
 }
 
 function safeParseJson(text) {
   if (text == null) return null;
   let s = String(text).trim();
 
-  // Remove code fences if any
   s = s.replace(/^```json\s*/i, "");
   s = s.replace(/^```\s*/i, "");
   s = s.replace(/```$/i, "").trim();
 
-  // Extract first JSON-looking block if extra text exists
   const firstBrace = s.indexOf("{");
   const lastBrace = s.lastIndexOf("}");
   const firstBracket = s.indexOf("[");
   const lastBracket = s.lastIndexOf("]");
 
-  // Prefer object if present, otherwise array
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
     s = s.slice(firstBrace, lastBrace + 1);
   } else if (firstBracket !== -1 && lastBracket !== -1 && lastBracket > firstBracket) {
@@ -365,8 +324,8 @@ function safeParseJson(text) {
 }
 
 function isValidYunaResponse(obj) {
-  const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk"];
-  const emotions = ["Happy", "Neutral", "Sad", "Excited", "Calm"];
+  const actions = ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"];
+  const emotions = ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"];
 
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
 
@@ -378,9 +337,9 @@ function isValidYunaResponse(obj) {
   if (!Number.isFinite(sp)) return false;
   if (sp < 0.9 || sp > 1.1) return false;
 
-  // Strict keys only
+  // Strict keys only (sen istiyorsun diye korudum)
   const keys = Object.keys(obj).sort();
-  const required = ["action", "emotion", "speed", "text"].sort();
+  const required = ["action","emotion","speed","text"].sort();
   if (keys.length !== required.length) return false;
   for (let i = 0; i < required.length; i++) {
     if (keys[i] !== required[i]) return false;
@@ -428,48 +387,34 @@ function json(obj, status, request) {
   });
 }
 
+function jsonWithHeaders(obj, status, request, extraHeaders) {
+  const base = {
+    "Content-Type": "application/json; charset=utf-8",
+    ...corsHeaders(request),
+  };
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { ...base, ...extraHeaders },
+  });
+}
+
 // ---------------- ElevenLabs helpers ----------------
 
 function emotionToStability(emotion) {
-  // Stability: düşük = daha ekspresif / canlı
-  //            yüksek = daha stabil / sakin / monoton
   switch (String(emotion || "Neutral")) {
-    case "Happy":
-      return 0.35;
-
-    case "Joy":
-      return 0.30;
-
-    case "Excited":
-      return 0.22;
-
-    case "Flirty":
-      return 0.40;
-
-    case "Cute":
-      return 0.45;
-
-    case "Pouty":
-      return 0.50;
-
-    case "Sad":
-      return 0.65;
-
-    case "Angry":
-      return 0.42;
-
-    case "Confused":
-      return 0.48;
-
-    case "Surprised":
-      return 0.28;
-
-    case "Calm":
-      return 0.55;
-
+    case "Happy": return 0.35;
+    case "Joy": return 0.30;
+    case "Excited": return 0.22;
+    case "Flirty": return 0.40;
+    case "Cute": return 0.45;
+    case "Pouty": return 0.50;
+    case "Sad": return 0.65;
+    case "Angry": return 0.42;
+    case "Confused": return 0.48;
+    case "Surprised": return 0.28;
+    case "Calm": return 0.55;
     case "Neutral":
-    default:
-      return 0.50;
+    default: return 0.50;
   }
 }
 
@@ -499,12 +444,10 @@ function isRateLimitedSafe(request) {
 
     ipHits.set(ip, entry);
 
-    // 🔥 hard cap: map temizliği
     if (ipHits.size > 1000) ipHits.clear();
 
     return entry.count > 20;
-  } catch (e) {
-    // rate limit patlarsa request’i KESME
+  } catch {
     return false;
   }
 }
