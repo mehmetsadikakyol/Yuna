@@ -10,10 +10,15 @@ struct SettingsView: View {
 
     @State private var showShareSheet = false
 
+    // ✅ Forget Me UI state
+    @State private var showForgetConfirm1 = false
+    @State private var showForgetConfirm2 = false
+    @State private var showForgetDone = false
+
     // MARK: - URLs (şimdilik placeholder)
     private let termsURL = URL(string: "https://yuna.coreapps.co/terms-of-use.html")!
     private let privacyURL = URL(string: "https://yuna.coreapps.co/privacy-policy.html")!
-   
+
     /// Paylaşılacak link (App Store linkini sonra koyarsın)
     private let shareURL = URL(string: "https://apps.apple.com/app/id6757748187")!
 
@@ -23,9 +28,7 @@ struct SettingsView: View {
 
             VStack(spacing: 0) {
                 topBar
-
                 header
-
                 listSection
 
                 Spacer(minLength: 0)
@@ -38,12 +41,39 @@ struct SettingsView: View {
         .sheet(isPresented: $showShareSheet) {
             ShareSheet(activityItems: [shareURL])
         }
+
+        // ✅ 1. confirm
+        .alert("Forget Me?", isPresented: $showForgetConfirm1) {
+            Button("Cancel", role: .cancel) {}
+            Button("Continue", role: .destructive) {
+                showForgetConfirm2 = true
+            }
+        } message: {
+            Text("This will delete your chat history and saved memories on the server. This cannot be undone.")
+        }
+
+        // ✅ 2. confirm
+        .alert("Really delete everything?", isPresented: $showForgetConfirm2) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                doForgetMe()
+            }
+        } message: {
+            Text("Your conversations and memory will be cleared. You’ll start fresh next time.")
+        }
+
+        // ✅ done
+        .alert("Done", isPresented: $showForgetDone) {
+            Button("OK") {}
+        } message: {
+            Text("Your data has been cleared. Next chat will start fresh.")
+        }
     }
 
     // MARK: - Background
     private var background: some View {
         Color.appBackgroundColor
-        .ignoresSafeArea()
+            .ignoresSafeArea()
     }
 
     // MARK: - Top Bar (Back + Title)
@@ -105,7 +135,6 @@ struct SettingsView: View {
                     .padding(.top, 4)
             }
         }
-        
     }
 
     // MARK: - Rows
@@ -131,7 +160,11 @@ struct SettingsView: View {
                 UIApplication.shared.open(privacyURL)
             }
 
-            // ❌ AI Enhance satırı özellikle yok
+            // ✅ Danger Zone (Forget Me)
+            DangerRow(title: "Forget Me") {
+                showForgetConfirm1 = true
+            }
+            .padding(.top, 6)
         }
         .padding(.horizontal, 22)
         .padding(.top, 18)
@@ -151,13 +184,9 @@ struct SettingsView: View {
 
     // MARK: - Actions
     private func requestReview() {
-      
         var components = URLComponents(url: shareURL, resolvingAgainstBaseURL: false)
-
         components?.queryItems = [URLQueryItem(name: "action", value: "write-review")]
-
-        guard let writeReviewURL = components?.url else {
-        return}
+        guard let writeReviewURL = components?.url else { return }
         UIApplication.shared.open(writeReviewURL)
     }
 
@@ -166,6 +195,14 @@ struct SettingsView: View {
         if let emailURL = URL(string: "mailto:support@coreapps.co?subject=Yuna%20Review%20-%20V.\(appVersion)") {
             UIApplication.shared.open(emailURL, options: [:], completionHandler: nil)
         }
+    }
+
+    private func doForgetMe() {
+        // ✅ Server delete + local conversationId clear (senin UnityBridge.forgetMe() bunu yapıyor)
+        UnityBridge.shared.forgetMe()
+
+        // UI feedback (biz server dönüşünü beklemiyoruz; basit UX)
+        showForgetDone = true
     }
 }
 
@@ -195,6 +232,39 @@ private struct SettingsRow: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Danger Row (Forget Me)
+private struct DangerRow: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.red.opacity(0.92))
+
+                Spacer()
+
+                Image(systemName: "trash")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.red.opacity(0.9))
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 22)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.red.opacity(0.10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.red.opacity(0.22), lineWidth: 1)
                     )
             )
         }
