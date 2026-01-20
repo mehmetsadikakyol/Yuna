@@ -75,7 +75,7 @@ final class UnityBridge: NSObject {
     private lazy var speechManager: SpeechManager = {
         let sm = SpeechManager(
             locale: Locale(identifier: "en-US"),
-            silenceTimeout: 0.8,
+            silenceTimeout: 1.0,
             maxUtterance: 15.0,
             minSecondsBetweenFinalSends: 2.0
         )
