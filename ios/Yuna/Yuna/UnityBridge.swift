@@ -1,5 +1,6 @@
 import UIKit
 import UnityFramework
+import Security
 
 @_silgen_name("UnitySendMessage")
 func UnitySendMessage(
@@ -13,6 +14,10 @@ struct YunaResponse: Codable {
     let action: String
     let emotion: String
     let speed: Float
+
+    // ✅ Worker artık bunları da döndürüyor
+    let conversationId: String?
+    let assistantName: String?
 }
 
 func speakInUnity(from decoded: YunaResponse) {
@@ -38,39 +43,113 @@ func speakInUnity(from decoded: YunaResponse) {
     }
 }
 
+
+enum YunaIdentity {
+    private static let keychainService = "com.coreapps.yuna"
+    private static let keychainAccount = "yuna_user_id"
+    private static let convoKey = "yuna_conversation_id"
+
+    // ✅ USER ID (Keychain)
+    static func getOrCreateUserId() -> String {
+        if let existing = readKeychain(service: keychainService, account: keychainAccount),
+           !existing.isEmpty {
+            return existing
+        }
+
+        let fresh = UUID().uuidString
+        _ = writeKeychain(service: keychainService, account: keychainAccount, value: fresh)
+        return fresh
+    }
+
+    // ✅ Conversation ID (UserDefaults) — istersen "New Chat" ile sıfırlarsın
+    static func getConversationId() -> String? {
+        UserDefaults.standard.string(forKey: convoKey)
+    }
+
+    static func setConversationId(_ id: String) {
+        UserDefaults.standard.set(id, forKey: convoKey)
+    }
+
+    static func clearConversationId() {
+        UserDefaults.standard.removeObject(forKey: convoKey)
+    }
+
+    // MARK: - Keychain helpers
+    private static func readKeychain(service: String, account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess,
+              let data = item as? Data,
+              let str = String(data: data, encoding: .utf8)
+        else { return nil }
+
+        return str
+    }
+
+    private static func writeKeychain(service: String, account: String, value: String) -> Bool {
+        let data = Data(value.utf8)
+
+        // önce sil, sonra ekle (en sorunsuz yol)
+        let delQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(delQuery as CFDictionary)
+
+        let addQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: data
+        ]
+
+        let status = SecItemAdd(addQuery as CFDictionary, nil)
+        return status == errSecSuccess
+    }
+}
+
 final class UnityBridge: NSObject {
-
+    
     static let shared = UnityBridge()
-
+    
     private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
     private var hostRootVC: UIViewController?
-
+    
     public static var unityReady: Bool = false
-
+    
     // ✅ Close overlay refs
     private weak var closeButtonContainer: UIView?
     private weak var closeButton: UIButton?
-
+    
     // ✅ Test button refs
     private weak var testButton: UIButton?
-
+    
     private var isInitialized: Bool { ufw != nil }
-
+    
     // ✅ Bottom chat bar refs
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
     private weak var textButton: UIButton?
-
+    
     // ✅ Conversation gate (TTS playing while we should NOT listen)
     fileprivate var isAwaitingUnityTTS = false
     fileprivate var autoRestartListeningAfterUnity = true
-
+    
     // ✅ “User said …” overlay
     private weak var heardOverlay: UIView?
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
-
+    
     // ✅ Speech manager (all STT logic moved there)
     private lazy var speechManager: SpeechManager = {
         let sm = SpeechManager(
@@ -79,7 +158,7 @@ final class UnityBridge: NSObject {
             maxUtterance: 15.0,
             minSecondsBetweenFinalSends: 2.0
         )
-
+        
         // Gate state
         sm.isAwaitingUnityTTS = { [weak self] in
             return self?.isAwaitingUnityTTS ?? false
@@ -87,7 +166,7 @@ final class UnityBridge: NSObject {
         sm.setAwaitingUnityTTS = { [weak self] v in
             self?.isAwaitingUnityTTS = v
         }
-
+        
         // UI hooks
         sm.setMicUI = { [weak self] listening in
             self?.setMicUI(listening: listening)
@@ -98,118 +177,118 @@ final class UnityBridge: NSObject {
         sm.hideHeardOverlay = { [weak self] in
             self?.hideHeardOverlay()
         }
-
+        
         // Audio session switch for playback
         sm.prepareForPlayback = { [weak self] in
             self?.prepareForPlayback()
         }
-
+        
         // Backend send
         sm.sendChatToBackend = { [weak self] text in
             self?.sendChatToBackend(text)
         }
-
+        
         return sm
     }()
-
+    
     // MARK: - Public
-
+    
     func showUnity() {
         if !isInitialized {
             initUnity()
         }
-
+        
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
             return
         }
-
+        
         guard let window = hostWindow else {
             print("❌ UnityBridge: hostWindow nil")
             return
         }
-
+        
         guard let unityVC = ufw.appController()?.rootViewController else {
             print("❌ UnityBridge: unityVC nil")
             return
         }
-
+        
         if hostRootVC == nil {
             hostRootVC = window.rootViewController
         }
-
+        
         unityVC.view.isUserInteractionEnabled = true
         unityVC.view.isMultipleTouchEnabled = true
-
+        
         installCloseButton(on: unityVC)
         installTestButton(on: unityVC)
         installChatBar(on: unityVC)
-
+        
         if UnityBridge.unityReady {
             setCloseVisible(true)
         }
-
+        
         window.rootViewController = unityVC
         window.makeKeyAndVisible()
-
+        
         print("✅ UnityBridge: rootViewController -> Unity")
-
+        
         // ✅ Auto start STT if permitted
         speechManager.autoStartListeningIfPermitted()
     }
-
+    
     func hideUnity() {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
-
+        
         speechManager.stop()
-
+        
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
         micButton = nil
         textButton = nil
-
+        
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
-
+        
         testButton?.removeFromSuperview()
         testButton = nil
-
+        
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
-
+        
         print("✅ UnityBridge: rootViewController -> Host")
     }
-
+    
     // MARK: - Init Unity
-
+    
     private func initUnity() {
         hostWindow = UIApplication.shared
             .connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .first(where: { $0.isKeyWindow })
-
+        
         guard hostWindow != nil else {
             print("❌ UnityBridge: hostWindow bulunamadı")
             return
         }
-
+        
         guard let framework = loadUnityFramework() else {
             print("❌ UnityBridge: UnityFramework load edilemedi")
             return
         }
-
+        
         self.ufw = framework
         framework.setDataBundleId("com.unity3d.framework")
-
+        
         framework.runEmbedded(
             withArgc: CommandLine.argc,
             argv: CommandLine.unsafeArgv,
             appLaunchOpts: nil
         )
-
+        
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("YunaUnityReady"),
             object: nil,
@@ -217,7 +296,7 @@ final class UnityBridge: NSObject {
         ) { [weak self] _ in
             self?.setCloseVisible(true)
         }
-
+        
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("YunaUnityTTSFinished"),
             object: nil,
@@ -225,38 +304,38 @@ final class UnityBridge: NSObject {
         ) { [weak self] _ in
             self?.onUnityTTSFinished()
         }
-
+        
         print("✅ UnityBridge: runEmbedded OK")
     }
-
+    
     private func unityFrameworkURL() -> URL? {
         Bundle.main.privateFrameworksURL?.appendingPathComponent("UnityFramework.framework")
     }
-
+    
     private func loadUnityFramework() -> UnityFramework? {
         if let ufw { return ufw }
-
+        
         guard let fwURL = unityFrameworkURL() else { return nil }
         guard let bundle = Bundle(url: fwURL) else { return nil }
-
+        
         if !bundle.isLoaded {
             do { try bundle.load() } catch { return nil }
         }
-
+        
         guard let principalClass = bundle.principalClass as? UnityFramework.Type else { return nil }
         return principalClass.getInstance()
     }
-
+    
     // MARK: - Close Button
-
+    
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
-
+        
         let container = UIView()
         container.backgroundColor = .clear
         container.isUserInteractionEnabled = true
         container.translatesAutoresizingMaskIntoConstraints = false
-
+        
         let button = UIButton(type: .system)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.tintColor = .white
@@ -265,30 +344,30 @@ final class UnityBridge: NSObject {
         button.layer.cornerRadius = 16
         button.clipsToBounds = true
         button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-
+        
         container.addSubview(button)
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
-
+        
         NSLayoutConstraint.activate([
             container.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
             container.widthAnchor.constraint(equalToConstant: 44),
             container.heightAnchor.constraint(equalToConstant: 44),
-
+            
             button.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             button.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             button.topAnchor.constraint(equalTo: container.topAnchor),
             button.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-
+        
         container.alpha = 0
         container.isHidden = true
-
+        
         self.closeButtonContainer = container
         self.closeButton = button
     }
-
+    
     func setCloseVisible(_ visible: Bool) {
         DispatchQueue.main.async {
             guard let c = self.closeButtonContainer else { return }
@@ -302,16 +381,16 @@ final class UnityBridge: NSObject {
             }
         }
     }
-
+    
     @objc private func closeTapped() {
         hideUnity()
     }
-
+    
     // MARK: - Test Button
-
+    
     private func installTestButton(on unityVC: UIViewController) {
         if testButton != nil { return }
-
+        
         let btn = UIButton(type: .system)
         btn.translatesAutoresizingMaskIntoConstraints = false
         btn.setTitle("Test", for: .normal)
@@ -321,26 +400,24 @@ final class UnityBridge: NSObject {
         btn.layer.cornerRadius = 12
         btn.clipsToBounds = true
         btn.addTarget(self, action: #selector(testRequestTapped), for: .touchUpInside)
-
+        
         unityVC.view.addSubview(btn)
         unityVC.view.bringSubviewToFront(btn)
-
+        
         NSLayoutConstraint.activate([
             btn.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
             btn.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12 - 44 - 10),
             btn.heightAnchor.constraint(equalToConstant: 32),
             btn.widthAnchor.constraint(equalToConstant: 60),
         ])
-
+        
         self.testButton = btn
     }
-
+    
     @objc private func testRequestTapped() {
         Task {
             do {
                 let response = try await callBackendTest(message: "Hello from iOS 👋", history: [
-                    ["role": "user", "content": "Hi Yuna"],
-                    ["role": "assistant", "content": "Hi! I'm here 💛"]
                 ])
                 print("✅ BACKEND RESPONSE:", response)
             } catch {
@@ -348,19 +425,19 @@ final class UnityBridge: NSObject {
             }
         }
     }
-
+    
     // MARK: - Chat Bar
-
+    
     private func installChatBar(on unityVC: UIViewController) {
         if chatBarContainer != nil { return }
-
+        
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
         container.backgroundColor = UIColor.black.withAlphaComponent(0.25)
         container.layer.cornerRadius = 18
         container.clipsToBounds = true
         container.isUserInteractionEnabled = true
-
+        
         let mic = UIButton(type: .system)
         mic.translatesAutoresizingMaskIntoConstraints = false
         mic.tintColor = .white
@@ -369,7 +446,7 @@ final class UnityBridge: NSObject {
         mic.layer.cornerRadius = 18
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
-
+        
         let text = UIButton(type: .system)
         text.translatesAutoresizingMaskIntoConstraints = false
         text.tintColor = .white
@@ -379,34 +456,34 @@ final class UnityBridge: NSObject {
         text.layer.cornerRadius = 18
         text.clipsToBounds = true
         text.addTarget(self, action: #selector(textTapped), for: .touchUpInside)
-
+        
         container.addSubview(mic)
         container.addSubview(text)
-
+        
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
-
+        
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
             container.heightAnchor.constraint(equalToConstant: 56),
-
+            
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
             mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             mic.widthAnchor.constraint(equalToConstant: 44),
             mic.heightAnchor.constraint(equalToConstant: 44),
-
+            
             text.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
             text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             text.widthAnchor.constraint(equalToConstant: 90),
             text.heightAnchor.constraint(equalToConstant: 44),
         ])
-
+        
         self.chatBarContainer = container
         self.micButton = mic
         self.textButton = text
-
+        
         // ✅ Heard overlay
         let overlay = UIView()
         overlay.translatesAutoresizingMaskIntoConstraints = false
@@ -415,51 +492,51 @@ final class UnityBridge: NSObject {
         overlay.clipsToBounds = true
         overlay.isHidden = true
         overlay.alpha = 0
-
+        
         let lbl = UILabel()
         lbl.translatesAutoresizingMaskIntoConstraints = false
         lbl.textColor = .white
         lbl.font = .systemFont(ofSize: 14, weight: .semibold)
         lbl.numberOfLines = 2
         lbl.textAlignment = .left
-
+        
         overlay.addSubview(lbl)
         unityVC.view.addSubview(overlay)
         unityVC.view.bringSubviewToFront(overlay)
-
+        
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
             overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
             overlay.bottomAnchor.constraint(equalTo: container.topAnchor, constant: -10),
             overlay.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-
+            
             lbl.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 12),
             lbl.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
             lbl.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 10),
             lbl.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
-
+        
         self.heardOverlay = overlay
         self.heardLabel = lbl
     }
-
+    
     @objc private func micTapped() {
         speechManager.toggleMic()
     }
-
+    
     // MARK: - Heard overlay
-
+    
     private func showHeardOverlay(_ text: String) {
         DispatchQueue.main.async {
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
-
+            
             self.heardLabel?.text = text
-
+            
             guard let v = self.heardOverlay else { return }
             v.isHidden = false
             UIView.animate(withDuration: 0.18) { v.alpha = 1 }
-
+            
             self.heardHideTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: false) { [weak self] _ in
                 self?.hideHeardOverlay()
             }
@@ -468,25 +545,25 @@ final class UnityBridge: NSObject {
             }
         }
     }
-
+    
     private func hideHeardOverlay() {
         DispatchQueue.main.async {
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
-
+            
             guard let v = self.heardOverlay else { return }
             UIView.animate(withDuration: 0.18, animations: { v.alpha = 0 }) { _ in
                 v.isHidden = true
             }
         }
     }
-
+    
     // MARK: - Mic UI
-
+    
     fileprivate func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
             guard let mic = self.micButton else { return }
-
+            
             if listening {
                 mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
                 mic.backgroundColor = UIColor.systemRed.withAlphaComponent(0.45)
@@ -496,9 +573,9 @@ final class UnityBridge: NSObject {
             }
         }
     }
-
+    
     // MARK: - Playback switch
-
+    
     fileprivate func prepareForPlayback() {
         do {
             try speechManager.configureAudioSessionForPlayback()
@@ -506,26 +583,26 @@ final class UnityBridge: NSObject {
             print("⚠️ prepareForPlayback error:", error)
         }
     }
-
+    
     // MARK: - Unity callback
-
+    
     public func onUnityTTSFinished() {
         // Unity "ses bitti" dedi
         isAwaitingUnityTTS = false
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
-
+    
     // MARK: - Text input
-
+    
     @objc private func textTapped() {
         guard let topVC = topMostViewController() else { return }
-
+        
         let alert = UIAlertController(title: "Message", message: nil, preferredStyle: .alert)
         alert.addTextField { tf in
             tf.placeholder = "Type…"
             tf.autocapitalizationType = .sentences
         }
-
+        
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak alert, weak self] _ in
             guard let self else { return }
@@ -533,10 +610,10 @@ final class UnityBridge: NSObject {
             guard !text.isEmpty else { return }
             self.sendChatToBackend(text)
         })
-
+        
         topVC.present(alert, animated: true)
     }
-
+    
     fileprivate func sendChatToBackend(_ message: String) {
         Task {
             do {
@@ -547,7 +624,7 @@ final class UnityBridge: NSObject {
             }
         }
     }
-
+    
     private func topMostViewController() -> UIViewController? {
         guard let window = hostWindow else { return nil }
         var top = window.rootViewController
@@ -556,51 +633,85 @@ final class UnityBridge: NSObject {
         }
         return top
     }
-
+    
     // MARK: - Networking
-
+    
     private struct BackendDebugResult {
         let parsed: YunaResponse
         let rawJSON: String
     }
-
+    
     private func callBackendTest(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
         let endpoint = "https://yuna-api.example.workers.dev/chat"
-
+        
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
         }
-
+        
+        // ✅ IDs
+        let userId = YunaIdentity.getOrCreateUserId()
+        let existingConversationId = YunaIdentity.getConversationId() // nil olabilir
+        
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
-                         forHTTPHeaderField: "Authorization")
-
-        let body: [String: Any] = [
-            "message": message,
-            "history": history
+        request.setValue(
+            "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
+            forHTTPHeaderField: "Authorization"
+        )
+        
+        // ✅ persona: user isterse adı değiştirebilsin
+        // (burayı daha sonra UI’dan yönetirsin)
+        let persona: [String: Any] = [
+            "assistantName": "Yuna" // örn: "Jane"
+            // "style": "..." istersen eklenebilir
         ]
+        
+        // ✅ Worker artık history’yi DB’den çekiyor.
+        // history alanını göndermesen de olur. Şimdilik göndermiyorum.
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": message,
+            "persona": persona,
+            
+            // isteğe bağlı meta
+            "locale": Locale.current.identifier,
+            "timezone": TimeZone.current.identifier
+        ]
+        
+        if let cid = existingConversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+        
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
-
+        
         let (data, resp) = try await URLSession.shared.data(for: request)
-
+        
         guard let http = resp as? HTTPURLResponse else {
             throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
         }
-
+        
         let raw = String(data: data, encoding: .utf8) ?? ""
         if !(200...299).contains(http.statusCode) {
             throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
                 NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
             ])
         }
-
+        
         let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
-
-        // Unity'ye konuşmayı gönder
+        
+        // ✅ conversationId geri geldiyse kaydet
+        if let newCid = decoded.conversationId, !newCid.isEmpty {
+            YunaIdentity.setConversationId(newCid)
+        }
+        
+        // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
         speakInUnity(from: decoded)
-
+        
+        print("🧩 userId:", userId)
+        print("🧩 sent conversationId:", existingConversationId ?? "nil")
+        print("🧩 received conversationId:", decoded.conversationId ?? "nil")
+        
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
 }

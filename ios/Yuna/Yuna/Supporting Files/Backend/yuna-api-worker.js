@@ -1,7 +1,7 @@
 // Cloudflare Worker (module worker)
 // Routes:
-//  - POST https://<worker-url>/chat   (Gemini JSON)
-//  - POST https://<worker-url>/tts    (ElevenLabs MP3 STREAM)
+//  - POST /chat   (Gemini JSON + D1 history + memory)
+//  - POST /tts    (ElevenLabs MP3 STREAM)
 
 export default {
   async fetch(request, env) {
@@ -19,13 +19,8 @@ export default {
     const isChat = url.pathname === "/chat";
     const isTts = url.pathname === "/tts";
 
-    if (!isChat && !isTts) {
-      return json({ error: "Not found" }, 404, request);
-    }
-
-    if (request.method !== "POST") {
-      return json({ error: "Method not allowed" }, 405, request);
-    }
+    if (!isChat && !isTts) return json({ error: "Not found" }, 404, request);
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, request);
 
     // ---- Simple Bearer auth (client -> worker) ----
     const auth = request.headers.get("Authorization") || "";
@@ -47,9 +42,7 @@ export default {
         );
       }
 
-      if (!env.ELEVENLABS_API_KEY) {
-        return json({ error: "Missing ELEVEN_API_KEY env var" }, 500, request);
-      }
+      if (!env.ELEVENLABS_API_KEY) return json({ error: "Missing ELEVENLABS_API_KEY env var" }, 500, request);
 
       const voiceId = (input.voiceId && String(input.voiceId).trim()) || env.ELEVENLABS_VOICE_ID;
       const modelId =
@@ -57,9 +50,7 @@ export default {
         env.ELEVENLABS_MODEL_ID ||
         "eleven_multilingual_v2";
 
-      if (!voiceId) {
-        return json({ error: "Missing ELEVEN_VOICE_ID env var (or pass voiceId)" }, 500, request);
-      }
+      if (!voiceId) return json({ error: "Missing ELEVENLABS_VOICE_ID env var (or pass voiceId)" }, 500, request);
 
       const text = input.text.trim();
       const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
@@ -95,15 +86,9 @@ export default {
 
       if (!res.ok) {
         let errText = "";
-        try {
-          errText = await res.text();
-        } catch {}
+        try { errText = await res.text(); } catch {}
         console.warn(`⚠️ ElevenLabs HTTP ${res.status}: ${errText.slice(0, 300)}`);
-        return json(
-          { error: "ElevenLabs error", status: res.status, details: errText || "(no body)" },
-          502,
-          request
-        );
+        return json({ error: "ElevenLabs error", status: res.status, details: errText || "(no body)" }, 502, request);
       }
 
       const headers = new Headers();
@@ -120,120 +105,210 @@ export default {
     }
 
     // -----------------------------
-    // ✅ /chat  (Gemini) — optimized for speed
+    // ✅ /chat  (Gemini + D1)
     // -----------------------------
     const chatStart = Date.now();
 
     const input = await request.json().catch(() => null);
     if (!input || typeof input.message !== "string" || input.message.trim().length === 0) {
-      return json(
-        { error: "Bad request. Expected JSON: { message: string, history?: [...] }" },
-        400,
-        request
-      );
+      return json({ error: "Bad request. Expected JSON: { userId, message, conversationId?, ... }" }, 400, request);
     }
+
+    // ✅ REQUIRED: userId (client üretip kalıcı saklayacak)
+    const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+    if (!userId) {
+      return json({ error: "Missing userId. Send { userId: string } with every /chat request." }, 400, request);
+    }
+
+    // conversationId yoksa üret (client bunu saklamalı)
+    let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+    if (!conversationId) conversationId = crypto.randomUUID();
+
+    // client küçük persona override gönderebilir (tam system prompt DEĞİL)
+    const persona = sanitizePersona(input.persona || {});
+    const assistantName = persona.assistantName || (env.DEFAULT_ASSISTANT_NAME || "Yuna");
 
     const userMessage = input.message.trim();
-    const history = Array.isArray(input.history) ? input.history : []; // şu an boş gönderiyorsun, sorun değil
+    const now = Date.now();
 
-    if (!env.GEMINI_API_KEY) {
-      return json({ error: "Missing GEMINI_API_KEY env var" }, 500, request);
+    // ✅ D1 zorunlu
+    if (!env.DB) {
+      return json({ error: "Missing D1 binding. Add D1 binding with Variable name = DB." }, 500, request);
     }
 
-    const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+    // ---- Upsert user ----
+    await env.DB.prepare(
+      `INSERT INTO users (user_id, created_at, last_seen_at, display_name, locale, timezone)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         last_seen_at=excluded.last_seen_at,
+         display_name=COALESCE(excluded.display_name, users.display_name),
+         locale=COALESCE(excluded.locale, users.locale),
+         timezone=COALESCE(excluded.timezone, users.timezone)`
+    )
+      .bind(
+        userId,
+        now,
+        now,
+        typeof input.displayName === "string" ? input.displayName.trim() : null,
+        typeof input.locale === "string" ? input.locale.trim() : null,
+        typeof input.timezone === "string" ? input.timezone.trim() : null
+      )
+      .run();
 
+    // ---- Upsert conversation ----
+    await env.DB.prepare(
+      `INSERT INTO conversations (conversation_id, user_id, created_at, last_active_at, title)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(conversation_id) DO UPDATE SET
+         last_active_at=excluded.last_active_at`
+    )
+      .bind(conversationId, userId, now, now, null)
+      .run();
+
+    // ---- Store user message ----
+    await env.DB.prepare(
+      `INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)`
+    )
+      .bind(conversationId, "user", userMessage, now)
+      .run();
+
+    // ---- Load memory (user_memory) ----
+    const memRows = await env.DB.prepare(
+      `SELECT key, value, confidence FROM user_memory WHERE user_id=? ORDER BY updated_at DESC LIMIT 50`
+    )
+      .bind(userId)
+      .all();
+
+    const memoryBlock = buildMemoryBlock(memRows?.results || []);
+
+    // ---- Load recent messages for this conversation (last 12 turns) ----
+    const recent = await env.DB.prepare(
+      `SELECT role, content FROM messages
+       WHERE conversation_id=?
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+      .bind(conversationId, 12)
+      .all();
+
+    // DB DESC geliyor; Gemini için chronologic (old->new) çevirelim
+    const history = (recent?.results || []).reverse().map((r) => ({
+      role: r.role === "assistant" ? "assistant" : "user",
+      content: String(r.content || ""),
+    }));
+
+    // ---- Gemini ----
+    if (!env.GEMINI_API_KEY) return json({ error: "Missing GEMINI_API_KEY env var" }, 500, request);
+
+    const model = env.GEMINI_MODEL || "gemini-2.5-flash";
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
 
-    const systemPrompt = buildSystemPrompt();
+    const systemPrompt = buildSystemPrompt({
+      assistantName,
+      memoryBlock,
+      personaStyle: persona.style, // optional
+    });
+
     const schema = buildYunaSchema();
 
-    // ✅ Artık emotion schema + prompt uyumlu => retry ihtiyacı çok düşer
-    const maxAttempts = 1;
+    const geminiStart = Date.now();
 
-    let parsed = null;
-    let lastRaw = "";
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const geminiStart = Date.now();
-
-      const payload = {
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [
-          ...historyToGemini(history),
-          { role: "user", parts: [{ text: userMessage }] },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: schema,
-
-          // ✅ speed/stability tweaks
-          temperature: 0.6,
-          topP: 0.9,
-          maxOutputTokens: 140,
-
-          // ✅ BIG WIN: disable thinking
-          thinkingConfig: { thinkingBudget: 32 },
-        },
-      };
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json().catch(() => null);
-
-      const geminiMs = Date.now() - geminiStart;
-
-      if (!res.ok || !data) {
-        const errText = data ? JSON.stringify(data) : "(no json)";
-        console.warn(`⚠️ Gemini HTTP error ${res.status} ${errText}`);
-        lastRaw = errText;
-        continue;
-      }
-
-      const text = extractGeminiText(data);
-      lastRaw = text;
-
-      let obj = safeParseJson(text);
-      if (typeof obj === "string") obj = safeParseJson(obj);
-
-      if (obj && isValidYunaResponse(obj)) {
-        parsed = normalize(obj);
-
-        // ✅ timing headers (debug)
-        const totalMs = Date.now() - chatStart;
-        return jsonWithHeaders(parsed, 200, request, {
-          "X-Chat-Ms": String(totalMs),
-          "X-Gemini-Ms": String(geminiMs),
-        });
-      }
-
-      console.warn(`⚠️ Gemini returned non-matching JSON. rawText: ${String(text).slice(0, 200)}`);
-
-      // maxAttempts=1 => buraya normalde düşmemeyi hedefliyoruz
-    }
-
-    // Fallback
-    parsed = {
-      text: fallbackText(userMessage),
-      action: "OnlyTalk",
-      emotion: "Neutral",
-      speed: 1.0,
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [
+        ...historyToGemini(history),
+        { role: "user", parts: [{ text: userMessage }] },
+      ],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        temperature: 0.6,
+        topP: 0.9,
+        maxOutputTokens: 160,
+        thinkingConfig: { thinkingBudget: 32 },
+      },
     };
 
-    return json(parsed, 200, request);
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json().catch(() => null);
+    const geminiMs = Date.now() - geminiStart;
+
+    let parsed = null;
+
+    if (res.ok && data) {
+      const text = extractGeminiText(data);
+      let obj = safeParseJson(text);
+      if (typeof obj === "string") obj = safeParseJson(obj);
+      if (obj && isValidYunaResponse(obj)) parsed = normalize(obj);
+    }
+
+    if (!parsed) {
+      parsed = { text: fallbackText(userMessage), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+    }
+
+    // ---- Store assistant message ----
+    await env.DB.prepare(
+      `INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)`
+    )
+      .bind(conversationId, "assistant", parsed.text, Date.now())
+      .run();
+
+    // ---- Optional: memory extractor (basit, güvenli) ----
+    // Şimdilik sadece displayName gibi küçük bir şeyi yakalayalım.
+    // Sonra bunu gelişmiş yapacağız (ayrı bir "memory update" adımı).
+    await maybeSaveDisplayName(env.DB, userId, input.displayName, now);
+
+    const totalMs = Date.now() - chatStart;
+
+    return jsonWithHeaders(
+      {
+        ...parsed,
+        conversationId,
+        assistantName,
+      },
+      200,
+      request,
+      {
+        "X-Chat-Ms": String(totalMs),
+        "X-Gemini-Ms": String(geminiMs),
+      }
+    );
   },
 };
 
 // ---------------- Helpers ----------------
 
-function buildSystemPrompt() {
+function sanitizePersona(p) {
+  // Client’ın komple system prompt göndermesine izin vermiyoruz.
+  // Sadece küçük, whitelist ayarlar.
+  const out = {};
+  if (p && typeof p === "object") {
+    if (typeof p.assistantName === "string") {
+      const name = p.assistantName.trim().slice(0, 24);
+      // çok “garip” karakterleri temizle
+      out.assistantName = name.replace(/[^\p{L}\p{N}\s._-]/gu, "");
+    }
+    if (typeof p.style === "string") {
+      out.style = p.style.trim().slice(0, 120);
+    }
+  }
+  return out;
+}
+
+function buildSystemPrompt({ assistantName, memoryBlock, personaStyle }) {
+  // memoryBlock boş olabilir; sorun değil
+  const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
+
   return `
-You are Yuna, an AI friend.
+You are ${assistantName}, an AI friend.
 
 You MUST respond ONLY with a single JSON object.
 No markdown. No code fences. No extra keys. No commentary.
@@ -248,26 +323,21 @@ Return EXACTLY this JSON shape:
 
 Rules:
 - Always include all 4 keys.
-- "text" is what Yuna says to the user.
+- "text" is what ${assistantName} says to the user.
 - If user asks for an action you cannot do, choose "OnlyTalk".
 - Keep "text" concise and natural.
-`;
+${styleLine}
+${memoryBlock ? `User memory:\n${memoryBlock}\n` : ""}
+`.trim();
 }
 
 function buildYunaSchema() {
-  // ✅ Schema prompt ile aynı emotion listesini kullanıyor (retry azaltır)
   return {
     type: "OBJECT",
     properties: {
       text: { type: "STRING", minLength: 1 },
-      action: {
-        type: "STRING",
-        enum: ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"],
-      },
-      emotion: {
-        type: "STRING",
-        enum: ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"],
-      },
+      action: { type: "STRING", enum: ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"] },
+      emotion: { type: "STRING", enum: ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"] },
       speed: { type: "NUMBER", minimum: 0.9, maximum: 1.1 },
     },
     required: ["text","action","emotion","speed"],
@@ -275,16 +345,26 @@ function buildYunaSchema() {
   };
 }
 
+function buildMemoryBlock(rows) {
+  // rows: [{key,value,confidence}]
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  // çok uzamasın
+  const lines = [];
+  for (const r of rows) {
+    const k = String(r.key || "").trim();
+    const v = String(r.value || "").trim();
+    if (!k || !v) continue;
+    // sadece kısa tut
+    lines.push(`- ${k}: ${v}`);
+    if (lines.length >= 18) break;
+  }
+  return lines.join("\n");
+}
+
 function historyToGemini(history) {
-  // şimdilik history boş; ileride eklersen burada -6 yaparsın
-  const slice = history.slice(-10);
+  const slice = Array.isArray(history) ? history.slice(-12) : [];
   return slice
-    .filter(
-      (m) =>
-        m &&
-        (m.role === "user" || m.role === "assistant") &&
-        typeof m.content === "string"
-    )
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }],
@@ -300,27 +380,17 @@ function extractGeminiText(data) {
 function safeParseJson(text) {
   if (text == null) return null;
   let s = String(text).trim();
-
   s = s.replace(/^```json\s*/i, "");
   s = s.replace(/^```\s*/i, "");
   s = s.replace(/```$/i, "").trim();
 
   const firstBrace = s.indexOf("{");
   const lastBrace = s.lastIndexOf("}");
-  const firstBracket = s.indexOf("[");
-  const lastBracket = s.lastIndexOf("]");
-
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
     s = s.slice(firstBrace, lastBrace + 1);
-  } else if (firstBracket !== -1 && lastBracket !== -1 && lastBracket > firstBracket) {
-    s = s.slice(firstBracket, lastBracket + 1);
   }
 
-  try {
-    return JSON.parse(s);
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(s); } catch { return null; }
 }
 
 function isValidYunaResponse(obj) {
@@ -328,22 +398,17 @@ function isValidYunaResponse(obj) {
   const emotions = ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"];
 
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
-
   if (typeof obj.text !== "string" || obj.text.trim().length < 1) return false;
   if (typeof obj.action !== "string" || !actions.includes(obj.action)) return false;
   if (typeof obj.emotion !== "string" || !emotions.includes(obj.emotion)) return false;
 
   const sp = Number(obj.speed);
-  if (!Number.isFinite(sp)) return false;
-  if (sp < 0.9 || sp > 1.1) return false;
+  if (!Number.isFinite(sp) || sp < 0.9 || sp > 1.1) return false;
 
-  // Strict keys only (sen istiyorsun diye korudum)
   const keys = Object.keys(obj).sort();
   const required = ["action","emotion","speed","text"].sort();
   if (keys.length !== required.length) return false;
-  for (let i = 0; i < required.length; i++) {
-    if (keys[i] !== required[i]) return false;
-  }
+  for (let i = 0; i < required.length; i++) if (keys[i] !== required[i]) return false;
 
   return true;
 }
@@ -358,9 +423,7 @@ function normalize(obj) {
   };
 }
 
-function clamp(n, a, b) {
-  return Math.max(a, Math.min(b, n));
-}
+function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
 function fallbackText(userMessage) {
   if (userMessage && userMessage.length > 0) return "I’m here with you. Tell me more.";
@@ -380,26 +443,16 @@ function corsHeaders(request) {
 function json(obj, status, request) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ...corsHeaders(request),
-    },
+    headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(request) },
   });
 }
 
 function jsonWithHeaders(obj, status, request, extraHeaders) {
-  const base = {
-    "Content-Type": "application/json; charset=utf-8",
-    ...corsHeaders(request),
-  };
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { ...base, ...extraHeaders },
-  });
+  const base = { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(request) };
+  return new Response(JSON.stringify(obj), { status, headers: { ...base, ...extraHeaders } });
 }
 
 // ---------------- ElevenLabs helpers ----------------
-
 function emotionToStability(emotion) {
   switch (String(emotion || "Neutral")) {
     case "Happy": return 0.35;
@@ -418,36 +471,40 @@ function emotionToStability(emotion) {
   }
 }
 
+// ---------------- Rate limit ----------------
 const ipHits = new Map();
-
 function getClientIp(request) {
-  return (
-    request.headers.get("CF-Connecting-IP") ||
-    request.headers.get("X-Forwarded-For")?.split(",")[0] ||
-    "unknown"
-  );
+  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0] || "unknown";
 }
-
 function isRateLimitedSafe(request) {
   try {
     const ip = getClientIp(request);
     const now = Date.now();
-
     const entry = ipHits.get(ip) || { count: 0, ts: now };
-
-    if (now - entry.ts > 60_000) {
-      entry.count = 1;
-      entry.ts = now;
-    } else {
-      entry.count++;
-    }
-
+    if (now - entry.ts > 60_000) { entry.count = 1; entry.ts = now; } else { entry.count++; }
     ipHits.set(ip, entry);
-
     if (ipHits.size > 1000) ipHits.clear();
-
     return entry.count > 20;
   } catch {
     return false;
   }
+}
+
+// ---------------- Minimal memory write (optional) ----------------
+async function maybeSaveDisplayName(DB, userId, displayName, now) {
+  if (typeof displayName !== "string") return;
+  const v = displayName.trim();
+  if (!v) return;
+
+  // user_memory key: display_name
+  await DB.prepare(
+    `INSERT INTO user_memory (user_id, key, value, confidence, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, key) DO UPDATE SET
+       value=excluded.value,
+       confidence=MAX(user_memory.confidence, excluded.confidence),
+       updated_at=excluded.updated_at`
+  )
+    .bind(userId, "display_name", v.slice(0, 80), 0.9, now)
+    .run();
 }
