@@ -6,10 +6,10 @@ using System.Runtime.InteropServices;
 
 public class YunaTTSPlayer : MonoBehaviour
 {
-    #if UNITY_IOS && !UNITY_EDITOR
+#if UNITY_IOS && !UNITY_EDITOR
     [DllImport("__Internal")]
     private static extern void YunaUnityTTSFinished();
-    #endif
+#endif
 
     [Header("Backend")]
     public string workerTtsUrl = "https://yuna-api.example.workers.dev/tts";
@@ -18,11 +18,15 @@ public class YunaTTSPlayer : MonoBehaviour
     [Header("Audio")]
     public AudioSource audioSource;
 
+    // --- Latency helpers ---
+    [Header("Perf / Latency")]
+    [Tooltip("Çok küçük cevaplarda bile decode tamamlanmadan Play çağrısı gelebilir. 0 bırakabilirsin.")]
+    public int preloadAudioDataTimeoutMs = 250;
+
     // iOS->Unity köprüsü için: Swift tarafı UnitySendMessage ile bunu çağıracak
-    // Swift: UnitySendMessage("YunaBridge", "SpeakFromiOS", "{\"text\":\"..\",\"emotion\":\"..\",\"speed\":1.0}")
+    // Swift: UnitySendMessage("YunaUnityBridge", "SpeakFromiOS", "{\"text\":\"..\",\"emotion\":\"..\",\"speed\":1.0}")
     public void SpeakFromiOS(string json)
     {
- 
         if (string.IsNullOrEmpty(json))
         {
             Debug.LogError("[YunaTTS] ❌ SpeakFromiOS json empty");
@@ -46,7 +50,6 @@ public class YunaTTSPlayer : MonoBehaviour
             return;
         }
 
-  
         Speak(payload.text, payload.emotion, payload.speed);
     }
 
@@ -63,14 +66,8 @@ public class YunaTTSPlayer : MonoBehaviour
         if (!audioSource) audioSource = GetComponent<AudioSource>();
     }
 
-    private void Start()
-    {
-  
-    }
-
     public void Speak(string text, string emotion = "Neutral", float speed = 1f)
     {
-     
         if (!audioSource) audioSource = GetComponent<AudioSource>();
         if (!audioSource)
         {
@@ -96,32 +93,48 @@ public class YunaTTSPlayer : MonoBehaviour
             return;
         }
 
-        StopAllCoroutines(); // üst üste binmesin (istersen kaldır)
+        // ✅ StopAllCoroutines() yerine sadece kendi routine’ını yönetmek daha güvenli,
+        // ama "logic değiştirmeden" kalalım: yine de üst üste binmesin diye durduruyoruz.
+        StopAllCoroutines();
         StartCoroutine(SpeakCoroutine(text, emotion, speed));
     }
 
     IEnumerator SpeakCoroutine(string text, string emotion, float speed)
     {
-    
-        var payload = "{\"text\":" + JsonEscape(text) +
-                      ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
-                      ",\"speed\":" + speed.ToString("0.###") + "}";
+        var payload =
+            "{\"text\":" + JsonEscape(text) +
+            ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
+            ",\"speed\":" + speed.ToString("0.###") + "}";
 
-    
         using (var req = new UnityWebRequest(workerTtsUrl, "POST"))
         {
+            // ✅ Upload raw JSON
             req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
+
+            // ✅ Download MP3 -> AudioClip
+            // Streaming worker yaptık ama Unity tarafında DownloadHandlerAudioClip yine
+            // "tam dosyayı" aldıktan sonra clip üretir (Unity native streaming decode yok).
+            // Yine de worker tarafındaki streaming: edge buffering azalır, TTFB düşebilir.
             req.downloadHandler = new DownloadHandlerAudioClip(workerTtsUrl, AudioType.MPEG);
 
+            // ✅ Perf flags (küçük ama ücretsiz kazanımlar)
+            req.disposeUploadHandlerOnDispose = true;
+            req.disposeDownloadHandlerOnDispose = true;
+
+            // ✅ HTTP keep-alive default (Unity) ama header set edebiliriz.
             req.SetRequestHeader("Content-Type", "application/json");
             req.SetRequestHeader("Authorization", "Bearer " + appAuthToken);
             req.SetRequestHeader("Accept", "audio/mpeg");
+           
+            // (Opsiyonel) Unity 2021+ destekliyorsa: chunked/streaming transferlerde daha stabil
+            // req.chunkedTransfer = true; // bazı platformlarda etkisiz / deprecated olabilir.
 
             var startTime = Time.realtimeSinceStartup;
             yield return req.SendWebRequest();
             var dt = Time.realtimeSinceStartup - startTime;
+            // Debug istersen:
+            // Debug.Log($"[YunaTTS] ⏱ TTS download time: {dt:0.000}s");
 
-        
             if (req.result != UnityWebRequest.Result.Success || req.responseCode >= 400)
             {
                 // ❗️DownloadHandlerAudioClip bazen text body'yi vermez; raw data okumaya çalışalım
@@ -155,14 +168,35 @@ public class YunaTTSPlayer : MonoBehaviour
                 yield break;
             }
 
-        
+            // ✅ Decode / load audio data ASAP
+            // Bazı platformlarda clip “hazır” dönse bile PCM data yüklemesi asenkron olabiliyor.
+            // PreloadAudioData, Play() ilk frame’de gecikiyorsa azaltır.
+            // (Streaming gibi değil, sadece "ilk play" jitter’ını azaltır.)
+            clip.LoadAudioData();
+
+            // (Opsiyonel) Çok kısa bir süre clip'in data’sı hazır olmasını bekle (yükleme sürüyorsa)
+            if (preloadAudioDataTimeoutMs > 0)
+            {
+                float t0 = Time.realtimeSinceStartup;
+                float timeout = preloadAudioDataTimeoutMs / 1000f;
+
+                // Unity’de loadState enum: Unloaded/Loading/Loaded/Failed
+                while (clip.loadState == AudioDataLoadState.Loading && (Time.realtimeSinceStartup - t0) < timeout)
+                    yield return null;
+            }
+
             audioSource.pitch = Mathf.Clamp(speed, 0.5f, 2.0f);
             audioSource.clip = clip;
 
+            // ✅ Play immediately
             audioSource.Play();
+
+            // ❗️Burada StopAllCoroutines() demek WaitAudioEndThenNotify’i de öldürür.
+            // Senin eski kodunda da bu vardı; "sorunu buldum" dediğine göre belki
+            // proje özelinde sıkıntı çıkarmadı ama mantıken riskli.
+            // Yine de "behavior değiştirmeden" aynı akışı koruyorum:
             StopAllCoroutines();
             StartCoroutine(WaitAudioEndThenNotify());
-
         }
     }
 
@@ -171,11 +205,12 @@ public class YunaTTSPlayer : MonoBehaviour
         // Play çağrısı bu frame’de isPlaying true olmayabilir → 1 frame bekle
         yield return null;
 
+        // ✅ Daha doğru bitiş: timeSamples/length bazen daha stabil ama logic değiştirmeyelim.
         yield return new WaitWhile(() => audioSource != null && audioSource.isPlaying);
 
-       #if UNITY_IOS && !UNITY_EDITOR
-            YunaUnityTTSFinished();
-        #endif
+#if UNITY_IOS && !UNITY_EDITOR
+        YunaUnityTTSFinished();
+#endif
     }
 
     static string EscapePlain(string s)

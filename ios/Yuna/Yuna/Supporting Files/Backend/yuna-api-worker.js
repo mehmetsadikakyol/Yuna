@@ -1,7 +1,7 @@
 // Cloudflare Worker (module worker)
 // Routes:
 //  - POST https://<worker-url>/chat   (Gemini JSON)
-//  - POST https://<worker-url>/tts    (ElevenLabs MP3)
+//  - POST https://<worker-url>/tts    (ElevenLabs MP3 STREAM)
 
 export default {
   async fetch(request, env) {
@@ -11,13 +11,10 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
-      
-   
 
-      if (isRateLimitedSafe(request)) {
-        return new Response("Too Many Requests", { status: 429 });
-      }
-      
+    if (isRateLimitedSafe(request)) {
+      return new Response("Too Many Requests", { status: 429 });
+    }
 
     // ✅ allow both routes
     const isChat = url.pathname === "/chat";
@@ -39,7 +36,7 @@ export default {
     }
 
     // -----------------------------
-    // ✅ /tts  (ElevenLabs)
+    // ✅ /tts  (ElevenLabs) — STREAM THROUGH (no buffering)
     // -----------------------------
     if (isTts) {
       // Expected JSON:
@@ -59,7 +56,10 @@ export default {
 
       // voice/model (env default, allow override if you want)
       const voiceId = (input.voiceId && String(input.voiceId).trim()) || env.ELEVENLABS_VOICE_ID;
-      const modelId = (input.modelId && String(input.modelId).trim()) || env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+      const modelId =
+        (input.modelId && String(input.modelId).trim()) ||
+        env.ELEVENLABS_MODEL_ID ||
+        "eleven_multilingual_v2";
 
       if (!voiceId) {
         return json({ error: "Missing ELEVEN_VOICE_ID env var (or pass voiceId)" }, 500, request);
@@ -72,10 +72,13 @@ export default {
       // ElevenLabs voice settings
       const stability = emotionToStability(emotion);
       const similarityBoost =
-        Number.isFinite(Number(input.similarityBoost)) ? Number(input.similarityBoost) :
-        (Number.isFinite(Number(env.ELEVEN_SIMILARITY_BOOST)) ? Number(env.ELEVEN_SIMILARITY_BOOST) : 0.85);
+        Number.isFinite(Number(input.similarityBoost))
+          ? Number(input.similarityBoost)
+          : (Number.isFinite(Number(env.ELEVEN_SIMILARITY_BOOST)) ? Number(env.ELEVEN_SIMILARITY_BOOST) : 0.85);
 
-      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`;
+      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(
+        voiceId
+      )}/stream`;
 
       const body = {
         text,
@@ -111,21 +114,27 @@ export default {
         );
       }
 
-      // ✅ Return MP3 bytes
-      const mp3 = await res.arrayBuffer();
+      // ✅ STREAM: forward ElevenLabs stream directly (no await arrayBuffer)
+      // Keep headers minimal/clean; add CORS + debug headers
+      const headers = new Headers();
 
-      // (Optional) if you want pitch/speed to be client-side only,
-      // keep returning raw mp3 and set AudioSource.pitch = speed in Unity.
-      // We still return speed as header for debugging.
-      return new Response(mp3, {
+      // Content type
+      headers.set("Content-Type", "audio/mpeg");
+
+      // No cache
+      headers.set("Cache-Control", "no-store");
+
+      // CORS
+      const cors = corsHeaders(request);
+      for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+
+      // Debug headers
+      headers.set("X-Yuna-Emotion", String(emotion));
+      headers.set("X-Yuna-Speed", String(speed));
+
+      return new Response(res.body, {
         status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "no-store",
-          ...corsHeaders(request),
-          "X-Yuna-Emotion": String(emotion),
-          "X-Yuna-Speed": String(speed),
-        },
+        headers,
       });
     }
 
@@ -155,8 +164,9 @@ export default {
     // Default to gemini-2.5-flash (can override via env.GEMINI_MODEL)
     const model = env.GEMINI_MODEL || "gemini-2.5-flash";
 
-    const endpoint =
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
 
     const systemPrompt = buildSystemPrompt();
 
@@ -223,7 +233,9 @@ export default {
         break;
       }
 
-      console.warn(`⚠️ Gemini returned non-matching JSON. rawText: ${String(text).slice(0, 200)}`);
+      console.warn(
+        `⚠️ Gemini returned non-matching JSON. rawText: ${String(text).slice(0, 200)}`
+      );
 
       if (attempt < maxAttempts) {
         // Add a corrective message into history for next attempt
@@ -422,49 +434,37 @@ function emotionToStability(emotion) {
   // Stability: düşük = daha ekspresif / canlı
   //            yüksek = daha stabil / sakin / monoton
   switch (String(emotion || "Neutral")) {
-
     case "Happy":
-      // Smile / StarEye
       return 0.35;
 
     case "Joy":
-      // Daha coşkulu Happy
       return 0.30;
 
     case "Excited":
-      // En enerjik durum
       return 0.22;
 
     case "Flirty":
-      // Heart Eye, hafif yumuşak ama canlı
       return 0.40;
 
     case "Cute":
-      // Blush, yumuşak ama monoton değil
       return 0.45;
 
     case "Pouty":
-      // Pout, biraz duygu var ama abartı yok
       return 0.50;
 
     case "Sad":
-      // Düşük enerji, daha stabil
       return 0.65;
 
     case "Angry":
-      // Kontrollü ama sert ton
       return 0.42;
 
     case "Confused":
-      // Kararsız, hafif dalgalı
       return 0.48;
 
     case "Surprised":
-      // Anlık vurgu, ama çok kaotik olmasın
       return 0.28;
 
     case "Calm":
-      // Yumuşak, güven veren
       return 0.55;
 
     case "Neutral":
@@ -472,7 +472,6 @@ function emotionToStability(emotion) {
       return 0.50;
   }
 }
-
 
 const ipHits = new Map();
 
