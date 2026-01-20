@@ -1,7 +1,8 @@
 // Cloudflare Worker (module worker)
 // Routes:
-//  - POST /chat   (Gemini JSON + D1 history + memory)
-//  - POST /tts    (ElevenLabs MP3 STREAM)
+//  - POST /chat        (Gemini JSON + D1 history + memory)
+//  - POST /tts         (ElevenLabs MP3 STREAM)
+//  - POST /user/forget (Delete user_memory + conversations + messages for a user)
 
 export default {
   async fetch(request, env) {
@@ -16,10 +17,12 @@ export default {
       return new Response("Too Many Requests", { status: 429 });
     }
 
-    const isChat = url.pathname === "/chat";
-    const isTts = url.pathname === "/tts";
+    const path = url.pathname;
+    const isChat = path === "/chat";
+    const isTts = path === "/tts";
+    const isForget = path === "/user/forget";
 
-    if (!isChat && !isTts) return json({ error: "Not found" }, 404, request);
+    if (!isChat && !isTts && !isForget) return json({ error: "Not found" }, 404, request);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, request);
 
     // ---- Simple Bearer auth (client -> worker) ----
@@ -27,6 +30,37 @@ export default {
     const expected = `Bearer ${env.APP_AUTH_TOKEN || ""}`;
     if (!env.APP_AUTH_TOKEN || auth !== expected) {
       return json({ error: "Unauthorized" }, 401, request);
+    }
+
+    // ✅ D1 zorunlu (chat + forget)
+    if ((isChat || isForget) && !env.DB) {
+      return json({ error: "Missing D1 binding. Add D1 binding with Variable name = DB." }, 500, request);
+    }
+
+    // -----------------------------
+    // ✅ /user/forget  (Forget Me)
+    // -----------------------------
+    if (isForget) {
+      const input = await request.json().catch(() => null);
+      const userId = typeof input?.userId === "string" ? input.userId.trim() : "";
+      if (!userId) return json({ error: "Missing userId" }, 400, request);
+
+      const now = Date.now();
+
+      // 1) Delete memory
+      await env.DB.prepare(`DELETE FROM user_memory WHERE user_id=?`).bind(userId).run();
+
+      // 2) Delete messages for all conversations of user
+      await env.DB.prepare(
+        `DELETE FROM messages
+         WHERE conversation_id IN (SELECT conversation_id FROM conversations WHERE user_id=?)`
+      ).bind(userId).run();
+
+      // 3) Delete conversations
+      await env.DB.prepare(`DELETE FROM conversations WHERE user_id=?`).bind(userId).run();
+
+      // (Users tablosunu silmiyoruz; userId kalabilir)
+      return json({ ok: true, userId, ts: now }, 200, request);
     }
 
     // -----------------------------
@@ -114,27 +148,19 @@ export default {
       return json({ error: "Bad request. Expected JSON: { userId, message, conversationId?, ... }" }, 400, request);
     }
 
-    // ✅ REQUIRED: userId (client üretip kalıcı saklayacak)
     const userId = typeof input.userId === "string" ? input.userId.trim() : "";
     if (!userId) {
       return json({ error: "Missing userId. Send { userId: string } with every /chat request." }, 400, request);
     }
 
-    // conversationId yoksa üret (client bunu saklamalı)
     let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
     if (!conversationId) conversationId = crypto.randomUUID();
 
-    // client küçük persona override gönderebilir (tam system prompt DEĞİL)
     const persona = sanitizePersona(input.persona || {});
     const assistantName = persona.assistantName || (env.DEFAULT_ASSISTANT_NAME || "Yuna");
 
     const userMessage = input.message.trim();
     const now = Date.now();
-
-    // ✅ D1 zorunlu
-    if (!env.DB) {
-      return json({ error: "Missing D1 binding. Add D1 binding with Variable name = DB." }, 500, request);
-    }
 
     // ---- Upsert user ----
     await env.DB.prepare(
@@ -173,9 +199,15 @@ export default {
       .bind(conversationId, "user", userMessage, now)
       .run();
 
+    // ✅ NEW: Extract memory from message text and store to user_memory
+    await extractAndSaveMemoryFromText(env.DB, userId, userMessage, now);
+
+    // Also keep old optional displayName capture if you ever send it
+    await maybeSaveDisplayName(env.DB, userId, input.displayName, now);
+
     // ---- Load memory (user_memory) ----
     const memRows = await env.DB.prepare(
-      `SELECT key, value, confidence FROM user_memory WHERE user_id=? ORDER BY updated_at DESC LIMIT 50`
+      `SELECT key, value, confidence FROM user_memory WHERE user_id=? ORDER BY updated_at DESC LIMIT 80`
     )
       .bind(userId)
       .all();
@@ -192,7 +224,6 @@ export default {
       .bind(conversationId, 12)
       .all();
 
-    // DB DESC geliyor; Gemini için chronologic (old->new) çevirelim
     const history = (recent?.results || []).reverse().map((r) => ({
       role: r.role === "assistant" ? "assistant" : "user",
       content: String(r.content || ""),
@@ -209,18 +240,20 @@ export default {
     const systemPrompt = buildSystemPrompt({
       assistantName,
       memoryBlock,
-      personaStyle: persona.style, // optional
+      personaStyle: persona.style,
     });
 
     const schema = buildYunaSchema();
 
     const geminiStart = Date.now();
 
+    // ✅ IMPORTANT FIX:
+    // history zaten en son userMessage’ı içeriyor (az önce DB’ye yazdık).
+    // O yüzden tekrar userMessage eklemiyoruz → duplication kalktı.
     const payload = {
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents: [
         ...historyToGemini(history),
-        { role: "user", parts: [{ text: userMessage }] },
       ],
       generationConfig: {
         responseMimeType: "application/json",
@@ -261,11 +294,6 @@ export default {
       .bind(conversationId, "assistant", parsed.text, Date.now())
       .run();
 
-    // ---- Optional: memory extractor (basit, güvenli) ----
-    // Şimdilik sadece displayName gibi küçük bir şeyi yakalayalım.
-    // Sonra bunu gelişmiş yapacağız (ayrı bir "memory update" adımı).
-    await maybeSaveDisplayName(env.DB, userId, input.displayName, now);
-
     const totalMs = Date.now() - chatStart;
 
     return jsonWithHeaders(
@@ -287,13 +315,10 @@ export default {
 // ---------------- Helpers ----------------
 
 function sanitizePersona(p) {
-  // Client’ın komple system prompt göndermesine izin vermiyoruz.
-  // Sadece küçük, whitelist ayarlar.
   const out = {};
   if (p && typeof p === "object") {
     if (typeof p.assistantName === "string") {
       const name = p.assistantName.trim().slice(0, 24);
-      // çok “garip” karakterleri temizle
       out.assistantName = name.replace(/[^\p{L}\p{N}\s._-]/gu, "");
     }
     if (typeof p.style === "string") {
@@ -304,11 +329,15 @@ function sanitizePersona(p) {
 }
 
 function buildSystemPrompt({ assistantName, memoryBlock, personaStyle }) {
-  // memoryBlock boş olabilir; sorun değil
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
 
   return `
 You are ${assistantName}, an AI friend.
+
+You have TWO kinds of context:
+1) Short-term: this conversation's recent messages (may be empty in a new chat).
+2) Long-term: "User memory" below. This memory persists across NEW chats.
+If memory contains the user's name or preferences, you MUST use it naturally.
 
 You MUST respond ONLY with a single JSON object.
 No markdown. No code fences. No extra keys. No commentary.
@@ -326,8 +355,9 @@ Rules:
 - "text" is what ${assistantName} says to the user.
 - If user asks for an action you cannot do, choose "OnlyTalk".
 - Keep "text" concise and natural.
+- NEVER say "I don't remember anything" if User memory contains relevant facts.
 ${styleLine}
-${memoryBlock ? `User memory:\n${memoryBlock}\n` : ""}
+${memoryBlock ? `User memory:\n${memoryBlock}\n` : "User memory: (empty)\n"}
 `.trim();
 }
 
@@ -346,15 +376,12 @@ function buildYunaSchema() {
 }
 
 function buildMemoryBlock(rows) {
-  // rows: [{key,value,confidence}]
   if (!Array.isArray(rows) || rows.length === 0) return "";
-  // çok uzamasın
   const lines = [];
   for (const r of rows) {
     const k = String(r.key || "").trim();
     const v = String(r.value || "").trim();
     if (!k || !v) continue;
-    // sadece kısa tut
     lines.push(`- ${k}: ${v}`);
     if (lines.length >= 18) break;
   }
@@ -490,13 +517,80 @@ function isRateLimitedSafe(request) {
   }
 }
 
-// ---------------- Minimal memory write (optional) ----------------
+// ---------------- Memory writes ----------------
 async function maybeSaveDisplayName(DB, userId, displayName, now) {
   if (typeof displayName !== "string") return;
   const v = displayName.trim();
   if (!v) return;
 
-  // user_memory key: display_name
+  await upsertMemory(DB, userId, "display_name", v.slice(0, 80), 0.9, now);
+}
+
+// ✅ NEW: Extract memory from natural user text
+async function extractAndSaveMemoryFromText(DB, userId, text, now) {
+  if (typeof text !== "string") return;
+  const s = text.trim();
+  if (!s) return;
+
+  // ---- NAME patterns
+  // "my name is Ben", "I'm Ben", "I am Ben", "call me Ben"
+  const nameMatch =
+    s.match(/\bmy name is\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bcall me\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bi am\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bi'm\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i);
+
+  if (nameMatch && nameMatch[1]) {
+    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" "); // çok uzamasın
+    if (name && name.length <= 32) {
+      await upsertMemory(DB, userId, "name", name, 0.95, now);
+    }
+  }
+
+  // ---- LIKES patterns
+  // "I like X", "I love X", "my favorite color is blue"
+  const likeMatch =
+    s.match(/\bi like\s+(.{1,60})$/i) ||
+    s.match(/\bi love\s+(.{1,60})$/i) ||
+    s.match(/\bmy favorite\s+([a-z ]{2,20})\s+is\s+(.{1,40})\b/i);
+
+  if (likeMatch) {
+    // normalize a short value
+    let value = "";
+    if (likeMatch.length >= 3 && likeMatch[2]) {
+      value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`; // e.g. "color: blue"
+    } else if (likeMatch[1]) {
+      value = likeMatch[1].trim();
+    }
+
+    value = value.replace(/[.?!]+$/, "").trim();
+    if (value) {
+      // accumulate a little: read existing + append if new (simple)
+      const existing = await DB.prepare(
+        `SELECT value FROM user_memory WHERE user_id=? AND key=? LIMIT 1`
+      ).bind(userId, "likes").first();
+
+      const prev = existing?.value ? String(existing.value) : "";
+      const merged = mergeUniqueList(prev, value);
+
+      await upsertMemory(DB, userId, "likes", merged.slice(0, 200), 0.75, now);
+    }
+  }
+}
+
+function mergeUniqueList(prev, next) {
+  const items = new Set(
+    String(prev || "")
+      .split(" | ")
+      .map((x) => x.trim())
+      .filter(Boolean)
+  );
+  const n = String(next || "").trim();
+  if (n) items.add(n);
+  return Array.from(items).slice(-6).join(" | "); // max 6 item
+}
+
+async function upsertMemory(DB, userId, key, value, confidence, now) {
   await DB.prepare(
     `INSERT INTO user_memory (user_id, key, value, confidence, updated_at)
      VALUES (?, ?, ?, ?, ?)
@@ -505,6 +599,6 @@ async function maybeSaveDisplayName(DB, userId, displayName, now) {
        confidence=MAX(user_memory.confidence, excluded.confidence),
        updated_at=excluded.updated_at`
   )
-    .bind(userId, "display_name", v.slice(0, 80), 0.9, now)
+    .bind(userId, key, value, confidence, now)
     .run();
 }
