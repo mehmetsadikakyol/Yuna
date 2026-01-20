@@ -72,6 +72,9 @@ final class UnityBridge: NSObject {
     private let silenceTimeout: TimeInterval = 2.0   // 1.0 ~ 1.3 önerdin
     private let maxUtterance: TimeInterval = 15.0     // 10-15s önerdin
 
+    // ✅ User toggle: kullanıcı manuel olarak dinlemeyi kapattı mı?
+    private var userMutedListening = false
+    
     // ✅ Stop-condition state
     private var hasDetectedSpeech = false      // konuşma başladı mı?
     private var speechStartedAt: Date? = nil   // konuşma başladıysa başlangıç zamanı
@@ -156,6 +159,34 @@ final class UnityBridge: NSObject {
         window.makeKeyAndVisible()
 
         print("✅ UnityBridge: rootViewController -> Unity")
+        
+        // ✅ Eğer izinler daha önce verilmişse otomatik dinleme başlat
+        autoStartListeningIfPermitted()
+    }
+    
+    private func autoStartListeningIfPermitted() {
+        // Kullanıcı manuel kapattıysa otomatik açma
+        if userMutedListening {
+            setMicUI(listening: false)
+            return
+        }
+
+        // TTS çalıyorken açma
+        if isAwaitingUnityTTS {
+            setMicUI(listening: false)
+            return
+        }
+
+        // Zaten dinliyorsak bir şey yapma
+        if isListening { return }
+
+        // ✅ Speech izni daha önce verilmişse direkt başlat (popup göstermeden)
+        if SFSpeechRecognizer.authorizationStatus() == .authorized {
+            Task { await startListeningFlow() }
+        } else {
+            // İlk açılış → kullanıcı basınca izin isteyecek; UI'ı kapalı göster
+            setMicUI(listening: false)
+        }
     }
 
     /// Unity'den çık (native'e dön)
@@ -491,17 +522,22 @@ final class UnityBridge: NSObject {
     }
     
     @objc private func micTapped() {
-          if isAwaitingUnityTTS {
-              // TTS bitmeden mic açma
-              return
-          }
+        if isAwaitingUnityTTS {
+            // TTS bitmeden mic açma
+            return
+        }
 
-          if isListening {
-              stopListening()
-          } else {
-              Task { await startListeningFlow() }
-          }
-      }
+        if isListening {
+            // ✅ kullanıcı manuel kapattı
+            userMutedListening = true
+            stopListening()
+            setMicUI(listening: false)
+        } else {
+            // ✅ kullanıcı manuel açtı
+            userMutedListening = false
+            Task { await startListeningFlow() }
+        }
+    }
     
     private func prepareForPlayback() {
         do {
@@ -534,11 +570,13 @@ final class UnityBridge: NSObject {
     private func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
             guard let mic = self.micButton else { return }
+
             if listening {
                 mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
                 mic.backgroundColor = UIColor.systemRed.withAlphaComponent(0.45)
             } else {
-                mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
+                // ✅ kapalı: çizgili ikon
+                mic.setImage(UIImage(systemName: "mic.slash.fill"), for: .normal)
                 mic.backgroundColor = UIColor.black.withAlphaComponent(0.35)
             }
         }
@@ -556,7 +594,7 @@ final class UnityBridge: NSObject {
             print("❌ Speech auth not authorized:", speechAuth.rawValue)
             return
         }
-
+        
         // mic permission (AVAudioSession)
         do {
             let session = AVAudioSession.sharedInstance()
@@ -778,9 +816,11 @@ final class UnityBridge: NSObject {
            isAwaitingUnityTTS = false
            hideHeardOverlay()
 
-           if autoRestartListeningAfterUnity {
-               Task { await startListeningFlow() }
-           }
+        if autoRestartListeningAfterUnity && !userMutedListening {
+            Task { await startListeningFlow() }
+        } else {
+            setMicUI(listening: false)
+        }
        }
 
     @objc private func textTapped() {
