@@ -69,7 +69,7 @@ final class UnityBridge: NSObject {
 
    
     // ✅ Stop conditions
-    private let silenceTimeout: TimeInterval = 2.0   // 1.0 ~ 1.3 önerdin
+    private let silenceTimeout: TimeInterval = 1.5   // 1.0 ~ 1.3 önerdin
     private let maxUtterance: TimeInterval = 15.0     // 10-15s önerdin
 
     // ✅ User toggle: kullanıcı manuel olarak dinlemeyi kapattı mı?
@@ -541,32 +541,12 @@ final class UnityBridge: NSObject {
     
     private func prepareForPlayback() {
         do {
-            let s = AVAudioSession.sharedInstance()
-
-            // Session'ı temizle
-            /*try s.setActive(false, options: .notifyOthersOnDeactivation)
-
-            // ✅ Playback sırasında bile .playAndRecord'ta kal (Unity için daha stabil)
-            try s.setCategory(.playAndRecord,
-                              mode: .default,
-                              options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
-
-            // ✅ Route'u garantiye al
-            try s.overrideOutputAudioPort(.speaker)
-
-            try s.setActive(true, options: .notifyOthersOnDeactivation)*/
-            
-            try s.overrideOutputAudioPort(.speaker)
-            try s.setCategory(.playback, mode: .default, options: [.duckOthers])
-            try s.setActive(true)
-            
-
-            // Debug istersen:
-            // print("🔊 category:", s.category, "mode:", s.mode, "route:", s.currentRoute.outputs)
+            try configureAudioSessionForPlayback()
         } catch {
             print("⚠️ prepareForPlayback error:", error)
         }
     }
+    
     private func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
             guard let mic = self.micButton else { return }
@@ -582,6 +562,24 @@ final class UnityBridge: NSObject {
         }
     }
 
+    private func configureAudioSessionForRecording() throws {
+        let s = AVAudioSession.sharedInstance()
+
+        
+        try s.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+        try s.overrideOutputAudioPort(.speaker)
+        try s.setActive(true, options: .notifyOthersOnDeactivation)
+    }
+
+    private func configureAudioSessionForPlayback() throws {
+        let s = AVAudioSession.sharedInstance()
+
+    
+        try s.overrideOutputAudioPort(.speaker)
+        try s.setCategory(.playback, mode: .default, options: [.duckOthers])
+        try s.setActive(true)
+    }
+    
     private func startListeningFlow() async {
         // 1) permission
         let speechAuth = await withCheckedContinuation { cont in
@@ -597,10 +595,7 @@ final class UnityBridge: NSObject {
         
         // mic permission (AVAudioSession)
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
-            try session.overrideOutputAudioPort(.speaker)
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try configureAudioSessionForRecording()
         } catch {
             print("❌ AVAudioSession error:", error)
             return
@@ -611,6 +606,11 @@ final class UnityBridge: NSObject {
 
     private func startListening() {
         if isListening { return }
+        
+        if audioEngine.isRunning { audioEngine.stop() }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        audioEngine.reset()
+        
 
         recognitionTask?.cancel()
         recognitionTask = nil
@@ -685,7 +685,7 @@ final class UnityBridge: NSObject {
             if result.isFinal {
                           // Final geldi → timer stop + cleanup
                           self.stopSTTMonitorTimer()
-                self.finishListeningCleanup(cancelTask: false, deactivateSession: false)
+                self.finishListeningCleanup(cancelTask: false)
                 
                 // ✅ UI: kullanıcının söylediğini göster
                                 self.showHeardOverlay(text)
@@ -769,12 +769,13 @@ final class UnityBridge: NSObject {
     }
 
     /// Cleanup helper (cancelTask true ise task cancel)
-    private func finishListeningCleanup(cancelTask: Bool, deactivateSession: Bool = true) {
+    private func finishListeningCleanup(cancelTask: Bool) {
         // ✅ Audio engine / tap mutlaka kapansın (isFinal bazen kendiliğinden geliyor)
         if audioEngine.isRunning {
             audioEngine.stop()
         }
         audioEngine.inputNode.removeTap(onBus: 0)
+        audioEngine.reset()
 
         recognitionRequest?.endAudio()
 
@@ -790,11 +791,6 @@ final class UnityBridge: NSObject {
         lastPartialText = ""
         isStoppingGracefully = false
 
-        if deactivateSession {
-            do {
-                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            } catch { }
-        }
     }
     
     private func stopListening() {
@@ -802,7 +798,7 @@ final class UnityBridge: NSObject {
 
             audioEngine.stop()
             audioEngine.inputNode.removeTap(onBus: 0)
-            recognitionRequest?.endAudio()
+            //recognitionRequest?.endAudio()
 
             isListening = false
             setMicUI(listening: false)
