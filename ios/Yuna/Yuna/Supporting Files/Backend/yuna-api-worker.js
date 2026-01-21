@@ -3,9 +3,14 @@
 //  - POST /chat        (Gemini JSON + D1 history + memory)
 //  - POST /tts         (ElevenLabs MP3 STREAM)
 //  - POST /user/forget (Delete user_memory + conversations + messages for a user)
+//
+// Latency improvements applied:
+//  (1) ctx.waitUntil(...) for non-critical DB writes
+//  (2) Promise.all for parallel DB reads
+//  (3) Smaller Gemini workload (less history/memory + lower thinkingBudget)
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // CORS preflight
@@ -47,19 +52,14 @@ export default {
 
       const now = Date.now();
 
-      // 1) Delete memory
+      // Keep it simple + safe (sequential)
       await env.DB.prepare(`DELETE FROM user_memory WHERE user_id=?`).bind(userId).run();
-
-      // 2) Delete messages for all conversations of user
       await env.DB.prepare(
         `DELETE FROM messages
          WHERE conversation_id IN (SELECT conversation_id FROM conversations WHERE user_id=?)`
       ).bind(userId).run();
-
-      // 3) Delete conversations
       await env.DB.prepare(`DELETE FROM conversations WHERE user_id=?`).bind(userId).run();
 
-      // (Users tablosunu silmiyoruz; userId kalabilir)
       return json({ ok: true, userId, ts: now }, 200, request);
     }
 
@@ -162,7 +162,7 @@ export default {
     const userMessage = input.message.trim();
     const now = Date.now();
 
-    // ---- Upsert user ----
+    // ---- Upsert user (keep sync; conversation may FK to users) ----
     await env.DB.prepare(
       `INSERT INTO users (user_id, created_at, last_seen_at, display_name, locale, timezone)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -199,30 +199,45 @@ export default {
       .bind(conversationId, "user", userMessage, now)
       .run();
 
-    // ✅ NEW: Extract memory from message text and store to user_memory
-    await extractAndSaveMemoryFromText(env.DB, userId, userMessage, now);
+    // (1) + (2) + (3) LATENCY WORK:
+    // - Fast local extraction now (so the model can use it immediately),
+    // - DB writes are deferred with ctx.waitUntil(),
+    // - Memory + history reads run in parallel with Promise.all.
 
-    // Also keep old optional displayName capture if you ever send it
-    await maybeSaveDisplayName(env.DB, userId, input.displayName, now);
+    const extracted = extractMemoryFromTextLocal(userMessage);
 
-    // ---- Load memory (user_memory) ----
-    const memRows = await env.DB.prepare(
-      `SELECT key, value, confidence FROM user_memory WHERE user_id=? ORDER BY updated_at DESC LIMIT 80`
-    )
-      .bind(userId)
-      .all();
+    // Defer DB memory writes (non-blocking)
+    // NOTE: This keeps UX good: model can use extracted memory immediately (below),
+    // while DB eventually catches up.
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(persistExtractedMemory(env.DB, userId, extracted, input?.displayName, now));
+    } else {
+      // Fallback if ctx not available (should be available in module workers)
+      await persistExtractedMemory(env.DB, userId, extracted, input?.displayName, now);
+    }
 
-    const memoryBlock = buildMemoryBlock(memRows?.results || []);
+    // ---- Load memory + recent messages in parallel ----
+    const HISTORY_LIMIT = Number.isFinite(Number(env.HISTORY_LIMIT)) ? Number(env.HISTORY_LIMIT) : 12; // was 12
+    const MEMORY_LIMIT = Number.isFinite(Number(env.MEMORY_LIMIT)) ? Number(env.MEMORY_LIMIT) : 80;   // was 80
 
-    // ---- Load recent messages for this conversation (last 12 turns) ----
-    const recent = await env.DB.prepare(
+    const memQuery = env.DB.prepare(
+      `SELECT key, value, confidence FROM user_memory WHERE user_id=? ORDER BY updated_at DESC LIMIT ?`
+    ).bind(userId, MEMORY_LIMIT).all();
+
+    const historyQuery = env.DB.prepare(
       `SELECT role, content FROM messages
        WHERE conversation_id=?
        ORDER BY created_at DESC
        LIMIT ?`
-    )
-      .bind(conversationId, 12)
-      .all();
+    ).bind(conversationId, HISTORY_LIMIT).all();
+
+    const [memRows, recent] = await Promise.all([memQuery, historyQuery]);
+
+    // Merge DB memory + extracted memory for THIS response
+    // (so "my name is ..." is usable immediately even if DB write is deferred)
+    const mergedMemRows = mergeMemoryRows(memRows?.results || [], extracted);
+
+    const memoryBlock = buildMemoryBlock(mergedMemRows);
 
     const history = (recent?.results || []).reverse().map((r) => ({
       role: r.role === "assistant" ? "assistant" : "user",
@@ -247,21 +262,22 @@ export default {
 
     const geminiStart = Date.now();
 
-    // ✅ IMPORTANT FIX:
-    // history zaten en son userMessage’ı içeriyor (az önce DB’ye yazdık).
-    // O yüzden tekrar userMessage eklemiyoruz → duplication kalktı.
+    // (3) Smaller/cheaper generation config
+    const thinkingBudget =
+      Number.isFinite(Number(env.GEMINI_THINKING_BUDGET)) ? Number(env.GEMINI_THINKING_BUDGET) : 16; // was 32
+    const maxOut =
+      Number.isFinite(Number(env.GEMINI_MAX_OUTPUT_TOKENS)) ? Number(env.GEMINI_MAX_OUTPUT_TOKENS) : 160; // was 160
+
     const payload = {
       system_instruction: { parts: [{ text: systemPrompt }] },
-      contents: [
-        ...historyToGemini(history),
-      ],
+      contents: [...historyToGemini(history)],
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema: schema,
-        temperature: 0.6,
+        temperature: 0.55,
         topP: 0.9,
-        maxOutputTokens: 160,
-        thinkingConfig: { thinkingBudget: 32 },
+        maxOutputTokens: maxOut,
+        thinkingConfig: { thinkingBudget },
       },
     };
 
@@ -287,7 +303,7 @@ export default {
       parsed = { text: fallbackText(userMessage), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
     }
 
-    // ---- Store assistant message ----
+    // ---- Store assistant message (sync; keeps convo consistent) ----
     await env.DB.prepare(
       `INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)`
     )
@@ -307,6 +323,9 @@ export default {
       {
         "X-Chat-Ms": String(totalMs),
         "X-Gemini-Ms": String(geminiMs),
+        "X-History-Limit": String(HISTORY_LIMIT),
+        "X-Memory-Limit": String(MEMORY_LIMIT),
+        "X-Thinking-Budget": String(thinkingBudget),
       }
     );
   },
@@ -335,7 +354,7 @@ function buildSystemPrompt({ assistantName, memoryBlock, personaStyle }) {
 You are ${assistantName}, an AI friend.
 
 You have TWO kinds of context:
-1) Short-term: this conversation's recent messages (may be empty in a new chat).
+1) Short-term: this conversation's recent messages.
 2) Long-term: "User memory" below. This memory persists across NEW chats.
 If memory contains the user's name or preferences, you MUST use it naturally.
 
@@ -366,12 +385,15 @@ function buildYunaSchema() {
     type: "OBJECT",
     properties: {
       text: { type: "STRING", minLength: 1 },
-      action: { type: "STRING", enum: ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"] },
-      emotion: { type: "STRING", enum: ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"] },
+      action: { type: "STRING", enum: ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk"] },
+      emotion: {
+        type: "STRING",
+        enum: ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"],
+      },
       speed: { type: "NUMBER", minimum: 0.9, maximum: 1.1 },
     },
-    required: ["text","action","emotion","speed"],
-    propertyOrdering: ["text","action","emotion","speed"],
+    required: ["text", "action", "emotion", "speed"],
+    propertyOrdering: ["text", "action", "emotion", "speed"],
   };
 }
 
@@ -382,8 +404,15 @@ function buildMemoryBlock(rows) {
     const k = String(r.key || "").trim();
     const v = String(r.value || "").trim();
     if (!k || !v) continue;
-    lines.push(`- ${k}: ${v}`);
-    if (lines.length >= 18) break;
+
+    // Keep the prompt small (latency + cost)
+    if (k === "likes" && v.length > 140) {
+      lines.push(`- ${k}: ${v.slice(0, 140)}…`);
+    } else {
+      lines.push(`- ${k}: ${v}`);
+    }
+
+    if (lines.length >= 10) break; // was 18
   }
   return lines.join("\n");
 }
@@ -421,8 +450,8 @@ function safeParseJson(text) {
 }
 
 function isValidYunaResponse(obj) {
-  const actions = ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk"];
-  const emotions = ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"];
+  const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk"];
+  const emotions = ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"];
 
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
   if (typeof obj.text !== "string" || obj.text.trim().length < 1) return false;
@@ -433,7 +462,7 @@ function isValidYunaResponse(obj) {
   if (!Number.isFinite(sp) || sp < 0.9 || sp > 1.1) return false;
 
   const keys = Object.keys(obj).sort();
-  const required = ["action","emotion","speed","text"].sort();
+  const required = ["action", "emotion", "speed", "text"].sort();
   if (keys.length !== required.length) return false;
   for (let i = 0; i < required.length; i++) if (keys[i] !== required[i]) return false;
 
@@ -517,23 +546,18 @@ function isRateLimitedSafe(request) {
   }
 }
 
-// ---------------- Memory writes ----------------
-async function maybeSaveDisplayName(DB, userId, displayName, now) {
-  if (typeof displayName !== "string") return;
-  const v = displayName.trim();
-  if (!v) return;
+// ---------------- Memory (local extract + async persist) ----------------
 
-  await upsertMemory(DB, userId, "display_name", v.slice(0, 80), 0.9, now);
-}
+// Extract immediately (so the model can use it in the SAME response)
+// Returns object like: { name?: string, likesAdd?: string }
+function extractMemoryFromTextLocal(text) {
+  const out = { name: "", likesAdd: "" };
 
-// ✅ NEW: Extract memory from natural user text
-async function extractAndSaveMemoryFromText(DB, userId, text, now) {
-  if (typeof text !== "string") return;
+  if (typeof text !== "string") return out;
   const s = text.trim();
-  if (!s) return;
+  if (!s) return out;
 
-  // ---- NAME patterns
-  // "my name is Ben", "I'm Ben", "I am Ben", "call me Ben"
+  // NAME patterns (English-only here, same as yours)
   const nameMatch =
     s.match(/\bmy name is\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
     s.match(/\bcall me\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
@@ -541,40 +565,88 @@ async function extractAndSaveMemoryFromText(DB, userId, text, now) {
     s.match(/\bi'm\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i);
 
   if (nameMatch && nameMatch[1]) {
-    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" "); // çok uzamasın
-    if (name && name.length <= 32) {
-      await upsertMemory(DB, userId, "name", name, 0.95, now);
-    }
+    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" ");
+    if (name && name.length <= 32) out.name = name;
   }
 
-  // ---- LIKES patterns
-  // "I like X", "I love X", "my favorite color is blue"
+  // LIKES patterns
   const likeMatch =
     s.match(/\bi like\s+(.{1,60})$/i) ||
     s.match(/\bi love\s+(.{1,60})$/i) ||
     s.match(/\bmy favorite\s+([a-z ]{2,20})\s+is\s+(.{1,40})\b/i);
 
   if (likeMatch) {
-    // normalize a short value
     let value = "";
     if (likeMatch.length >= 3 && likeMatch[2]) {
-      value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`; // e.g. "color: blue"
+      value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`;
     } else if (likeMatch[1]) {
       value = likeMatch[1].trim();
     }
 
     value = value.replace(/[.?!]+$/, "").trim();
-    if (value) {
-      // accumulate a little: read existing + append if new (simple)
+    if (value) out.likesAdd = value;
+  }
+
+  return out;
+}
+
+// Merge DB memory rows with extracted fields for THIS response
+function mergeMemoryRows(dbRows, extracted) {
+  const rows = Array.isArray(dbRows) ? dbRows.slice() : [];
+
+  // Helper: upsert-like on array by key
+  function setRow(key, value, confidence) {
+    if (!key || !value) return;
+    const idx = rows.findIndex((r) => String(r.key) === key);
+    if (idx >= 0) {
+      rows[idx] = { ...rows[idx], key, value, confidence: Math.max(Number(rows[idx].confidence || 0), confidence) };
+    } else {
+      rows.unshift({ key, value, confidence });
+    }
+  }
+
+  if (extracted?.name) setRow("name", extracted.name, 0.95);
+
+  if (extracted?.likesAdd) {
+    // merge with existing likes in rows (no DB read needed)
+    const existing = rows.find((r) => String(r.key) === "likes");
+    const prev = existing?.value ? String(existing.value) : "";
+    const merged = mergeUniqueList(prev, extracted.likesAdd);
+    setRow("likes", merged.slice(0, 200), 0.75);
+  }
+
+  return rows;
+}
+
+// Defer DB writes
+async function persistExtractedMemory(DB, userId, extracted, displayName, now) {
+  // Always safe-guard
+  try {
+    // name
+    if (extracted?.name) {
+      await upsertMemory(DB, userId, "name", extracted.name, 0.95, now);
+    }
+
+    // likes (needs merge with existing DB value to avoid clobber)
+    if (extracted?.likesAdd) {
       const existing = await DB.prepare(
         `SELECT value FROM user_memory WHERE user_id=? AND key=? LIMIT 1`
       ).bind(userId, "likes").first();
 
       const prev = existing?.value ? String(existing.value) : "";
-      const merged = mergeUniqueList(prev, value);
-
+      const merged = mergeUniqueList(prev, extracted.likesAdd);
       await upsertMemory(DB, userId, "likes", merged.slice(0, 200), 0.75, now);
     }
+
+    // displayName capture (optional)
+    if (typeof displayName === "string") {
+      const v = displayName.trim();
+      if (v) {
+        await upsertMemory(DB, userId, "display_name", v.slice(0, 80), 0.9, now);
+      }
+    }
+  } catch (e) {
+    console.warn("[persistExtractedMemory] warning:", e?.message || String(e));
   }
 }
 
@@ -587,7 +659,7 @@ function mergeUniqueList(prev, next) {
   );
   const n = String(next || "").trim();
   if (n) items.add(n);
-  return Array.from(items).slice(-6).join(" | "); // max 6 item
+  return Array.from(items).slice(-6).join(" | ");
 }
 
 async function upsertMemory(DB, userId, key, value, confidence, now) {

@@ -725,6 +725,15 @@ final class UnityBridge: NSObject {
             guard let self else { return }
             let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
+            
+            speechManager.stopSTTMonitorTimer()
+            speechManager.finishListeningCleanup(cancelTask: false)
+
+            speechManager.setAwaitingUnityTTS?(true)
+            speechManager.prepareForPlayback?()
+
+            speechManager.lastFinalTextAt = Date()
+            
             self.sendChatToBackend(text)
         })
         

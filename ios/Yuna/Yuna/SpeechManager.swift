@@ -34,7 +34,7 @@ final class SpeechManager {
     private var recognitionTask: SFSpeechRecognitionTask?
     private let speechRecognizer: SFSpeechRecognizer?
     private var isListening = false
-    private var lastFinalTextAt: Date = .distantPast
+    public var lastFinalTextAt: Date = .distantPast
 
     init(
         locale: Locale = Locale(identifier: "en-US"),
@@ -235,7 +235,7 @@ final class SpeechManager {
         }
     }
 
-    private func startSTTMonitorTimer() {
+    public func startSTTMonitorTimer() {
         stopSTTMonitorTimer()
 
         sttMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -263,7 +263,7 @@ final class SpeechManager {
         }
     }
 
-    private func stopSTTMonitorTimer() {
+    public func stopSTTMonitorTimer() {
         sttMonitorTimer?.invalidate()
         sttMonitorTimer = nil
     }
@@ -290,7 +290,7 @@ final class SpeechManager {
         }
     }
 
-    private func finishListeningCleanup(cancelTask: Bool) {
+    public func finishListeningCleanup(cancelTask: Bool) {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
