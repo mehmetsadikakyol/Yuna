@@ -7,6 +7,9 @@ public class YunaUnityBridge : MonoBehaviour
     [Header("Refs")]
     public YunaTTSPlayer tts;   // 👈 Inspector’dan bağlanacak
 
+    [Header("FaceAnimator")]
+    public YunaFaceExpressions faceAnimator;
+
     void Awake()
     {
         Instance = this;
@@ -27,6 +30,17 @@ public class YunaUnityBridge : MonoBehaviour
         {
             Debug.LogError("[YunaUnityBridge] ❌ TTS reference missing!");
             return;
+        }
+
+
+
+        if (faceAnimator)
+        {
+            faceAnimator.PlayExpressionByName(data.emotion);
+        }
+        else
+        {
+            Debug.LogError("[YunaTTS] faceAnimator is NULL");
         }
 
         tts.Speak(data.text, data.emotion, data.speed);

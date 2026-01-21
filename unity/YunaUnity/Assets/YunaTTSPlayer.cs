@@ -50,6 +50,7 @@ public class YunaTTSPlayer : MonoBehaviour
             return;
         }
 
+       
         Speak(payload.text, payload.emotion, payload.speed);
     }
 

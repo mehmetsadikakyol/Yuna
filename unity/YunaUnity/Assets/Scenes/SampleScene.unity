@@ -1558,6 +1558,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   tts: {fileID: 2104353461}
+  faceAnimator: {fileID: 82676034}
 --- !u!4 &615886313
 Transform:
   m_ObjectHideFlags: 0
@@ -2397,6 +2398,7 @@ MonoBehaviour:
   workerTtsUrl: https://yuna-api.example.workers.dev/tts
   appAuthToken: yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd
   audioSource: {fileID: 1265494236}
+  preloadAudioDataTimeoutMs: 250
 --- !u!4 &2104353462
 Transform:
   m_ObjectHideFlags: 0

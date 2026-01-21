@@ -825,9 +825,9 @@ final class UnityBridge: NSObject {
         // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
         speakInUnity(from: decoded)
         
-        print("🧩 userId:", userId)
-        print("🧩 sent conversationId:", existingConversationId ?? "nil")
-        print("🧩 received conversationId:", decoded.conversationId ?? "nil")
+        //print("🧩 userId:", userId)
+        //print("🧩 sent conversationId:", existingConversationId ?? "nil")
+        //print("🧩 received conversationId:", decoded.conversationId ?? "nil")
         
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }

@@ -692,6 +692,7 @@ public class YunaFaceExpressions : MonoBehaviour
         {
             case "Neutral":
             {
+                ClearExpression();
                 break;
             }
 
@@ -727,6 +728,7 @@ public class YunaFaceExpressions : MonoBehaviour
 
             case "Calm":
             {
+                ClearExpression();
                 break;
             }
 
