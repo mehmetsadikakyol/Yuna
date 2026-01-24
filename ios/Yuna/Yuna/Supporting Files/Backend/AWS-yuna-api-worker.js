@@ -181,21 +181,22 @@ app.post("/chat", async (req, res) => {
   const extracted = extractMemoryFromTextLocal(message);
 
   // Bu write'lar “kritik değil” ama şimdilik sync tutuyoruz (debug kolay olsun)
-  try {
-    if (extracted.name) {
-      await upsertMemory(userId, "name", extracted.name, 0.95, now);
+    let memWrite = { ok: true };
+
+    try {
+      if (extracted.name) {
+        await upsertMemory(userId, "name", extracted.name, 0.95, now);
+      }
+      if (extracted.likesAdd) {
+        const merged = await mergeLikes(userId, extracted.likesAdd);
+        await upsertMemory(userId, "likes", merged.slice(0, 200), 0.75, now);
+      }
+      if (userItem.display_name) {
+        await upsertMemory(userId, "display_name", userItem.display_name, 0.9, now);
+      }
+    } catch (e) {
+      memWrite = { ok: false, error: errText(e) };
     }
-    if (extracted.likesAdd) {
-      const merged = await mergeLikes(userId, extracted.likesAdd);
-      await upsertMemory(userId, "likes", merged.slice(0, 200), 0.75, now);
-    }
-    if (userItem.display_name) {
-      await upsertMemory(userId, "display_name", userItem.display_name, 0.9, now);
-    }
-  } catch (e) {
-    // Memory yazılamazsa chat yine çalışsın
-    console.warn("[memory] write failed:", errText(e));
-  }
 
   // 5) Load memory + history (parallel)
   let memoryRows = [];
@@ -318,11 +319,13 @@ app.post("/chat", async (req, res) => {
   res.setHeader("X-Memory-Limit", String(MEMORY_LIMIT));
   res.setHeader("X-Thinking-Budget", String(GEMINI_THINKING_BUDGET));
 
-  return res.json({
-    ...parsed,
-    conversationId,
-    assistantName,
-  });
+    return res.json({
+      ...parsed,
+      conversationId,
+      assistantName,
+      memWrite,
+      extracted, // debug: name/likes yakalandı mı görelim
+    });
 });
 
 // --------------------
