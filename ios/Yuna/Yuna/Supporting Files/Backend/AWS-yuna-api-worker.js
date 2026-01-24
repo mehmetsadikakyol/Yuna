@@ -1,334 +1,508 @@
-// server.js
-import express from "express";
-import crypto from "crypto";
+// server.js (ECS/Fargate + ALB + DynamoDB) — DB WRITE'lı minimal sürüm
+// - /health -> "ok"
+// - /diag   -> env + DynamoDB DescribeTable
+// - /chat   -> Bearer auth + DynamoDB write (users + conversations + messages + (optional) memory)
+// NOT: crypto/randomUUID KULLANMIYOR. conversationId yoksa timestamp tabanlı üretir.
 
+import express from "express";
 import {
-  nowMs,
-  nowMsStr,
-  upsertUser,
-  upsertConversation,
-  putMessage,
-  getRecentMessages,
-  getUserMemory,
-  getMemoryItem,
-  upsertMemory,
-  forgetUserEverywhere,
-} from "./src/ddb.js";
+  DynamoDBClient,
+  DescribeTableCommand,
+} from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient,
+  PutCommand,
+  UpdateCommand,
+  QueryCommand,
+  DeleteCommand,
+} from "@aws-sdk/lib-dynamodb";
 
 const app = express();
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "256kb" }));
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT || 3000);
+const REGION = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-1";
 
-// ---------- CORS ----------
-app.use((req, res, next) => {
-  const origin = req.headers.origin || "*";
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS, GET");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("Access-Control-Max-Age", "86400");
-  if (req.method === "OPTIONS") return res.status(204).send("");
-  next();
+// ---- Env (table names) ----
+const T_USERS = process.env.DDB_TABLE_USERS || "yuna_users";
+const T_CONV  = process.env.DDB_TABLE_CONVERSATIONS || "yuna_conversations";
+const T_MSG   = process.env.DDB_TABLE_MESSAGES || "yuna_messages";
+const T_MEM   = process.env.DDB_TABLE_USER_MEMORY || "yuna_user_memory";
+
+// ---- Limits ----
+const HISTORY_LIMIT = Number.isFinite(Number(process.env.HISTORY_LIMIT)) ? Number(process.env.HISTORY_LIMIT) : 12;
+const MEMORY_LIMIT  = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number(process.env.MEMORY_LIMIT) : 80;
+
+// ---- Gemini env ----
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_THINKING_BUDGET))
+  ? Number(process.env.GEMINI_THINKING_BUDGET)
+  : 16;
+const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_OUTPUT_TOKENS))
+  ? Number(process.env.GEMINI_MAX_OUTPUT_TOKENS)
+  : 160;
+
+// ---- ElevenLabs env (şimdilik endpoint yok, sadece env hazır) ----
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
+const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "";
+const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+
+// ---- Auth ----
+const APP_AUTH_TOKEN = process.env.APP_AUTH_TOKEN || "";
+
+// ---- Dynamo clients ----
+const ddb = new DynamoDBClient({ region: REGION });
+const doc = DynamoDBDocumentClient.from(ddb, {
+  marshallOptions: { removeUndefinedValues: true },
 });
 
-// ---------- Simple rate limit (in-memory) ----------
-const ipHits = new Map();
-function getClientIp(req) {
-  const xf = req.headers["x-forwarded-for"];
-  if (typeof xf === "string" && xf.length) return xf.split(",")[0].trim();
-  return req.socket?.remoteAddress || "unknown";
-}
-function isRateLimited(req) {
+// --------------------
+// Health
+// --------------------
+app.get("/health", (_req, res) => res.status(200).send("ok"));
+
+// --------------------
+// Diag: env + DescribeTable
+// --------------------
+app.get("/diag", async (_req, res) => {
   try {
-    const ip = getClientIp(req);
-    const now = Date.now();
-    const entry = ipHits.get(ip) || { count: 0, ts: now };
-    if (now - entry.ts > 60_000) {
-      entry.count = 1;
-      entry.ts = now;
-    } else {
-      entry.count++;
-    }
-    ipHits.set(ip, entry);
-    if (ipHits.size > 2000) ipHits.clear();
-    return entry.count > 20;
-  } catch {
-    return false;
+    const out = {
+      ok: true,
+      ts: Date.now(),
+      port: PORT,
+      env: {
+        APP_AUTH_TOKEN: mask(APP_AUTH_TOKEN),
+        AWS_REGION: REGION,
+        DDB_TABLE_USERS: T_USERS,
+        DDB_TABLE_CONVERSATIONS: T_CONV,
+        DDB_TABLE_MESSAGES: T_MSG,
+        DDB_TABLE_USER_MEMORY: T_MEM,
+        GEMINI_API_KEY: mask(GEMINI_API_KEY),
+        ELEVENLABS_API_KEY: mask(ELEVENLABS_API_KEY),
+      },
+      ddb: {},
+    };
+
+    const r = await ddb.send(new DescribeTableCommand({ TableName: T_USERS }));
+    out.ddb = { ok: true, tableStatus: r?.Table?.TableStatus || "UNKNOWN" };
+    return res.json(out);
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: errText(e) });
   }
-}
-
-// ---------- Bearer auth middleware ----------
-function requireBearer(req, res, next) {
-  const token = process.env.APP_AUTH_TOKEN || "";
-  const auth = req.headers.authorization || "";
-  const expected = `Bearer ${token}`;
-  if (!token || auth !== expected) return res.status(401).json({ error: "Unauthorized" });
-  next();
-}
-
-app.get("/health", (req, res) => res.status(200).send("ok"));
-
-// -----------------------------
-// ✅ /user/forget
-// -----------------------------
-app.post("/user/forget", requireBearer, async (req, res) => {
-  if (isRateLimited(req)) return res.status(429).send("Too Many Requests");
-
-  const userId = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
-  if (!userId) return res.status(400).json({ error: "Missing userId" });
-
-  const ts = Date.now();
-  await forgetUserEverywhere(userId);
-  return res.status(200).json({ ok: true, userId, ts });
 });
 
-// -----------------------------
-// ✅ /tts (ElevenLabs STREAM THROUGH)
-// -----------------------------
-app.post("/tts", requireBearer, async (req, res) => {
-  if (isRateLimited(req)) return res.status(429).send("Too Many Requests");
+// --------------------
+// Chat (Gemini + DDB write)
+// --------------------
+app.post("/chat", async (req, res) => {
+  const startAll = Date.now();
 
-  const input = req.body;
-  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
-    return res.status(400).json({
-      error: "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number }",
-    });
+  // ---- CORS (opsiyonel) ----
+  // (ALB arkasında genelde gerekmez; app client için bırakıyoruz)
+  // res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const apiKey = process.env.ELEVENLABS_API_KEY || "";
-  if (!apiKey) return res.status(500).json({ error: "Missing ELEVENLABS_API_KEY env var" });
-
-  const voiceId = (input.voiceId && String(input.voiceId).trim()) || process.env.ELEVENLABS_VOICE_ID;
-  const modelId =
-    (input.modelId && String(input.modelId).trim()) ||
-    process.env.ELEVENLABS_MODEL_ID ||
-    "eleven_multilingual_v2";
-
-  if (!voiceId) return res.status(500).json({ error: "Missing ELEVENLABS_VOICE_ID env var (or pass voiceId)" });
-
-  const text = input.text.trim();
-  const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
-  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
-
-  const stability = emotionToStability(emotion);
-  const similarityBoost = Number.isFinite(Number(input.similarityBoost))
-    ? Number(input.similarityBoost)
-    : (Number.isFinite(Number(process.env.ELEVEN_SIMILARITY_BOOST)) ? Number(process.env.ELEVEN_SIMILARITY_BOOST) : 0.85);
-
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`;
-  const body = {
-    text,
-    model_id: modelId,
-    voice_settings: {
-      stability,
-      similarity_boost: similarityBoost,
-      use_speaker_boost: true,
-    },
-  };
-
-  const r = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "xi-api-key": apiKey,
-      "Content-Type": "application/json",
-      Accept: "audio/mpeg",
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!r.ok) {
-    const errText = await r.text().catch(() => "");
-    return res.status(502).json({ error: "ElevenLabs error", status: r.status, details: errText || "(no body)" });
-  }
-
-  res.setHeader("Content-Type", "audio/mpeg");
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("X-Yuna-Emotion", String(emotion));
-  res.setHeader("X-Yuna-Speed", String(speed));
-
-  // stream response body
-  if (!r.body) return res.status(502).json({ error: "ElevenLabs stream missing" });
-
-  const reader = r.body.getReader();
-  res.on("close", () => {
-    try { reader.cancel(); } catch {}
-  });
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    res.write(Buffer.from(value));
-  }
-  res.end();
-});
-
-// -----------------------------
-// ✅ /chat (Gemini + DynamoDB)
-// -----------------------------
-app.post("/chat", requireBearer, async (req, res) => {
-  if (isRateLimited(req)) return res.status(429).send("Too Many Requests");
-
-  const chatStart = Date.now();
-  const input = req.body;
-
-  if (!input || typeof input.message !== "string" || input.message.trim().length === 0) {
-    return res.status(400).json({ error: "Bad request. Expected JSON: { userId, message, conversationId?, ... }" });
-  }
-
+  const input = req.body || {};
   const userId = typeof input.userId === "string" ? input.userId.trim() : "";
-  if (!userId) return res.status(400).json({ error: "Missing userId. Send { userId: string } with every /chat request." });
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!message) return res.status(400).json({ error: "Missing message" });
 
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
-  if (!conversationId) conversationId = crypto.randomUUID();
+  if (!conversationId) conversationId = makeConversationId(userId);
 
-  const persona = sanitizePersona(input.persona || {});
-  const assistantName = persona.assistantName || (process.env.DEFAULT_ASSISTANT_NAME || "Yuna");
+  const now = Date.now();
 
-  const userMessage = input.message.trim();
-  const now = nowMs();
-  const createdAtStr = nowMsStr();
-
-  // ---- Upsert user + conversation + store user message (sync) ----
-  await upsertUser({
-    userId,
-    displayName: typeof input.displayName === "string" ? input.displayName.trim() : null,
-    locale: typeof input.locale === "string" ? input.locale.trim() : null,
-    timezone: typeof input.timezone === "string" ? input.timezone.trim() : null,
-  });
-
-  await upsertConversation({ userId, conversationId, title: null });
-
-  await putMessage({
-    conversationId,
-    role: "user",
-    content: userMessage,
-    createdAtStr,
-  });
-
-  // ---- Fast local extraction now ----
-  const extracted = extractMemoryFromTextLocal(userMessage);
-
-  // ---- Defer memory writes (non-critical) ----
-  // Worker'daki ctx.waitUntil yerine: "arkaya at" (await etmeden)
-  setImmediate(() => {
-    persistExtractedMemoryDDB(userId, extracted, input?.displayName, now).catch(() => {});
-  });
-
-  // ---- Load memory + recent messages in parallel ----
-  const HISTORY_LIMIT = Number.isFinite(Number(process.env.HISTORY_LIMIT)) ? Number(process.env.HISTORY_LIMIT) : 12;
-  const MEMORY_LIMIT = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number(process.env.MEMORY_LIMIT) : 80;
-
-  const [memRows, historyRows] = await Promise.all([
-    getUserMemory(userId, MEMORY_LIMIT),
-    getRecentMessages(conversationId, HISTORY_LIMIT),
-  ]);
-
-  const mergedMem = mergeMemoryRows(memRows || [], extracted);
-  const memoryBlock = buildMemoryBlock(mergedMem);
-
-  const history = (historyRows || []).map((r) => ({
-    role: r.role === "assistant" ? "assistant" : "user",
-    content: String(r.content || ""),
-  }));
-
-  // ---- Gemini ----
-  const gemKey = process.env.GEMINI_API_KEY || "";
-  if (!gemKey) return res.status(500).json({ error: "Missing GEMINI_API_KEY env var" });
-
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`;
-
-  const systemPrompt = buildSystemPrompt({
-    assistantName,
-    memoryBlock,
-    personaStyle: persona.style,
-  });
-
-  const schema = buildYunaSchema();
-
-  const thinkingBudget = Number.isFinite(Number(process.env.GEMINI_THINKING_BUDGET)) ? Number(process.env.GEMINI_THINKING_BUDGET) : 16;
-  const maxOut = Number.isFinite(Number(process.env.GEMINI_MAX_OUTPUT_TOKENS)) ? Number(process.env.GEMINI_MAX_OUTPUT_TOKENS) : 160;
-
-  const geminiStart = Date.now();
-  const payload = {
-    system_instruction: { parts: [{ text: systemPrompt }] },
-    contents: [...historyToGemini(history)],
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: schema,
-      temperature: 0.55,
-      topP: 0.9,
-      maxOutputTokens: maxOut,
-      thinkingConfig: { thinkingBudget },
-    },
+  // 1) USERS upsert (write)
+  // users: PK user_id
+  const userItem = {
+    user_id: userId,
+    created_at: now,
+    last_seen_at: now,
+    display_name: typeof input.displayName === "string" ? input.displayName.trim().slice(0, 80) : undefined,
+    locale: typeof input.locale === "string" ? input.locale.trim().slice(0, 20) : undefined,
+    timezone: typeof input.timezone === "string" ? input.timezone.trim().slice(0, 32) : undefined,
   };
 
-  const r = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  try {
+    // Put overwrite OK (idempotent-ish). created_at her seferinde değişmesin istiyorsan Update ile condition yapılır.
+    await doc.send(new PutCommand({ TableName: T_USERS, Item: userItem }));
+  } catch (e) {
+    return res.status(500).json({ error: "DDB users write failed", details: errText(e) });
+  }
 
-  const data = await r.json().catch(() => null);
-  const geminiMs = Date.now() - geminiStart;
+  // 2) CONVERSATIONS upsert (write)
+  // conversations: PK user_id, SK conversation_id
+  try {
+    await doc.send(
+      new PutCommand({
+        TableName: T_CONV,
+        Item: {
+          user_id: userId,
+          conversation_id: conversationId,
+          created_at: now,
+          last_active_at: now,
+          title: undefined,
+        },
+      })
+    );
+  } catch (e) {
+    return res.status(500).json({ error: "DDB conversations write failed", details: errText(e) });
+  }
 
+  // 3) MESSAGES write (user)
+  // messages: PK conversation_id, SK created_at (Number)
+  try {
+    await doc.send(
+      new PutCommand({
+        TableName: T_MSG,
+        Item: {
+          conversation_id: conversationId,
+          created_at: now,
+          role: "user",
+          content: message,
+        },
+      })
+    );
+  } catch (e) {
+    return res.status(500).json({ error: "DDB messages write failed (user)", details: errText(e) });
+  }
+
+  // 4) Memory extract + memory write (optional, minimal)
+  // user_memory: PK user_id, SK mem_key
+  const extracted = extractMemoryFromTextLocal(message);
+
+  // Bu write'lar “kritik değil” ama şimdilik sync tutuyoruz (debug kolay olsun)
+  try {
+    if (extracted.name) {
+      await upsertMemory(userId, "name", extracted.name, 0.95, now);
+    }
+    if (extracted.likesAdd) {
+      const merged = await mergeLikes(userId, extracted.likesAdd);
+      await upsertMemory(userId, "likes", merged.slice(0, 200), 0.75, now);
+    }
+    if (userItem.display_name) {
+      await upsertMemory(userId, "display_name", userItem.display_name, 0.9, now);
+    }
+  } catch (e) {
+    // Memory yazılamazsa chat yine çalışsın
+    console.warn("[memory] write failed:", errText(e));
+  }
+
+  // 5) Load memory + history (parallel)
+  let memoryRows = [];
+  let historyRows = [];
+  try {
+    const memP = doc.send(
+      new QueryCommand({
+        TableName: T_MEM,
+        KeyConditionExpression: "user_id = :u",
+        ExpressionAttributeValues: { ":u": userId },
+        Limit: MEMORY_LIMIT,
+        ScanIndexForward: false, // newest first (SK mem_key olduğundan çok anlamlı değil; GSI'yi kullanacağız aşağıda)
+      })
+    );
+
+    // messages: last N by created_at desc
+    const histP = doc.send(
+      new QueryCommand({
+        TableName: T_MSG,
+        KeyConditionExpression: "conversation_id = :c",
+        ExpressionAttributeValues: { ":c": conversationId },
+        Limit: HISTORY_LIMIT,
+        ScanIndexForward: false,
+      })
+    );
+
+    const [memRes, histRes] = await Promise.all([memP, histP]);
+    memoryRows = Array.isArray(memRes?.Items) ? memRes.Items : [];
+    historyRows = Array.isArray(histRes?.Items) ? histRes.Items : [];
+  } catch (e) {
+    console.warn("[read] memory/history read failed:", errText(e));
+  }
+
+  const memoryBlock = buildMemoryBlockFromDdb(memoryRows);
+  const history = historyRows
+    .slice()
+    .reverse()
+    .map((r) => ({
+      role: r.role === "assistant" ? "assistant" : "user",
+      content: String(r.content || ""),
+    }));
+
+  // 6) Gemini call
+  if (!GEMINI_API_KEY) {
+    return res.status(500).json({ error: "Missing GEMINI_API_KEY" });
+  }
+
+  const assistantName = (input?.persona?.assistantName && String(input.persona.assistantName).trim().slice(0, 24)) || "Yuna";
+  const personaStyle = (input?.persona?.style && String(input.persona.style).trim().slice(0, 120)) || "";
+
+  const systemPrompt = buildSystemPrompt({ assistantName, memoryBlock, personaStyle });
+  const schema = buildYunaSchema();
+
+  const geminiStart = Date.now();
   let parsed = null;
 
-  if (r.ok && data) {
+  try {
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [...historyToGemini(history)],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        temperature: 0.55,
+        topP: 0.9,
+        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+        thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET },
+      },
+    };
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+      `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await r.json().catch(() => null);
     const text = extractGeminiText(data);
     let obj = safeParseJson(text);
     if (typeof obj === "string") obj = safeParseJson(obj);
     if (obj && isValidYunaResponse(obj)) parsed = normalize(obj);
+
+    if (!parsed) {
+      parsed = { text: fallbackText(message), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+    }
+  } catch (e) {
+    console.warn("[gemini] error:", errText(e));
+    parsed = { text: fallbackText(message), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
   }
 
-  if (!parsed) {
-    parsed = { text: fallbackText(userMessage), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+  const geminiMs = Date.now() - geminiStart;
+
+  // 7) Store assistant message (write)
+  try {
+    await doc.send(
+      new PutCommand({
+        TableName: T_MSG,
+        Item: {
+          conversation_id: conversationId,
+          created_at: Date.now(),
+          role: "assistant",
+          content: parsed.text,
+        },
+      })
+    );
+  } catch (e) {
+    console.warn("[messages] assistant write failed:", errText(e));
   }
 
-  // ---- Store assistant message (sync) ----
-  await putMessage({
-    conversationId,
-    role: "assistant",
-    content: parsed.text,
-    createdAtStr: nowMsStr(),
-  });
+  const totalMs = Date.now() - startAll;
 
-  const totalMs = Date.now() - chatStart;
-
+  // Headers (diag)
   res.setHeader("X-Chat-Ms", String(totalMs));
   res.setHeader("X-Gemini-Ms", String(geminiMs));
   res.setHeader("X-History-Limit", String(HISTORY_LIMIT));
   res.setHeader("X-Memory-Limit", String(MEMORY_LIMIT));
-  res.setHeader("X-Thinking-Budget", String(thinkingBudget));
+  res.setHeader("X-Thinking-Budget", String(GEMINI_THINKING_BUDGET));
 
-  return res.status(200).json({
+  return res.json({
     ...parsed,
     conversationId,
     assistantName,
   });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Yuna API listening on port ${PORT}`);
+// --------------------
+// Forget (DELETE user data) — opsiyonel endpoint
+// --------------------
+app.post("/user/forget", async (req, res) => {
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) return res.status(401).json({ error: "Unauthorized" });
+
+  const input = req.body || {};
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+
+  // Basit: memory delete + conversations delete (messages için scan gerekebilir; şimdilik conversation bazında silmeyeceğiz)
+  // Şimdilik sadece memory temizleyelim (güvenli/minimal).
+  try {
+    // memory: query all keys then delete
+    const memRes = await doc.send(
+      new QueryCommand({
+        TableName: T_MEM,
+        KeyConditionExpression: "user_id = :u",
+        ExpressionAttributeValues: { ":u": userId },
+      })
+    );
+
+    const items = Array.isArray(memRes?.Items) ? memRes.Items : [];
+    for (const it of items) {
+      if (!it?.mem_key) continue;
+      await doc.send(
+        new DeleteCommand({
+          TableName: T_MEM,
+          Key: { user_id: userId, mem_key: it.mem_key },
+        })
+      );
+    }
+
+    return res.json({ ok: true, userId, ts: Date.now(), deleted: items.length });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: errText(e) });
+  }
 });
 
-// ---------------- Helpers (same logic as worker) ----------------
+// --------------------
+// Boot
+// --------------------
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`[boot] yuna-api listening on :${PORT}`);
+  console.log(`[boot] region=${REGION}`);
+  console.log(`[boot] tables users=${T_USERS} conv=${T_CONV} msg=${T_MSG} mem=${T_MEM}`);
+});
 
-function sanitizePersona(p) {
-  const out = {};
-  if (p && typeof p === "object") {
-    if (typeof p.assistantName === "string") {
-      const name = p.assistantName.trim().slice(0, 24);
-      out.assistantName = name.replace(/[^\p{L}\p{N}\s._-]/gu, "");
-    }
-    if (typeof p.style === "string") {
-      out.style = p.style.trim().slice(0, 120);
-    }
+// ==================== Helpers ====================
+
+function makeConversationId(userId) {
+  // crypto yok: userId + time + random-ish
+  // (Collision riski çok düşük; yine de gerekirse client conversationId gönderecek.)
+  const t = Date.now();
+  const r = Math.floor(Math.random() * 1e9);
+  return `c_${sanitizeId(userId).slice(0, 12)}_${t}_${r}`;
+}
+
+function sanitizeId(s) {
+  return String(s || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+}
+
+function mask(s) {
+  const v = String(s || "");
+  if (!v) return "(missing)";
+  if (v.length <= 6) return "***";
+  return v.slice(0, 3) + "…" + v.slice(-3);
+}
+
+function errText(e) {
+  return (e && (e.message || e.name)) ? `${e.name || "Error"}: ${e.message || ""}` : String(e);
+}
+
+// ---- Memory extract (same logic) ----
+function extractMemoryFromTextLocal(text) {
+  const out = { name: "", likesAdd: "" };
+  if (typeof text !== "string") return out;
+  const s = text.trim();
+  if (!s) return out;
+
+  const nameMatch =
+    s.match(/\bmy name is\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bcall me\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bi am\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
+    s.match(/\bi'm\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i);
+
+  if (nameMatch && nameMatch[1]) {
+    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" ");
+    if (name && name.length <= 32) out.name = name;
   }
+
+  const likeMatch =
+    s.match(/\bi like\s+(.{1,60})$/i) ||
+    s.match(/\bi love\s+(.{1,60})$/i) ||
+    s.match(/\bmy favorite\s+([a-z ]{2,20})\s+is\s+(.{1,40})\b/i);
+
+  if (likeMatch) {
+    let value = "";
+    if (likeMatch.length >= 3 && likeMatch[2]) value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`;
+    else if (likeMatch[1]) value = likeMatch[1].trim();
+
+    value = value.replace(/[.?!]+$/, "").trim();
+    if (value) out.likesAdd = value;
+  }
+
   return out;
 }
 
+async function upsertMemory(userId, memKey, value, confidence, now) {
+  // user_memory: PK user_id, SK mem_key
+  await doc.send(
+    new PutCommand({
+      TableName: T_MEM,
+      Item: {
+        user_id: userId,
+        mem_key: String(memKey),
+        value: String(value),
+        confidence: Number(confidence),
+        updated_at: Number(now),
+      },
+    })
+  );
+}
+
+async function mergeLikes(userId, add) {
+  // likes’i okumak için: Query PK+SK ile direkt alıyoruz (mem_key = "likes")
+  // (Mem key olarak "likes" kullanıyoruz)
+  let prev = "";
+  try {
+    const r = await doc.send(
+      new QueryCommand({
+        TableName: T_MEM,
+        KeyConditionExpression: "user_id = :u AND mem_key = :k",
+        ExpressionAttributeValues: { ":u": userId, ":k": "likes" },
+        Limit: 1,
+      })
+    );
+    const it = Array.isArray(r?.Items) ? r.Items[0] : null;
+    prev = it?.value ? String(it.value) : "";
+  } catch {
+    prev = "";
+  }
+  return mergeUniqueList(prev, add);
+}
+
+function mergeUniqueList(prev, next) {
+  const items = new Set(
+    String(prev || "")
+      .split(" | ")
+      .map((x) => x.trim())
+      .filter(Boolean)
+  );
+  const n = String(next || "").trim();
+  if (n) items.add(n);
+  return Array.from(items).slice(-6).join(" | ");
+}
+
+function buildMemoryBlockFromDdb(items) {
+  if (!Array.isArray(items) || items.length === 0) return "";
+  // items: {user_id, mem_key, value, confidence, updated_at}
+  // "küçük prompt" için max 10 satır
+  const lines = [];
+  for (const it of items) {
+    const k = String(it.mem_key || "").trim();
+    const v = String(it.value || "").trim();
+    if (!k || !v) continue;
+
+    if (k === "likes" && v.length > 140) lines.push(`- ${k}: ${v.slice(0, 140)}…`);
+    else lines.push(`- ${k}: ${v}`);
+
+    if (lines.length >= 10) break;
+  }
+  return lines.join("\n");
+}
+
+// ---- Gemini prompt/schema helpers (same behavior) ----
 function buildSystemPrompt({ assistantName, memoryBlock, personaStyle }) {
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
   return `
@@ -378,22 +552,6 @@ function buildYunaSchema() {
   };
 }
 
-function buildMemoryBlock(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return "";
-  const lines = [];
-  for (const r of rows) {
-    const k = String(r.key || r.mem_key || "").trim();
-    const v = String(r.value || "").trim();
-    if (!k || !v) continue;
-
-    if (k === "likes" && v.length > 140) lines.push(`- ${k}: ${v.slice(0, 140)}…`);
-    else lines.push(`- ${k}: ${v}`);
-
-    if (lines.length >= 10) break;
-  }
-  return lines.join("\n");
-}
-
 function historyToGemini(history) {
   const slice = Array.isArray(history) ? history.slice(-12) : [];
   return slice
@@ -416,31 +574,28 @@ function safeParseJson(text) {
   s = s.replace(/^```json\s*/i, "");
   s = s.replace(/^```\s*/i, "");
   s = s.replace(/```$/i, "").trim();
-
   const firstBrace = s.indexOf("{");
   const lastBrace = s.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) s = s.slice(firstBrace, lastBrace + 1);
-
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    s = s.slice(firstBrace, lastBrace + 1);
+  }
   try { return JSON.parse(s); } catch { return null; }
 }
 
 function isValidYunaResponse(obj) {
   const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk"];
   const emotions = ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"];
-
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
   if (typeof obj.text !== "string" || obj.text.trim().length < 1) return false;
   if (typeof obj.action !== "string" || !actions.includes(obj.action)) return false;
   if (typeof obj.emotion !== "string" || !emotions.includes(obj.emotion)) return false;
-
   const sp = Number(obj.speed);
   if (!Number.isFinite(sp) || sp < 0.9 || sp > 1.1) return false;
-
+  // extra keys istemiyoruz
   const keys = Object.keys(obj).sort();
   const required = ["action", "emotion", "speed", "text"].sort();
   if (keys.length !== required.length) return false;
   for (let i = 0; i < required.length; i++) if (keys[i] !== required[i]) return false;
-
   return true;
 }
 
@@ -459,143 +614,4 @@ function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 function fallbackText(userMessage) {
   if (userMessage && userMessage.length > 0) return "I’m here with you. Tell me more.";
   return "I’m here with you.";
-}
-
-// ---------- ElevenLabs helper ----------
-function emotionToStability(emotion) {
-  switch (String(emotion || "Neutral")) {
-    case "Happy": return 0.35;
-    case "Joy": return 0.30;
-    case "Excited": return 0.22;
-    case "Flirty": return 0.40;
-    case "Cute": return 0.45;
-    case "Pouty": return 0.50;
-    case "Sad": return 0.65;
-    case "Angry": return 0.42;
-    case "Confused": return 0.48;
-    case "Surprised": return 0.28;
-    case "Calm": return 0.55;
-    case "Neutral":
-    default: return 0.50;
-  }
-}
-
-// ---------- Memory extraction (same) ----------
-function extractMemoryFromTextLocal(text) {
-  const out = { name: "", likesAdd: "" };
-  if (typeof text !== "string") return out;
-  const s = text.trim();
-  if (!s) return out;
-
-  const nameMatch =
-    s.match(/\bmy name is\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bcall me\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bi am\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bi'm\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i);
-
-  if (nameMatch && nameMatch[1]) {
-    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" ");
-    if (name && name.length <= 32) out.name = name;
-  }
-
-  const likeMatch =
-    s.match(/\bi like\s+(.{1,60})$/i) ||
-    s.match(/\bi love\s+(.{1,60})$/i) ||
-    s.match(/\bmy favorite\s+([a-z ]{2,20})\s+is\s+(.{1,40})\b/i);
-
-  if (likeMatch) {
-    let value = "";
-    if (likeMatch.length >= 3 && likeMatch[2]) value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`;
-    else if (likeMatch[1]) value = likeMatch[1].trim();
-
-    value = value.replace(/[.?!]+$/, "").trim();
-    if (value) out.likesAdd = value;
-  }
-
-  return out;
-}
-
-function mergeMemoryRows(dbRows, extracted) {
-  // dbRows from Dynamo: { mem_key, value, confidence, updated_at }
-  const rows = Array.isArray(dbRows) ? dbRows.map((r) => ({
-    key: r.key ?? r.mem_key,
-    value: r.value,
-    confidence: r.confidence,
-    updated_at: r.updated_at,
-  })) : [];
-
-  function setRow(key, value, confidence) {
-    if (!key || !value) return;
-    const idx = rows.findIndex((r) => String(r.key) === key);
-    if (idx >= 0) {
-      rows[idx] = { ...rows[idx], key, value, confidence: Math.max(Number(rows[idx].confidence || 0), confidence) };
-    } else {
-      rows.unshift({ key, value, confidence });
-    }
-  }
-
-  if (extracted?.name) setRow("name", extracted.name, 0.95);
-
-  if (extracted?.likesAdd) {
-    const existing = rows.find((r) => String(r.key) === "likes");
-    const prev = existing?.value ? String(existing.value) : "";
-    const merged = mergeUniqueList(prev, extracted.likesAdd);
-    setRow("likes", merged.slice(0, 200), 0.75);
-  }
-
-  return rows;
-}
-
-async function persistExtractedMemoryDDB(userId, extracted, displayName, updatedAt) {
-  try {
-    if (extracted?.name) {
-      await upsertMemory({
-        userId,
-        memKey: "name",
-        value: extracted.name,
-        confidence: 0.95,
-        updatedAt,
-      });
-    }
-
-    if (extracted?.likesAdd) {
-      const existing = await getMemoryItem(userId, "likes");
-      const prev = existing?.value ? String(existing.value) : "";
-      const merged = mergeUniqueList(prev, extracted.likesAdd);
-      await upsertMemory({
-        userId,
-        memKey: "likes",
-        value: merged.slice(0, 200),
-        confidence: 0.75,
-        updatedAt,
-      });
-    }
-
-    if (typeof displayName === "string") {
-      const v = displayName.trim();
-      if (v) {
-        await upsertMemory({
-          userId,
-          memKey: "display_name",
-          value: v.slice(0, 80),
-          confidence: 0.9,
-          updatedAt,
-        });
-      }
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function mergeUniqueList(prev, next) {
-  const items = new Set(
-    String(prev || "")
-      .split(" | ")
-      .map((x) => x.trim())
-      .filter(Boolean)
-  );
-  const n = String(next || "").trim();
-  if (n) items.add(n);
-  return Array.from(items).slice(-6).join(" | ");
 }
