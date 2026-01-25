@@ -64,6 +64,24 @@ const doc = DynamoDBDocumentClient.from(ddb, {
   marshallOptions: { removeUndefinedValues: true },
 });
 
+const MEMORY_KEYS = [
+  "name",
+  "display_name",
+  "likes",
+  "dislikes",
+  "hobby",
+  "bio",
+  "projects",
+  "goals",
+  "routines",
+  "favorites",
+  "communication_style",
+];
+
+const MERGE_KEYS = new Set(["likes","dislikes","hobby","projects","favorites"]);
+
+const MEMORY_KEY_SET = new Set(MEMORY_KEYS);
+
 // --------------------
 // Health
 // --------------------
@@ -526,24 +544,24 @@ app.post("/memorywrite", async (req, res) => {
       }
 
       // Normalize + allowlist keys (no sensitive filter; but still guard keys)
-      const allowed = new Set(["name", "likes", "display_name"]);
-      const items = extracted.memories
-        .map((m) => ({
-          key: String(m.key || "").trim(),
-          value: String(m.value || "").trim(),
-          confidence: Number(m.confidence),
-        }))
-        .filter((m) => allowed.has(m.key) && m.value.length > 0 && Number.isFinite(m.confidence))
-        .slice(0, 6); // keep small
+        const items = extracted.memories
+          .map((m) => ({
+            key: String(m.key || "").trim(),
+            value: String(m.value || "").trim(),
+            confidence: Number(m.confidence),
+          }))
+          .filter((m) => MEMORY_KEY_SET.has(m.key) && m.value.length > 0 && Number.isFinite(m.confidence))
+          .slice(0, 3);
 
-      for (const m of items) {
-        if (m.key === "likes") {
-          const merged = await mergeLikes(userId, m.value);
-          await upsertMemoryMaxConfidence(userId, "likes", merged.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
-        } else {
-          await upsertMemoryMaxConfidence(userId, m.key, m.value.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
+        for (const m of items) {
+          if (MERGE_KEYS.has(m.key)) {
+            const merged = await mergeKeyList(userId, m.key, m.value); // ✅ FIX
+            await upsertMemoryMaxConfidence(userId, m.key, merged.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
+          } else {
+            await upsertMemoryMaxConfidence(userId, m.key, m.value.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
+          }
         }
-      }
+
 
       // (4) If user exceeds limit by 10%, evict 30% least important
       if (rl.count > MEMWRITE_PER_MIN * 1.1) {
@@ -593,16 +611,15 @@ function errText(e) {
 
 
 
-async function mergeLikes(userId, add) {
-  // likes’i okumak için: Query PK+SK ile direkt alıyoruz (mem_key = "likes")
-  // (Mem key olarak "likes" kullanıyoruz)
+async function mergeKeyList(userId, memKey, add) {
+    // Read existing value for this memKey and merge as a small unique list
   let prev = "";
   try {
     const r = await doc.send(
       new QueryCommand({
         TableName: T_MEM,
         KeyConditionExpression: "user_id = :u AND mem_key = :k",
-        ExpressionAttributeValues: { ":u": userId, ":k": "likes" },
+        ExpressionAttributeValues: { ":u": userId, ":k": memKey },
         Limit: 1,
       })
     );
@@ -636,7 +653,7 @@ function buildMemoryBlockFromDdb(items) {
     const v = String(it.value || "").trim();
     if (!k || !v) continue;
 
-    if (k === "likes" && v.length > 140) lines.push(`- ${k}: ${v.slice(0, 140)}…`);
+    if (v.length > 140) lines.push(`- ${k}: ${v.slice(0, 140)}…`);
     else lines.push(`- ${k}: ${v}`);
 
     if (lines.length >= 10) break;
@@ -827,10 +844,11 @@ function emotionToStability(emotion) {
       properties: {
         memories: {
           type: "ARRAY",
+          maxItems: 3,
           items: {
             type: "OBJECT",
             properties: {
-              key: { type: "STRING", enum: ["name", "likes", "display_name"] },
+              key: { type: "STRING", enum: MEMORY_KEYS },
               value: { type: "STRING", minLength: 1, maxLength: 200 },
               confidence: { type: "NUMBER", minimum: 0.1, maximum: 0.99 },
             },
@@ -843,17 +861,45 @@ function emotionToStability(emotion) {
       propertyOrdering: ["memories"],
     };
 
-    const system = `
-  You extract durable user memory ONLY from the user's message.
-  Return 0-3 items max.
-  Keys allowed: name, likes, display_name.
-  - name: user's preferred name if explicitly stated.
-  - likes: stable preference ("I like coffee") not momentary ("I like this song right now" unless it's clearly a preference).
-  - display_name: if displayName is provided and looks like a name.
-  Do NOT invent. If unsure, return empty list.
+const system = `
+You extract durable user memory ONLY from the user's message.
 
-  Return ONLY JSON matching the schema.
-  `.trim();
+Return 0-3 items max (prefer fewer).
+Keys allowed:
+- name
+- display_name
+- likes
+- dislikes
+- hobby
+- bio
+- projects
+- goals
+- routines
+- favorites
+- communication_style
+
+Rules:
+- Store ONLY durable facts that are likely to still be true in weeks/months.
+- Do NOT store one-time/temporary details (today’s mood, this specific moment, short-lived plans).
+- Do NOT paraphrase long stories; store a short compact memory (max 200 chars).
+- Do NOT invent. If unsure, return an empty list.
+- If the user states a preference about how they want the assistant to respond (e.g., "be brief", "be direct", "speak Turkish"), store it as communication_style.
+
+Key guidance:
+- name: user's preferred name if explicitly stated.
+- display_name: if displayName is provided and looks like a name.
+- likes: stable preferences ("I like coffee", "I love sci-fi movies").
+- dislikes: stable dislikes ("I hate loud places").
+- hobby: hobbies/recurring interests ("I play guitar", "I enjoy hiking").
+- bio: stable background facts ("I live in Istanbul", "I’m a software developer").
+- projects: ongoing projects/products ("I’m building a video app", "I’m working on Yuna").
+- goals: medium/long-term goals ("I want to improve my English", "I’m trying to lose weight" — store as goal, no extra detail).
+- routines: recurring habits ("I drink coffee every morning", "I run on weekends").
+- favorites: favorites with category when clear ("favorite food: sushi", "favorite game: chess").
+- communication_style: preferences for interaction ("keep it short", "use emojis", "explain step-by-step").
+
+Return ONLY JSON matching the schema.
+`.trim();
 
     // Give model minimal context
     const contentText =
@@ -959,11 +1005,19 @@ function emotionToStability(emotion) {
           const conf = Number(it.confidence || 0) || 0;
           const updated = Number(it.updated_at || 0) || 0;
 
-          const keyPri =
-            k === "name" ? 3.0 :
-            k === "display_name" ? 2.6 :
-            k === "likes" ? 2.2 :
-            1.0;
+            const keyPri =
+              k === "name" ? 3.2 :
+              k === "display_name" ? 3.0 :
+              k === "communication_style" ? 2.9 :
+              k === "bio" ? 2.6 :
+              k === "projects" ? 2.5 :
+              k === "goals" ? 2.4 :
+              k === "likes" ? 2.2 :
+              k === "dislikes" ? 2.1 :
+              k === "hobby" ? 2.1 :
+              k === "favorites" ? 2.0 :
+              k === "routines" ? 1.9 :
+              1.0;
 
           // normalize recency ~ [0..1] using last 30 days window
           const ageMs = Math.max(0, Date.now() - updated);
