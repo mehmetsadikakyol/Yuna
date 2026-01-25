@@ -329,8 +329,10 @@ app.post("/chat", async (req, res) => {
     });
 });
 
+
 // --------------------
-// Forget (DELETE user data) — opsiyonel endpoint
+// Forget (DELETE ALL user data) — full wipe endpoint
+// - Deletes: memory, messages (all conversations), conversations, user row, idempotency, rate counters
 // --------------------
 app.post("/user/forget", async (req, res) => {
   const auth = String(req.headers.authorization || "");
@@ -341,30 +343,188 @@ app.post("/user/forget", async (req, res) => {
   const userId = typeof input.userId === "string" ? input.userId.trim() : "";
   if (!userId) return res.status(400).json({ error: "Missing userId" });
 
-  // Basit: memory delete + conversations delete (messages için scan gerekebilir; şimdilik conversation bazında silmeyeceğiz)
-  // Şimdilik sadece memory temizleyelim (güvenli/minimal).
-  try {
-    // memory: query all keys then delete
-    const memRes = await doc.send(
-      new QueryCommand({
-        TableName: T_MEM,
-        KeyConditionExpression: "user_id = :u",
-        ExpressionAttributeValues: { ":u": userId },
-      })
-    );
+  const startedAt = Date.now();
 
-    const items = Array.isArray(memRes?.Items) ? memRes.Items : [];
-    for (const it of items) {
-      if (!it?.mem_key) continue;
-      await doc.send(
-        new DeleteCommand({
-          TableName: T_MEM,
-          Key: { user_id: userId, mem_key: it.mem_key },
+  const counters = {
+    mem_deleted: 0,
+    msg_deleted: 0,
+    conv_deleted: 0,
+    user_deleted: 0,
+    mem_events_deleted: 0,
+    rate_deleted: 0,
+    conversations_seen: 0,
+    messages_seen: 0,
+  };
+
+  try {
+    // 1) Load all conversations for this user (to know which conversation_id to purge from T_MSG)
+    let conversationIds = [];
+    try {
+      const convRes = await doc.send(
+        new QueryCommand({
+          TableName: T_CONV,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+          // no limit (but Dynamo Query returns up to 1MB; for very large, we'd paginate)
         })
       );
+      const convItems = Array.isArray(convRes?.Items) ? convRes.Items : [];
+      counters.conversations_seen = convItems.length;
+      conversationIds = convItems
+        .map((x) => String(x?.conversation_id || "").trim())
+        .filter(Boolean);
+    } catch (e) {
+      console.warn("[forget] conversations query failed:", errText(e));
     }
 
-    return res.json({ ok: true, userId, ts: Date.now(), deleted: items.length });
+    // 2) Delete all messages for each conversation_id
+    for (const cid of conversationIds) {
+      try {
+        const msgRes = await doc.send(
+          new QueryCommand({
+            TableName: T_MSG,
+            KeyConditionExpression: "conversation_id = :c",
+            ExpressionAttributeValues: { ":c": cid },
+            // again, 1MB page; ok for minimal. For huge, paginate with LastEvaluatedKey
+          })
+        );
+        const msgItems = Array.isArray(msgRes?.Items) ? msgRes.Items : [];
+        counters.messages_seen += msgItems.length;
+
+        for (const m of msgItems) {
+          if (m?.created_at == null) continue;
+          await doc.send(
+            new DeleteCommand({
+              TableName: T_MSG,
+              Key: { conversation_id: cid, created_at: Number(m.created_at) },
+            })
+          );
+          counters.msg_deleted++;
+        }
+      } catch (e) {
+        console.warn("[forget] messages delete failed cid=", cid, errText(e));
+      }
+    }
+
+    // 3) Delete conversations rows
+    try {
+      const convRes2 = await doc.send(
+        new QueryCommand({
+          TableName: T_CONV,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        })
+      );
+      const convItems2 = Array.isArray(convRes2?.Items) ? convRes2.Items : [];
+      for (const it of convItems2) {
+        const cid = String(it?.conversation_id || "").trim();
+        if (!cid) continue;
+        await doc.send(
+          new DeleteCommand({
+            TableName: T_CONV,
+            Key: { user_id: userId, conversation_id: cid },
+          })
+        );
+        counters.conv_deleted++;
+      }
+    } catch (e) {
+      console.warn("[forget] conversations delete failed:", errText(e));
+    }
+
+    // 4) Delete memory rows
+    try {
+      const memRes = await doc.send(
+        new QueryCommand({
+          TableName: T_MEM,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        })
+      );
+      const memItems = Array.isArray(memRes?.Items) ? memRes.Items : [];
+      for (const it of memItems) {
+        const k = String(it?.mem_key || "").trim();
+        if (!k) continue;
+        await doc.send(
+          new DeleteCommand({
+            TableName: T_MEM,
+            Key: { user_id: userId, mem_key: k },
+          })
+        );
+        counters.mem_deleted++;
+      }
+    } catch (e) {
+      console.warn("[forget] memory delete failed:", errText(e));
+    }
+
+    // 5) Delete memory idempotency events
+    try {
+      const evRes = await doc.send(
+        new QueryCommand({
+          TableName: T_MEM_EVENTS,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        })
+      );
+      const evItems = Array.isArray(evRes?.Items) ? evRes.Items : [];
+      for (const it of evItems) {
+        const eid = String(it?.event_id || "").trim();
+        if (!eid) continue;
+        await doc.send(
+          new DeleteCommand({
+            TableName: T_MEM_EVENTS,
+            Key: { user_id: userId, event_id: eid },
+          })
+        );
+        counters.mem_events_deleted++;
+      }
+    } catch (e) {
+      console.warn("[forget] mem_events delete failed:", errText(e));
+    }
+
+    // 6) Delete rate limit counters
+    try {
+      const rateRes = await doc.send(
+        new QueryCommand({
+          TableName: T_RATE,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        })
+      );
+      const rateItems = Array.isArray(rateRes?.Items) ? rateRes.Items : [];
+      for (const it of rateItems) {
+        if (it?.bucket == null) continue;
+        await doc.send(
+          new DeleteCommand({
+            TableName: T_RATE,
+            Key: { user_id: userId, bucket: Number(it.bucket) },
+          })
+        );
+        counters.rate_deleted++;
+      }
+    } catch (e) {
+      console.warn("[forget] rate delete failed:", errText(e));
+    }
+
+    // 7) Delete user row itself (optional but "forget me" => yes)
+    try {
+      await doc.send(
+        new DeleteCommand({
+          TableName: T_USERS,
+          Key: { user_id: userId },
+        })
+      );
+      counters.user_deleted = 1;
+    } catch (e) {
+      console.warn("[forget] users delete failed:", errText(e));
+    }
+
+    return res.json({
+      ok: true,
+      userId,
+      ts: Date.now(),
+      ms: Date.now() - startedAt,
+      counters,
+    });
   } catch (e) {
     return res.status(500).json({ ok: false, error: errText(e) });
   }
