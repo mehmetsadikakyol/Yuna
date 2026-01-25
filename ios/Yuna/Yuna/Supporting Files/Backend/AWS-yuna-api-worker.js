@@ -832,7 +832,7 @@ app.post("/search", async (req, res) => {
   } catch (e) {
     console.warn("[/search] error:", errText(e));
     return res.json({
-      text: "I tried to look it up online, but something went wrong. We can try again in a moment.”,
+      text: "I tried to look it up online, but something went wrong. We can try again in a moment.",
       action: "OnlyTalk",
       emotion: "Neutral",
       speed: 1.0,
