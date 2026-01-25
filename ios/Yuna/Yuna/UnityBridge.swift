@@ -77,6 +77,11 @@ enum YunaPlayfulness: String, CaseIterable, Codable {
     case playful
 }
 
+enum YunaAction {
+    static let onlyTalk = "OnlyTalk"
+    static let searchInternet = "SearchInternet"
+}
+
 struct YunaPersonaConfig: Codable, Equatable {
     var vibe: YunaVibe
     var expressiveness: YunaExpressiveness
@@ -233,6 +238,10 @@ final class UnityBridge: NSObject {
     private weak var heardOverlay: UIView?
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
+    
+    // ✅ SearchInternet follow-up queue
+    private var pendingFollowup: YunaResponse? = nil
+    private var isFetchingSearchFollowup: Bool = false
     
     // ✅ Speech manager (all STT logic moved there)
     private lazy var speechManager: SpeechManager = {
@@ -616,7 +625,7 @@ final class UnityBridge: NSObject {
     @objc private func testRequestTapped() {
         Task {
             do {
-                let response = try await callBackend(message: "Hello from iOS 👋", history: [
+                let response = try await callBackendChat(message: "Hello from iOS 👋", history: [
                 ])
                 print("✅ BACKEND RESPONSE:", response)
             } catch {
@@ -762,7 +771,8 @@ final class UnityBridge: NSObject {
     }
     
     @objc private func micTapped() {
-        speechManager.toggleMic()
+        if isAwaitingUnityTTS { return }
+           speechManager.toggleMic()
     }
     
     // MARK: - Heard overlay
@@ -830,6 +840,27 @@ final class UnityBridge: NSObject {
     public func onUnityTTSFinished() {
         // Unity "ses bitti" dedi
         isAwaitingUnityTTS = false
+
+        // ✅ Eğer SearchInternet follow-up hazırsa, şimdi okut
+        if let follow = pendingFollowup {
+            pendingFollowup = nil
+
+            // ikinci konuşmada da dinlemeyi kapalı tut
+            speechManager.setAwaitingUnityTTS?(true)
+            speechManager.prepareForPlayback?()
+
+            // follow-up’ı okut
+            speakInUnity(from: follow)
+
+            // follow-up bittikten sonra yeniden dinlemeye dönmek istiyoruz
+            autoRestartListeningAfterUnity = true
+
+            // overlay’i kapat
+            hideHeardOverlay()
+            return
+        }
+
+        // Normal akış
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
     
@@ -867,7 +898,7 @@ final class UnityBridge: NSObject {
     fileprivate func sendChatToBackend(_ message: String) {
         Task {
             do {
-                let response = try await callBackend(message: message, history: [])
+                let response = try await callBackendChat(message: message, history: [])
                 print("✅ BACKEND RESPONSE:", response.rawJSON)
             } catch {
                 print("❌ BACKEND ERROR:", error)
@@ -891,7 +922,54 @@ final class UnityBridge: NSObject {
         let rawJSON: String
     }
     
-    private func callBackend(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
+    private func callBackendSearchInternet(userMessage: String, conversationId: String?) async throws -> YunaResponse {
+
+        // ✅ AWS (senin koyacağın endpoint)
+        // Örn: /search veya /searchinternet — hangisini yazdıysan onu kullan
+        let endpoint = "https://yuna-api.coreapps.co/search"
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad search endpoint URL"])
+        }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": userMessage,
+            "locale": Locale.current.identifier,
+            "timezone": TimeZone.current.identifier
+        ]
+        if let cid = conversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response (search)"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "Search HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        return try JSONDecoder().decode(YunaResponse.self, from: data)
+    }
+    
+    private func callBackendChat(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
         
         // cloudflare
         //let endpoint = "https://yuna-api.example.workers.dev/chat"
@@ -977,9 +1055,44 @@ final class UnityBridge: NSObject {
         // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
         speakInUnity(from: decoded)
         
-        //print("🧩 userId:", userId)
-        //print("🧩 sent conversationId:", existingConversationId ?? "nil")
-        //print("🧩 received conversationId:", decoded.conversationId ?? "nil")
+        // ✅ SearchInternet flow
+        if decoded.action == YunaAction.searchInternet {
+            // İlk TTS bitince dinlemeyi tekrar başlatma; follow-up okutacağız
+            autoRestartListeningAfterUnity = false
+
+            // UI feedback istersen
+            showHeardOverlay("🔎 Searching…")
+
+            // Aynı anda follow-up’ı çek
+            if !isFetchingSearchFollowup {
+                isFetchingSearchFollowup = true
+                Task { [weak self] in
+                    guard let self else { return }
+                    do {
+                        let follow = try await self.callBackendSearchInternet(
+                            userMessage: message,
+                            conversationId: decoded.conversationId
+                        )
+                        self.pendingFollowup = follow
+                    } catch {
+                        // Sert fallback (backend zaten benzer cümle dönebilir ama client’ta da koruyoruz)
+                        self.pendingFollowup = YunaResponse(
+                            text: "I tried to look it up online, but something went wrong. We can try again in a moment.",
+                            action: YunaAction.onlyTalk,
+                            emotion: "Neutral",
+                            speed: 1.0,
+                            conversationId: decoded.conversationId,
+                            assistantName: decoded.assistantName
+                        )
+                        print("⚠️ Search follow-up error:", error)
+                    }
+                    self.isFetchingSearchFollowup = false
+                }
+            }
+        } else {
+            // Normal sohbet: TTS bitince STT auto-restart
+            autoRestartListeningAfterUnity = true
+        }
         
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
