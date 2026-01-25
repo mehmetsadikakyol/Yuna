@@ -2395,7 +2395,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 162c0833e613e461c9f5588fd0727b66, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  workerTtsUrl: https://yuna-api.example.workers.dev/tts
+  workerTtsUrl: https://yuna-api.coreapps.co/tts
   appAuthToken: yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd
   audioSource: {fileID: 1265494236}
   preloadAudioDataTimeoutMs: 250

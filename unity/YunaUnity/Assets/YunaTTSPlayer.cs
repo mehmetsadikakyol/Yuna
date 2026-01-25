@@ -12,7 +12,10 @@ public class YunaTTSPlayer : MonoBehaviour
 #endif
 
     [Header("Backend")]
-    public string workerTtsUrl = "https://yuna-api.example.workers.dev/tts";
+    // cloudflare
+    //public string workerTtsUrl = "https://yuna-api.example.workers.dev/tts";
+    // AWS
+    public string workerTtsUrl = "https://yuna-api.coreapps.co/tts";
     public string appAuthToken = "<APP_AUTH_TOKEN>";
 
     [Header("Audio")]

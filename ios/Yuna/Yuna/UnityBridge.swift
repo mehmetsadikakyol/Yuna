@@ -423,7 +423,11 @@ final class UnityBridge: NSObject {
     // MARK: - Backend: Forget Me
 
     private func callBackendForgetMe() async throws {
-        let endpoint = "https://yuna-api.example.workers.dev/user/forget"
+        
+        // cloudflare
+        //let endpoint = "https://yuna-api.example.workers.dev/user/forget"
+        // AWS
+        let endpoint = "https://yuna-api.coreapps.co/user/forget"
 
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
@@ -768,7 +772,12 @@ final class UnityBridge: NSObject {
     }
     
     private func callBackendTest(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
-        let endpoint = "https://yuna-api.example.workers.dev/chat"
+        
+        // cloudflare
+        //let endpoint = "https://yuna-api.example.workers.dev/chat"
+        
+        // AWS
+        let endpoint = "https://yuna-api.coreapps.co/chat"
         
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
