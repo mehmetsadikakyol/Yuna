@@ -124,6 +124,12 @@ enum YunaIdentity {
     }
 }
 
+extension YunaIdentity {
+    static func newEventId() -> String {
+        UUID().uuidString
+    }
+}
+
 final class UnityBridge: NSObject {
     
     static let shared = UnityBridge()
@@ -464,6 +470,51 @@ final class UnityBridge: NSObject {
         // İstersen JSON parse edip ok:true doğrulayabilirsin.
         print("✅ ForgetMe backend OK:", raw)
     }
+    
+    private func fireAndForgetMemoryWrite(userMessage: String, conversationId: String?) {
+        // Endpoint
+        let endpoint = "https://yuna-api.coreapps.co/memorywrite"
+        guard let url = URL(string: endpoint) else { return }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+        let eventId = YunaIdentity.newEventId()
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd", forHTTPHeaderField: "Authorization")
+
+        // displayName / locale / timezone gönderirsen extractor daha iyi karar verir
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": userMessage,
+            "eventId": eventId,
+            "displayName": UIDevice.current.name, // istersen kaldır/degistir
+            "locale": Locale.current.identifier,
+            "timezone": TimeZone.current.identifier
+        ]
+        if let cid = conversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
+
+        // Fire-and-forget (await yok)
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            if let err = err {
+                print("⚠️ memorywrite error:", err)
+                return
+            }
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                let raw = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                print("⚠️ memorywrite http \(http.statusCode): \(raw)")
+            } else {
+                // 202 de gelebilir, sorun değil
+                // print("✅ memorywrite accepted")
+            }
+        }.resume()
+    }
+    
     
     // MARK: - Test Button
     
@@ -839,6 +890,10 @@ final class UnityBridge: NSObject {
         if let newCid = decoded.conversationId, !newCid.isEmpty {
             YunaIdentity.setConversationId(newCid)
         }
+        
+        // ✅ Memory write (async fire-and-forget)
+        fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
+
         
         // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
         speakInUnity(from: decoded)
