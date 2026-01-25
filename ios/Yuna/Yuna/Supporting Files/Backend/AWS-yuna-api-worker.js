@@ -1380,7 +1380,9 @@ const SEARCH_SUMMARY_MAX_TOKENS = Number.isFinite(Number(process.env.SEARCH_SUMM
   ? Number(process.env.SEARCH_SUMMARY_MAX_TOKENS)
   : 280;
 
-const SEARCH_UA = process.env.SEARCH_USER_AGENT || "Mozilla/5.0 (compatible; YunaBot/1.0; +https://example.invalid)";
+const SEARCH_UA =
+  process.env.SEARCH_USER_AGENT ||
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
 
 function isSafePublicHttpUrl(u) {
   try {
@@ -1409,7 +1411,7 @@ async function ddgLuckyUrl(query) {
   if (!q) return null;
 
   // DuckDuckGo HTML results (easy to parse)
-  const url = `https://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
+  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
 
   let html = "";
   try {
@@ -1418,6 +1420,7 @@ async function ddgLuckyUrl(query) {
       headers: {
         "User-Agent": SEARCH_UA,
         "Accept": "text/html",
+        "Accept-Language": "en-US,en;q=0.9",
       },
     });
     html = await r.text();
@@ -1434,6 +1437,8 @@ async function ddgLuckyUrl(query) {
     // DDG html uses links with class "result__a"
     const a = docu.querySelector("a.result__a");
     const href = a?.getAttribute("href") || "";
+    href = href.replace(/&amp;/g, "&");
+    if (href.startsWith("//")) href = "https:" + href;
 
     if (!href) return null;
     // href may be direct or redirect; keep it, fetchReadableArticle follows redirects
