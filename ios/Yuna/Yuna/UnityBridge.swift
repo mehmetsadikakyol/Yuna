@@ -51,6 +51,74 @@ func speakInUnity(from decoded: YunaResponse) {
 }
 
 
+// MARK: - Persona (User-selected personality)
+
+enum YunaVibe: String, CaseIterable, Codable {
+    case cool
+    case balanced
+    case warm
+}
+
+enum YunaExpressiveness: String, CaseIterable, Codable {
+    case calm
+    case medium
+    case energetic
+}
+
+enum YunaVerbosity: String, CaseIterable, Codable {
+    case brief
+    case normal
+    case talkative
+}
+
+enum YunaPlayfulness: String, CaseIterable, Codable {
+    case serious
+    case neutral
+    case playful
+}
+
+struct YunaPersonaConfig: Codable, Equatable {
+    var vibe: YunaVibe
+    var expressiveness: YunaExpressiveness
+    var verbosity: YunaVerbosity
+    var playfulness: YunaPlayfulness
+
+    static let `default` = YunaPersonaConfig(
+        vibe: .balanced,
+        expressiveness: .medium,
+        verbosity: .normal,
+        playfulness: .neutral
+    )
+
+    /// Backend'in beklediği payload
+    func asPayload() -> [String: Any] {
+        return [
+            "vibe": vibe.rawValue,
+            "expressiveness": expressiveness.rawValue,
+            "verbosity": verbosity.rawValue,
+            "playfulness": playfulness.rawValue
+        ]
+    }
+}
+
+extension YunaIdentity {
+    private static let personaKey = "yuna_persona_config"
+
+    static func getPersonaConfig() -> YunaPersonaConfig {
+        if let data = UserDefaults.standard.data(forKey: personaKey),
+           let cfg = try? JSONDecoder().decode(YunaPersonaConfig.self, from: data) {
+            return cfg
+        }
+        return .default
+    }
+
+    static func setPersonaConfig(_ cfg: YunaPersonaConfig) {
+        if let data = try? JSONEncoder().encode(cfg) {
+            UserDefaults.standard.set(data, forKey: personaKey)
+        }
+    }
+}
+
 enum YunaIdentity {
     private static let keychainService = "com.coreapps.yuna"
     private static let keychainAccount = "yuna_user_id"
@@ -548,7 +616,7 @@ final class UnityBridge: NSObject {
     @objc private func testRequestTapped() {
         Task {
             do {
-                let response = try await callBackendTest(message: "Hello from iOS 👋", history: [
+                let response = try await callBackend(message: "Hello from iOS 👋", history: [
                 ])
                 print("✅ BACKEND RESPONSE:", response)
             } catch {
@@ -799,7 +867,7 @@ final class UnityBridge: NSObject {
     fileprivate func sendChatToBackend(_ message: String) {
         Task {
             do {
-                let response = try await callBackendTest(message: message, history: [])
+                let response = try await callBackend(message: message, history: [])
                 print("✅ BACKEND RESPONSE:", response.rawJSON)
             } catch {
                 print("❌ BACKEND ERROR:", error)
@@ -823,7 +891,7 @@ final class UnityBridge: NSObject {
         let rawJSON: String
     }
     
-    private func callBackendTest(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
+    private func callBackend(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
         
         // cloudflare
         //let endpoint = "https://yuna-api.example.workers.dev/chat"
@@ -847,12 +915,22 @@ final class UnityBridge: NSObject {
             forHTTPHeaderField: "Authorization"
         )
         
-        // ✅ persona: user isterse adı değiştirebilsin
-        // (burayı daha sonra UI’dan yönetirsin)
-        let persona: [String: Any] = [
+        let cfg = YunaIdentity.getPersonaConfig()
+
+        var persona: [String: Any] = [
             "assistantName": YunaIdentity.getAssistantName()
-            // "style": "..." istersen eklenebilir
         ]
+
+        // İstersen style da ekle (opsiyonel)
+        if let style = (UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines)),
+           !style.isEmpty {
+            persona["style"] = String(style.prefix(120))
+        }
+
+        // Slider config injection
+        for (k, v) in cfg.asPayload() {
+            persona[k] = v
+        }
         
         // ✅ Worker artık history’yi DB’den çekiyor.
         // history alanını göndermesen de olur. Şimdilik göndermiyorum.
