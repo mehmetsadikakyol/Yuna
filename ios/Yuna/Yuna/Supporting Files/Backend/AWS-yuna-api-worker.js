@@ -29,6 +29,13 @@ const T_CONV  = process.env.DDB_TABLE_CONVERSATIONS || "yuna_conversations";
 const T_MSG   = process.env.DDB_TABLE_MESSAGES || "yuna_messages";
 const T_MEM   = process.env.DDB_TABLE_USER_MEMORY || "yuna_user_memory";
 
+// ---- Extra tables (memorywrite) ----
+const T_MEM_EVENTS = process.env.DDB_TABLE_MEMORY_EVENTS || "yuna_memory_events"; // PK user_id, SK event_id
+const T_RATE = process.env.DDB_TABLE_RATE_LIMITS || "yuna_memory_rate";          // PK user_id, SK bucket (Number)
+
+// ---- Memorywrite rate limit ----
+const MEMWRITE_PER_MIN = Number.isFinite(Number(process.env.MEMWRITE_PER_MIN)) ? Number(process.env.MEMWRITE_PER_MIN) : 20;
+
 // ---- Limits ----
 const HISTORY_LIMIT = Number.isFinite(Number(process.env.HISTORY_LIMIT)) ? Number(process.env.HISTORY_LIMIT) : 12;
 const MEMORY_LIMIT  = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number(process.env.MEMORY_LIMIT) : 80;
@@ -176,28 +183,7 @@ app.post("/chat", async (req, res) => {
     return res.status(500).json({ error: "DDB messages write failed (user)", details: errText(e) });
   }
 
-  // 4) Memory extract + memory write (optional, minimal)
-  // user_memory: PK user_id, SK mem_key
-  const extracted = extractMemoryFromTextLocal(message);
-
-  // Bu write'lar “kritik değil” ama şimdilik sync tutuyoruz (debug kolay olsun)
-    let memWrite = { ok: true };
-
-    try {
-      if (extracted.name) {
-        await upsertMemory(userId, "name", extracted.name, 0.95, now);
-      }
-      if (extracted.likesAdd) {
-        const merged = await mergeLikes(userId, extracted.likesAdd);
-        await upsertMemory(userId, "likes", merged.slice(0, 200), 0.75, now);
-      }
-      if (userItem.display_name) {
-        await upsertMemory(userId, "display_name", userItem.display_name, 0.9, now);
-      }
-    } catch (e) {
-      memWrite = { ok: false, error: errText(e) };
-    }
-
+  
   // 5) Load memory + history (parallel)
   let memoryRows = [];
   let historyRows = [];
@@ -322,9 +308,7 @@ app.post("/chat", async (req, res) => {
     return res.json({
       ...parsed,
       conversationId,
-      assistantName,
-      memWrite,
-      extracted, // debug: name/likes yakalandı mı görelim
+      assistantName
     });
 });
 
@@ -478,6 +462,101 @@ app.post("/tts", async (req, res) => {
 });
 
 // --------------------
+// Memorywrite (async, idempotent, rate-limited, eviction)
+// - Accepts: { userId, message, eventId, conversationId?, createdAt?, displayName?, locale?, timezone? }
+// - Returns quickly: 202 Accepted
+// --------------------
+app.post("/memorywrite", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  const eventId = typeof input.eventId === "string" ? input.eventId.trim() : "";
+  const now = Date.now();
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!message) return res.status(400).json({ error: "Missing message" });
+  if (!eventId) return res.status(400).json({ error: "Missing eventId" });
+
+  // ✅ Respond immediately (client fire-and-forget) — processing continues
+  res.status(202).json({ ok: true, accepted: true });
+
+  // Continue async work (do not block response)
+  setImmediate(async () => {
+    try {
+      // (2) Idempotency: only process once per (userId,eventId)
+      const firstTime = await claimMemoryEventOnce(userId, eventId, now);
+      if (!firstTime) return; // duplicate -> ignore
+
+      // (4) Rate limit: increment per-minute counter (distributed-safe)
+      const rl = await bumpRateCounter(userId, now);
+
+      // If extreme abuse -> stop doing expensive extraction
+      if (rl.count > MEMWRITE_PER_MIN * 3) {
+        console.warn("[memorywrite] hard-throttle user:", userId, "count:", rl.count);
+        return;
+      }
+
+      // (1) Extract memory from USER text using Gemini (no sensitive filtering)
+      if (!GEMINI_API_KEY) {
+        console.warn("[memorywrite] missing GEMINI_API_KEY");
+        return;
+      }
+
+      const extracted = await geminiExtractMemory({
+        userMessage: message,
+        displayName: typeof input.displayName === "string" ? input.displayName.trim().slice(0, 80) : "",
+        locale: typeof input.locale === "string" ? input.locale.trim().slice(0, 32) : "",
+        timezone: typeof input.timezone === "string" ? input.timezone.trim().slice(0, 64) : "",
+      });
+
+      // nothing to write
+      if (!extracted || !Array.isArray(extracted.memories) || extracted.memories.length === 0) {
+        // Still consider eviction if user is abusing and memory is bloated
+        if (rl.count > MEMWRITE_PER_MIN * 1.1) {
+          await evictIfOverLimit(userId);
+        }
+        return;
+      }
+
+      // Normalize + allowlist keys (no sensitive filter; but still guard keys)
+      const allowed = new Set(["name", "likes", "display_name"]);
+      const items = extracted.memories
+        .map((m) => ({
+          key: String(m.key || "").trim(),
+          value: String(m.value || "").trim(),
+          confidence: Number(m.confidence),
+        }))
+        .filter((m) => allowed.has(m.key) && m.value.length > 0 && Number.isFinite(m.confidence))
+        .slice(0, 6); // keep small
+
+      for (const m of items) {
+        if (m.key === "likes") {
+          const merged = await mergeLikes(userId, m.value);
+          await upsertMemoryMaxConfidence(userId, "likes", merged.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
+        } else {
+          await upsertMemoryMaxConfidence(userId, m.key, m.value.slice(0, 200), clamp(m.confidence, 0.1, 0.99), now);
+        }
+      }
+
+      // (4) If user exceeds limit by 10%, evict 30% least important
+      if (rl.count > MEMWRITE_PER_MIN * 1.1) {
+        await evictIfOverLimit(userId);
+      }
+    } catch (e) {
+      console.warn("[memorywrite] async error:", errText(e));
+    }
+  });
+});
+
+
+// --------------------
 // Boot
 // --------------------
 app.listen(PORT, "0.0.0.0", () => {
@@ -511,56 +590,8 @@ function errText(e) {
   return (e && (e.message || e.name)) ? `${e.name || "Error"}: ${e.message || ""}` : String(e);
 }
 
-// ---- Memory extract (same logic) ----
-function extractMemoryFromTextLocal(text) {
-  const out = { name: "", likesAdd: "" };
-  if (typeof text !== "string") return out;
-  const s = text.trim();
-  if (!s) return out;
 
-  const nameMatch =
-    s.match(/\bmy name is\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bcall me\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bi am\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i) ||
-    s.match(/\bi'm\s+([A-Za-z][A-Za-z'\- ]{0,30})\b/i);
 
-  if (nameMatch && nameMatch[1]) {
-    const name = nameMatch[1].trim().split(/\s+/).slice(0, 3).join(" ");
-    if (name && name.length <= 32) out.name = name;
-  }
-
-  const likeMatch =
-    s.match(/\bi like\s+(.{1,60})$/i) ||
-    s.match(/\bi love\s+(.{1,60})$/i) ||
-    s.match(/\bmy favorite\s+([a-z ]{2,20})\s+is\s+(.{1,40})\b/i);
-
-  if (likeMatch) {
-    let value = "";
-    if (likeMatch.length >= 3 && likeMatch[2]) value = `${likeMatch[1].trim()}: ${likeMatch[2].trim()}`;
-    else if (likeMatch[1]) value = likeMatch[1].trim();
-
-    value = value.replace(/[.?!]+$/, "").trim();
-    if (value) out.likesAdd = value;
-  }
-
-  return out;
-}
-
-async function upsertMemory(userId, memKey, value, confidence, now) {
-  // user_memory: PK user_id, SK mem_key
-  await doc.send(
-    new PutCommand({
-      TableName: T_MEM,
-      Item: {
-        user_id: userId,
-        mem_key: String(memKey),
-        value: String(value),
-        confidence: Number(confidence),
-        updated_at: Number(now),
-      },
-    })
-  );
-}
 
 async function mergeLikes(userId, add) {
   // likes’i okumak için: Query PK+SK ile direkt alıyoruz (mem_key = "likes")
@@ -745,3 +776,219 @@ function emotionToStability(emotion) {
     default: return 0.50;
   }
 }
+
+  // ==================== Memorywrite helpers ====================
+
+  // (2) Idempotency table: yuna_memory_events (PK user_id, SK event_id)
+  async function claimMemoryEventOnce(userId, eventId, now) {
+    try {
+      await doc.send(
+        new PutCommand({
+          TableName: T_MEM_EVENTS,
+          Item: { user_id: userId, event_id: eventId, created_at: Number(now) },
+          ConditionExpression: "attribute_not_exists(event_id)",
+        })
+      );
+      return true;
+    } catch (e) {
+      // ConditionalCheckFailed => already processed
+      if (String(e?.name || "").includes("ConditionalCheckFailed")) return false;
+      console.warn("[claimMemoryEventOnce] error:", errText(e));
+      return false;
+    }
+  }
+
+  // (4) Rate limit table: yuna_memory_rate (PK user_id, SK bucket(Number minute))
+  async function bumpRateCounter(userId, now) {
+    const bucket = Math.floor(Number(now) / 60000); // per minute
+    try {
+      const r = await doc.send(
+        new UpdateCommand({
+          TableName: T_RATE,
+          Key: { user_id: userId, bucket },
+          UpdateExpression: "ADD #c :one SET updated_at = :u",
+          ExpressionAttributeNames: { "#c": "count" },
+          ExpressionAttributeValues: { ":one": 1, ":u": Number(now) },
+          ReturnValues: "ALL_NEW",
+        })
+      );
+      const count = Number(r?.Attributes?.count || 0);
+      return { bucket, count };
+    } catch (e) {
+      console.warn("[bumpRateCounter] error:", errText(e));
+      return { bucket, count: 0 };
+    }
+  }
+
+  // (1) Gemini extractor (fast + strict JSON schema)
+  async function geminiExtractMemory({ userMessage, displayName, locale, timezone }) {
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        memories: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              key: { type: "STRING", enum: ["name", "likes", "display_name"] },
+              value: { type: "STRING", minLength: 1, maxLength: 200 },
+              confidence: { type: "NUMBER", minimum: 0.1, maximum: 0.99 },
+            },
+            required: ["key", "value", "confidence"],
+            propertyOrdering: ["key", "value", "confidence"],
+          },
+        },
+      },
+      required: ["memories"],
+      propertyOrdering: ["memories"],
+    };
+
+    const system = `
+  You extract durable user memory ONLY from the user's message.
+  Return 0-3 items max.
+  Keys allowed: name, likes, display_name.
+  - name: user's preferred name if explicitly stated.
+  - likes: stable preference ("I like coffee") not momentary ("I like this song right now" unless it's clearly a preference).
+  - display_name: if displayName is provided and looks like a name.
+  Do NOT invent. If unsure, return empty list.
+
+  Return ONLY JSON matching the schema.
+  `.trim();
+
+    // Give model minimal context
+    const contentText =
+      `User message: ${userMessage}\n` +
+      (displayName ? `displayName: ${displayName}\n` : "") +
+      (locale ? `locale: ${locale}\n` : "") +
+      (timezone ? `timezone: ${timezone}\n` : "");
+
+    const payload = {
+      system_instruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: contentText }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        temperature: 0.2,
+        topP: 0.9,
+        maxOutputTokens: 140,
+        // keep it cheap/fast
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    };
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+      `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) {
+      console.warn("[geminiExtractMemory] http", r.status, JSON.stringify(data || {}).slice(0, 240));
+      return { memories: [] };
+    }
+
+    const text = extractGeminiText(data);
+    let obj = safeParseJson(text);
+    if (typeof obj === "string") obj = safeParseJson(obj);
+    if (!obj || typeof obj !== "object") return { memories: [] };
+    if (!Array.isArray(obj.memories)) return { memories: [] };
+    return obj;
+  }
+
+  // Upsert memory but keep MAX confidence (read-before-write, small cost)
+  async function upsertMemoryMaxConfidence(userId, memKey, value, confidence, now) {
+    let prevConf = 0;
+    try {
+      const r = await doc.send(
+        new QueryCommand({
+          TableName: T_MEM,
+          KeyConditionExpression: "user_id = :u AND mem_key = :k",
+          ExpressionAttributeValues: { ":u": userId, ":k": String(memKey) },
+          Limit: 1,
+        })
+      );
+      const it = Array.isArray(r?.Items) ? r.Items[0] : null;
+      prevConf = Number(it?.confidence || 0) || 0;
+    } catch {}
+
+    const nextConf = Math.max(prevConf, Number(confidence) || 0);
+
+    await doc.send(
+      new PutCommand({
+        TableName: T_MEM,
+        Item: {
+          user_id: userId,
+          mem_key: String(memKey),
+          value: String(value),
+          confidence: nextConf,
+          updated_at: Number(now),
+        },
+      })
+    );
+  }
+
+  // (4) Eviction policy:
+  // If memoryCount > MEMORY_LIMIT * 1.1 => delete 30% least important
+  async function evictIfOverLimit(userId) {
+    try {
+      // Pull enough to decide; table is usually small (keyed memories)
+      const r = await doc.send(
+        new QueryCommand({
+          TableName: T_MEM,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+          Limit: Math.max(200, MEMORY_LIMIT * 3),
+        })
+      );
+
+      const items = Array.isArray(r?.Items) ? r.Items : [];
+      const count = items.length;
+      if (count <= Math.floor(MEMORY_LIMIT * 1.1)) return;
+
+      const delCount = Math.max(1, Math.ceil(count * 0.3));
+
+      // importance score: higher = keep
+      const scored = items
+        .map((it) => {
+          const k = String(it.mem_key || "");
+          const conf = Number(it.confidence || 0) || 0;
+          const updated = Number(it.updated_at || 0) || 0;
+
+          const keyPri =
+            k === "name" ? 3.0 :
+            k === "display_name" ? 2.6 :
+            k === "likes" ? 2.2 :
+            1.0;
+
+          // normalize recency ~ [0..1] using last 30 days window
+          const ageMs = Math.max(0, Date.now() - updated);
+          const rec = 1 - Math.min(1, ageMs / (30 * 24 * 3600 * 1000));
+
+          const score = keyPri * 10 + conf * 5 + rec; // simple weighting
+          return { it, score };
+        })
+        .sort((a, b) => a.score - b.score); // lowest first => delete
+
+      const toDelete = scored.slice(0, delCount).map((x) => x.it);
+
+      for (const it of toDelete) {
+        const mem_key = String(it.mem_key || "");
+        if (!mem_key) continue;
+        await doc.send(
+          new DeleteCommand({
+            TableName: T_MEM,
+            Key: { user_id: userId, mem_key },
+          })
+        );
+      }
+
+      console.warn("[memory-evict] user:", userId, "count:", count, "deleted:", toDelete.length);
+    } catch (e) {
+      console.warn("[evictIfOverLimit] error:", errText(e));
+    }
+  }
