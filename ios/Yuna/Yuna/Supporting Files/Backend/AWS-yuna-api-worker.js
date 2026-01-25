@@ -3,7 +3,7 @@
 // - /diag   -> env + DynamoDB DescribeTable
 // - /chat   -> Bearer auth + DynamoDB write (users + conversations + messages + (optional) memory)
 // NOT: crypto/randomUUID KULLANMIYOR. conversationId yoksa timestamp tabanlı üretir.
-
+import { Readable } from "node:stream";
 import express from "express";
 import {
   DynamoDBClient,
@@ -370,6 +370,114 @@ app.post("/user/forget", async (req, res) => {
 });
 
 // --------------------
+// TTS (ElevenLabs) — STREAM THROUGH (no buffering)
+// --------------------
+app.post("/tts", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+    return res.status(400).json({
+      error: "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number, voiceId?: string, modelId?: string, similarityBoost?: number }",
+    });
+  }
+
+  if (!ELEVENLABS_API_KEY) {
+    return res.status(500).json({ error: "Missing ELEVENLABS_API_KEY env var" });
+  }
+
+  const voiceId = (input.voiceId && String(input.voiceId).trim()) || ELEVENLABS_VOICE_ID;
+  const modelId =
+    (input.modelId && String(input.modelId).trim()) ||
+    ELEVENLABS_MODEL_ID ||
+    "eleven_multilingual_v2";
+
+  if (!voiceId) {
+    return res.status(500).json({ error: "Missing ELEVENLABS_VOICE_ID env var (or pass voiceId)" });
+  }
+
+  const text = input.text.trim();
+  const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
+  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+
+  const stability = emotionToStability(emotion);
+
+  const similarityBoost = Number.isFinite(Number(input.similarityBoost))
+    ? Number(input.similarityBoost)
+    : (Number.isFinite(Number(process.env.ELEVEN_SIMILARITY_BOOST))
+        ? Number(process.env.ELEVEN_SIMILARITY_BOOST)
+        : 0.85);
+
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`;
+
+  const body = {
+    text,
+    model_id: modelId,
+    voice_settings: {
+      stability,
+      similarity_boost: similarityBoost,
+      use_speaker_boost: true,
+    },
+  };
+
+  let upstream;
+  try {
+    upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "xi-api-key": ELEVENLABS_API_KEY,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return res.status(502).json({ error: "ElevenLabs fetch failed", details: errText(e) });
+  }
+
+  if (!upstream.ok) {
+    let errBody = "";
+    try { errBody = await upstream.text(); } catch {}
+    console.warn(`⚠️ ElevenLabs HTTP ${upstream.status}: ${String(errBody).slice(0, 300)}`);
+    return res.status(502).json({
+      error: "ElevenLabs error",
+      status: upstream.status,
+      details: errBody || "(no body)",
+    });
+  }
+
+  // ---- Response headers ----
+  res.status(200);
+  res.setHeader("Content-Type", "audio/mpeg");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Yuna-Emotion", String(emotion));
+  res.setHeader("X-Yuna-Speed", String(speed));
+
+  // CORS (opsiyonel, istersen aç)
+  // res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+  // res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  // res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+
+  // ---- STREAM THROUGH ----
+  try {
+    // Node fetch returns a web ReadableStream -> convert to Node stream
+    const nodeStream = Readable.fromWeb(upstream.body);
+    nodeStream.on("error", (e) => {
+      console.warn("[tts] stream error:", errText(e));
+      try { res.end(); } catch {}
+    });
+    nodeStream.pipe(res);
+  } catch (e) {
+    return res.status(500).json({ error: "TTS stream setup failed", details: errText(e) });
+  }
+});
+
+// --------------------
 // Boot
 // --------------------
 app.listen(PORT, "0.0.0.0", () => {
@@ -617,4 +725,23 @@ function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 function fallbackText(userMessage) {
   if (userMessage && userMessage.length > 0) return "I’m here with you. Tell me more.";
   return "I’m here with you.";
+}
+
+// ---------------- ElevenLabs helpers ----------------
+function emotionToStability(emotion) {
+  switch (String(emotion || "Neutral")) {
+    case "Happy": return 0.35;
+    case "Joy": return 0.30;
+    case "Excited": return 0.22;
+    case "Flirty": return 0.40;
+    case "Cute": return 0.45;
+    case "Pouty": return 0.50;
+    case "Sad": return 0.65;
+    case "Angry": return 0.42;
+    case "Confused": return 0.48;
+    case "Surprised": return 0.28;
+    case "Calm": return 0.55;
+    case "Neutral":
+    default: return 0.50;
+  }
 }
