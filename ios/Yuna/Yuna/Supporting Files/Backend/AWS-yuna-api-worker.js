@@ -3,6 +3,10 @@
 // - /diag   -> env + DynamoDB DescribeTable
 // - /chat   -> Bearer auth + DynamoDB write (users + conversations + messages + (optional) memory)
 // NOT: crypto/randomUUID KULLANMIYOR. conversationId yoksa timestamp tabanlı üretir.
+
+import { JSDOM } from "jsdom";
+import { Readability } from "@mozilla/readability";
+
 import { Readable } from "node:stream";
 import express from "express";
 import {
