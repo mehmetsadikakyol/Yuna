@@ -249,8 +249,9 @@ app.post("/chat", async (req, res) => {
 
   const assistantName = (input?.persona?.assistantName && String(input.persona.assistantName).trim().slice(0, 24)) || "Yuna";
   const personaStyle = (input?.persona?.style && String(input.persona.style).trim().slice(0, 120)) || "";
-
-  const systemPrompt = buildSystemPrompt({ assistantName, memoryBlock, personaStyle });
+  const personaCfg = normalizePersonaConfig(input?.persona);
+    
+  const systemPrompt = buildSystemPrompt({ assistantName, memoryBlock, personaStyle, personaCfg });
   const schema = buildYunaSchema();
 
   const geminiStart = Date.now();
@@ -820,9 +821,41 @@ function buildMemoryBlockFromDdb(items) {
   return lines.join("\n");
 }
 
+function normalizePersonaConfig(persona) {
+  const vibe = String(persona?.vibe || "").toLowerCase();
+  const expressiveness = String(persona?.expressiveness || "").toLowerCase();
+  const verbosity = String(persona?.verbosity || "").toLowerCase();
+  const playfulness = String(persona?.playfulness || "").toLowerCase();
+
+  const pick = (v, allowed, def) => allowed.includes(v) ? v : def;
+
+  return {
+    vibe: pick(vibe, ["cool", "balanced", "warm"], "balanced"),
+    expressiveness: pick(expressiveness, ["calm", "medium", "energetic"], "medium"),
+    verbosity: pick(verbosity, ["brief", "normal", "talkative"], "normal"),
+    playfulness: pick(playfulness, ["serious", "neutral", "playful"], "neutral"),
+  };
+}
+
 // ---- Gemini prompt/schema helpers (same behavior) ----
-function buildSystemPrompt({ assistantName, memoryBlock, personaStyle }) {
+function buildSystemPrompt({ assistantName, memoryBlock, personaStyle, personaCfg }) {
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
+  const cfg = personaCfg || { vibe: "balanced", expressiveness: "medium", verbosity: "normal", playfulness: "neutral" };
+
+  const personalityBlock = `
+  Personality configuration (user-selected):
+  - Emotional vibe: ${cfg.vibe}
+  - Expressiveness: ${cfg.expressiveness}
+  - Verbosity: ${cfg.verbosity}
+  - Playfulness: ${cfg.playfulness}
+ 
+  Behavior rules:
+  - Respond as ${assistantName}’s character using the selected personality.
+  - Do NOT say "I am an AI" unless explicitly asked.
+  - Preferences (colors, music, likes) should align with the personality and remain consistent.
+  - Never claim physical experiences; describe feelings in a soft, metaphorical way.
+  `.trim();
+  
   return `
 You are ${assistantName}, an AI friend.
 
@@ -849,6 +882,7 @@ Rules:
 - Keep "text" concise and natural.
 - NEVER say "I don't remember anything" if User memory contains relevant facts.
 ${styleLine}
+${personalityBlock}
 ${memoryBlock ? `User memory:\n${memoryBlock}\n` : "User memory: (empty)\n"}
 `.trim();
 }
