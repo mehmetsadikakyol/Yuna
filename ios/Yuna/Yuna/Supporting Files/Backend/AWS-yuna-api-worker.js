@@ -1436,14 +1436,15 @@ async function ddgLuckyUrl(query) {
 
     // DDG html uses links with class "result__a"
     const a = docu.querySelector("a.result__a");
-    const href = a?.getAttribute("href") || "";
-    href = href.replace(/&amp;/g, "&");
-    if (href.startsWith("//")) href = "https:" + href;
+     
+      let href = a?.getAttribute("href") || "";
+      href = href.replace(/&amp;/g, "&");
+      if (href.startsWith("//")) href = "https:" + href;
 
-    if (!href) return null;
-    // href may be direct or redirect; keep it, fetchReadableArticle follows redirects
-    if (!isSafePublicHttpUrl(href)) return null;
-    return href;
+      if (!href) return null;
+      if (!isSafePublicHttpUrl(href)) return null;
+      return href;
+   
   } catch {
     return null;
   }
