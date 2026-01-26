@@ -5,8 +5,6 @@ struct AvatarConfigureView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draft: YunaUserSettings = YunaIdentity.getSettings()
-
-    @State private var avatarIndex: Int = 0
     @State private var costumeIndex: Int = 0
 
     var body: some View {
@@ -44,17 +42,7 @@ struct AvatarConfigureView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
 
-                        // Avatar selector (same logic)
-                        card {
-                            sectionTitle("Avatar")
-                            selectorRow(
-                                title: currentAvatar.displayName,
-                                onPrev: { prevAvatar() },
-                                onNext: { nextAvatar() }
-                            )
-                        }
-
-                        // Costume selector (same logic)
+                        // ✅ Costume selector (avatar yok)
                         card {
                             sectionTitle("Costume")
                             selectorRow(
@@ -130,12 +118,10 @@ struct AvatarConfigureView: View {
                             draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
                             if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
 
-                            // persist avatar/costume from selectors
-                            draft.avatar = currentAvatar
+                            // ✅ persist ONLY costume (avatar main’den geliyor)
                             draft.costume = currentCostume
 
                             YunaIdentity.setSettings(draft)
-
                             dismiss()
                         } label: {
                             HStack(spacing: 10) {
@@ -149,9 +135,11 @@ struct AvatarConfigureView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 54)
                             .background(
-                                LinearGradient(colors: [.yellow, .orange, .pink],
-                                               startPoint: .leading,
-                                               endPoint: .trailing)
+                                LinearGradient(
+                                    colors: [.yellow, .orange, .pink],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
                             .cornerRadius(18)
                             .padding(.horizontal, 16)
@@ -165,7 +153,6 @@ struct AvatarConfigureView: View {
         }
         .onAppear {
             draft = YunaIdentity.getSettings()
-            avatarIndex = YunaAvatar.allCases.firstIndex(of: draft.avatar) ?? 0
             costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
         }
         .statusBarHidden(true)
@@ -173,24 +160,9 @@ struct AvatarConfigureView: View {
 
     // MARK: - Helpers
 
-    private var currentAvatar: YunaAvatar {
-        let all = YunaAvatar.allCases
-        return all[max(0, min(avatarIndex, all.count - 1))]
-    }
-
     private var currentCostume: YunaCostume {
         let all = YunaCostume.allCases
         return all[max(0, min(costumeIndex, all.count - 1))]
-    }
-
-    private func prevAvatar() {
-        let all = YunaAvatar.allCases
-        avatarIndex = (avatarIndex - 1 + all.count) % all.count
-    }
-
-    private func nextAvatar() {
-        let all = YunaAvatar.allCases
-        avatarIndex = (avatarIndex + 1) % all.count
     }
 
     private func prevCostume() {
