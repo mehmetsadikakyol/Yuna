@@ -1053,6 +1053,8 @@ final class UnityBridge: NSObject {
 
         
         // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
+        speechManager.setAwaitingUnityTTS?(true)
+        speechManager.prepareForPlayback?()
         speakInUnity(from: decoded)
         
         // ✅ SearchInternet flow
@@ -1068,25 +1070,55 @@ final class UnityBridge: NSObject {
                 isFetchingSearchFollowup = true
                 Task { [weak self] in
                     guard let self else { return }
+                   
                     do {
                         let follow = try await self.callBackendSearchInternet(
                             userMessage: message,
                             conversationId: decoded.conversationId
                         )
-                        self.pendingFollowup = follow
+
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+
+                            // Eğer ilk TTS zaten bittiyse (onUnityTTSFinished çoktan geçtiyse),
+                            // follow-up’ı HAVADA bırakma → hemen okut.
+                            if self.isAwaitingUnityTTS == false {
+                                self.speechManager.setAwaitingUnityTTS?(true)
+                                self.speechManager.prepareForPlayback?()
+                                speakInUnity(from: follow)
+                                self.autoRestartListeningAfterUnity = true
+                                self.hideHeardOverlay()
+                            } else {
+                                // İlk TTS hala sürüyorsa, eskisi gibi queue’ya koy
+                                self.pendingFollowup = follow
+                            }
+                        }
                     } catch {
-                        // Sert fallback (backend zaten benzer cümle dönebilir ama client’ta da koruyoruz)
-                        self.pendingFollowup = YunaResponse(
-                            text: "I tried to look it up online, but something went wrong. We can try again in a moment.",
-                            action: YunaAction.onlyTalk,
-                            emotion: "Neutral",
-                            speed: 1.0,
-                            conversationId: decoded.conversationId,
-                            assistantName: decoded.assistantName
-                        )
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+                            let fallback = YunaResponse(
+                                text: "I tried to look it up online, but something went wrong. We can try again in a moment.",
+                                action: YunaAction.onlyTalk,
+                                emotion: "Neutral",
+                                speed: 1.0,
+                                conversationId: decoded.conversationId,
+                                assistantName: decoded.assistantName
+                            )
+                            if self.isAwaitingUnityTTS == false {
+                                self.speechManager.setAwaitingUnityTTS?(true)
+                                self.speechManager.prepareForPlayback?()
+                                speakInUnity(from: fallback)
+                                self.autoRestartListeningAfterUnity = true
+                                self.hideHeardOverlay()
+                            } else {
+                                self.pendingFollowup = fallback
+                            }
+                        }
+
                         print("⚠️ Search follow-up error:", error)
                     }
                     self.isFetchingSearchFollowup = false
+                   
                 }
             }
         } else {
