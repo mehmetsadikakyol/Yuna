@@ -20,12 +20,7 @@ struct YunaResponse: Codable {
     let assistantName: String?
 }
 
-extension YunaIdentity {
-    static func getAssistantName() -> String {
-        // ileride UserDefaults’ta saklayıp UI’dan değiştirirsin
-        return "Yuna"
-    }
-}
+
 
 func speakInUnity(from decoded: YunaResponse) {
     let payload: [String: Any] = [
