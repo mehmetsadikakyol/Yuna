@@ -1094,6 +1094,9 @@ final class UnityBridge: NSObject {
                             userMessage: message,
                             conversationId: decoded.conversationId
                         )
+                        
+                       
+                        print("✅ SEARCH RESPONSE:", follow)
 
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
