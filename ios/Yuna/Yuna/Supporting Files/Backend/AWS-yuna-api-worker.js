@@ -800,8 +800,7 @@ app.post("/search", async (req, res) => {
   try {
     const out = await vertexGroundedAnswer({
       message,
-      timezone,
-      answerLanguage,
+      timezone
     });
 
     // (Optional) store assistant message to history (aynı kalsın)
@@ -1375,7 +1374,7 @@ Return ONLY JSON matching the schema.
 
 // =============== Search helpers (DDG + Readability) ===============
 
-function buildGroundedSearchSystem({ timezone, answerLanguage }) {
+function buildGroundedSearchSystem({ timezone }) {
   // Türkçe prompt kuralını hatırla: sistem promptlarına Türkçe bir şey yazmayalım demiştin.
   // O yüzden sistem İngilizce, ama model "user message" dilinde cevap verir.
   return `
@@ -1386,7 +1385,7 @@ use Google Search grounding to fetch current information.
 
 Rules:
 - Use Google Search tool when needed.
-- Answer in the same language as the user message (or answerLanguage if provided and consistent).
+- Answer in the same language as the user message.
 - If the question expects a number (exchange rate, price, score), include the number prominently.
 - Be concise.
 `.trim();
@@ -1409,7 +1408,7 @@ function buildGroundedResponseSchema() {
   };
 }
 
-async function vertexGroundedAnswer({ message, timezone, answerLanguage }) {
+async function vertexGroundedAnswer({ message, timezone }) {
   if (!GCP_PROJECT) throw new Error("Missing GOOGLE_CLOUD_PROJECT");
   const token = await getAccessToken();
 
@@ -1418,7 +1417,7 @@ async function vertexGroundedAnswer({ message, timezone, answerLanguage }) {
     `/locations/${encodeURIComponent(GCP_LOCATION)}` +
     `/publishers/google/models/${encodeURIComponent(VERTEX_MODEL)}:generateContent`;
 
-  const system = buildGroundedSearchSystem({ timezone, answerLanguage });
+  const system = buildGroundedSearchSystem({ timezone });
   const schema = buildGroundedResponseSchema();
 
     const payload = {

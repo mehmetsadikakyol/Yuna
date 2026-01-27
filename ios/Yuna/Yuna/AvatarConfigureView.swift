@@ -57,19 +57,20 @@ struct AvatarConfigureView: View {
                                 .padding(.top, 6)
                         }
 
-                        // Country / Language
+                        // Language (Country removed)
                         card {
-                            sectionTitle("Search")
-                            PickerRow(title: "Country", selection: $draft.resultsCountry) {
-                                ForEach(YunaCountry.allCases) { c in
-                                    Text(c.displayName).tag(c)
-                                }
-                            }
+                            sectionTitle("Language")
+
                             PickerRow(title: "Language", selection: $draft.answerLanguage) {
                                 ForEach(YunaLanguage.allCases) { l in
                                     Text(l.displayName).tag(l)
                                 }
                             }
+
+                            Text("Used for speech recognition and voice features.")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.white.opacity(0.6))
+                                .padding(.top, 4)
                         }
 
                         // Name
@@ -115,13 +116,13 @@ struct AvatarConfigureView: View {
 
                         // Apply
                         Button {
-                             draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
-                               if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
+                            draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
 
-                               draft.costume = currentCostume
+                            draft.costume = currentCostume
 
-                               AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
-                               dismiss()
+                            AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
+                            dismiss()
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "crown.fill").foregroundColor(.yellow)
@@ -147,12 +148,11 @@ struct AvatarConfigureView: View {
             }
         }
         .onAppear {
-            // ✅ Load from repo
             repo.bootstrap(numberOfAvatars: numberOfAvatars)
-            
+
             let avatarId = AvatarConfigRepo.shared.getSelectedAvatarId()
-               draft = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
-               costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
+            draft = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
+            costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
         }
         .statusBarHidden(true)
     }

@@ -953,11 +953,7 @@ final class UnityBridge: NSObject {
         var body: [String: Any] = [
             "userId": userId,
             "message": userMessage,
-            "locale": Locale.current.identifier,
             "timezone": TimeZone.current.identifier,
-            
-            "resultsCountry": activeAvatarConfig.resultsCountry.rawValue,
-            "answerLanguage": activeAvatarConfig.answerLanguage.rawValue
         ]
         if let cid = conversationId, !cid.isEmpty {
             body["conversationId"] = cid
@@ -1029,14 +1025,6 @@ final class UnityBridge: NSObject {
             "userId": userId,
             "message": message,
             "persona": persona,
-            
-            // ✅ avatar bazlı ayarlar
-            "resultsCountry": activeAvatarConfig.resultsCountry.rawValue,
-            "answerLanguage": activeAvatarConfig.answerLanguage.rawValue,
-
-            
-            // isteğe bağlı meta
-            "locale": Locale.current.identifier,
             "timezone": TimeZone.current.identifier
         ]
         
