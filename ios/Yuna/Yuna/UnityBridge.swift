@@ -238,6 +238,20 @@ final class UnityBridge: NSObject {
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
     
+    private let numberOfAvatars = 2 // release’te 2. Sonra 4 yaparsın.
+
+    private var activeAvatarId: Int {
+        AvatarConfigRepo.shared.getSelectedAvatarId()
+    }
+
+    private var activeAvatarConfig: AvatarConfig {
+        AvatarConfigRepo.shared.getConfig(avatarId: activeAvatarId, numberOfAvatars: numberOfAvatars)
+    }
+    
+    public func setActiveAvatarId(_ avatarId: Int) {
+        AvatarConfigRepo.shared.setSelectedAvatarId(avatarId)
+    }
+    
     // ✅ Speech manager (all STT logic moved there)
     private lazy var speechManager: SpeechManager = {
         let sm = SpeechManager(
@@ -988,11 +1002,15 @@ final class UnityBridge: NSObject {
             forHTTPHeaderField: "Authorization"
         )
         
-        let cfg = YunaIdentity.getPersonaConfig()
+        let cfg = activeAvatarConfig.persona
 
         var persona: [String: Any] = [
-            "assistantName": YunaIdentity.getAssistantName()
+            "assistantName": activeAvatarConfig.assistantName
         ]
+
+        for (k, v) in cfg.asPayload() {
+            persona[k] = v
+        }
 
         // İstersen style da ekle (opsiyonel)
         if let style = (UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -1000,10 +1018,7 @@ final class UnityBridge: NSObject {
             persona["style"] = String(style.prefix(120))
         }
 
-        // Slider config injection
-        for (k, v) in cfg.asPayload() {
-            persona[k] = v
-        }
+       
         
         // ✅ Worker artık history’yi DB’den çekiyor.
         // history alanını göndermesen de olur. Şimdilik göndermiyorum.
@@ -1011,6 +1026,11 @@ final class UnityBridge: NSObject {
             "userId": userId,
             "message": message,
             "persona": persona,
+            
+            // ✅ avatar bazlı ayarlar
+            "resultsCountry": activeAvatarConfig.resultsCountry.rawValue,
+            "answerLanguage": activeAvatarConfig.answerLanguage.rawValue,
+
             
             // isteğe bağlı meta
             "locale": Locale.current.identifier,

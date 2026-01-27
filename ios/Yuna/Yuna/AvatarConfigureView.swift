@@ -4,8 +4,13 @@ struct AvatarConfigureView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
-    @State private var draft: YunaUserSettings = YunaIdentity.getSettings()
+    let avatarId: Int
+    let numberOfAvatars: Int
+
+    @State private var draft: AvatarConfig = .default
     @State private var costumeIndex: Int = 0
+
+    private let repo = AvatarConfigRepo.shared
 
     var body: some View {
         ZStack {
@@ -15,9 +20,7 @@ struct AvatarConfigureView: View {
 
                 // Header
                 HStack {
-                    Button {
-                        dismiss()
-                    } label: {
+                    Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
                             .foregroundColor(.white)
                             .padding(12)
@@ -32,8 +35,6 @@ struct AvatarConfigureView: View {
                         .font(.system(size: 18, weight: .bold))
 
                     Spacer()
-
-                    // spacer to balance
                     Color.clear.frame(width: 44, height: 44)
                 }
                 .padding(.horizontal, 16)
@@ -42,7 +43,7 @@ struct AvatarConfigureView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
 
-                        // ✅ Costume selector (avatar yok)
+                        // Costume
                         card {
                             sectionTitle("Costume")
                             selectorRow(
@@ -112,22 +113,18 @@ struct AvatarConfigureView: View {
                             }
                         }
 
-                        // Apply (pro icon)
+                        // Apply
                         Button {
-                            // normalize
-                            draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
+                             draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
+                               if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
 
-                            // ✅ persist ONLY costume (avatar main’den geliyor)
-                            draft.costume = currentCostume
+                               draft.costume = currentCostume
 
-                            YunaIdentity.setSettings(draft)
-                            dismiss()
+                               AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
+                               dismiss()
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: "crown.fill")
-                                    .foregroundColor(.yellow)
-
+                                Image(systemName: "crown.fill").foregroundColor(.yellow)
                                 Text("Apply")
                                     .font(.system(size: 16, weight: .bold))
                                     .foregroundColor(.black)
@@ -135,11 +132,9 @@ struct AvatarConfigureView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 54)
                             .background(
-                                LinearGradient(
-                                    colors: [.yellow, .orange, .pink],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
+                                LinearGradient(colors: [.yellow, .orange, .pink],
+                                               startPoint: .leading,
+                                               endPoint: .trailing)
                             )
                             .cornerRadius(18)
                             .padding(.horizontal, 16)
@@ -152,8 +147,12 @@ struct AvatarConfigureView: View {
             }
         }
         .onAppear {
-            draft = YunaIdentity.getSettings()
-            costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
+            // ✅ Load from repo
+            repo.bootstrap(numberOfAvatars: numberOfAvatars)
+            
+            let avatarId = AvatarConfigRepo.shared.getSelectedAvatarId()
+               draft = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
+               costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
         }
         .statusBarHidden(true)
     }
@@ -177,17 +176,15 @@ struct AvatarConfigureView: View {
 
     @ViewBuilder
     private func card(@ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            content()
-        }
-        .padding(14)
-        .background(Color.white.opacity(0.08))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        )
-        .cornerRadius(18)
-        .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: 10) { content() }
+            .padding(14)
+            .background(Color.white.opacity(0.08))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+            )
+            .cornerRadius(18)
+            .padding(.horizontal, 16)
     }
 
     private func sectionTitle(_ t: String) -> some View {
@@ -238,11 +235,9 @@ private struct PickerRow<T: Hashable, Content: View>: View {
                 .foregroundColor(.white.opacity(0.85))
                 .font(.system(size: 14, weight: .semibold))
             Spacer()
-            Picker("", selection: $selection) {
-                content()
-            }
-            .pickerStyle(.menu)
-            .tint(.white)
+            Picker("", selection: $selection) { content() }
+                .pickerStyle(.menu)
+                .tint(.white)
         }
         .padding(.top, 6)
     }

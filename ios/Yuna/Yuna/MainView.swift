@@ -148,6 +148,7 @@ struct MainView: View {
                     settings.avatar = currentAvatar
                     YunaIdentity.setSettings(settings)
 
+                    UnityBridge.shared.setActiveAvatarId(avatarIndex) // senin mainview’deki state’in
                     UnityBridge.shared.showUnity()
                 } label: {
                     Text("Start")
@@ -197,7 +198,7 @@ struct MainView: View {
             SettingsView().environmentObject(appState)
         }
         .fullScreenCover(isPresented: $showConfigure) {
-            AvatarConfigureView()
+            AvatarConfigureView(avatarId: 0, numberOfAvatars: 2)
                 .environmentObject(appState)
         }
     }
