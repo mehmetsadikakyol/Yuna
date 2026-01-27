@@ -37,32 +37,6 @@ enum YunaCostume: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-/// Basit country listesi (istersen büyütürüz)
-enum YunaCountry: String, CaseIterable, Codable, Identifiable {
-    case auto
-    case TR
-    case US
-    case DE
-    case GB
-    case FR
-    case ES
-    case IT
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .auto: return "Auto"
-        case .TR: return "Turkey"
-        case .US: return "United States"
-        case .DE: return "Germany"
-        case .GB: return "United Kingdom"
-        case .FR: return "France"
-        case .ES: return "Spain"
-        case .IT: return "Italy"
-        }
-    }
-}
 
 /// Cevap dili (UI dilinden ayrı)
 enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
@@ -93,7 +67,6 @@ struct YunaUserSettings: Codable, Equatable {
     var avatar: YunaAvatar
     var costume: YunaCostume
 
-    var resultsCountry: YunaCountry
     var answerLanguage: YunaLanguage
 
     var assistantName: String
@@ -103,7 +76,6 @@ struct YunaUserSettings: Codable, Equatable {
     static let `default` = YunaUserSettings(
         avatar: .yunaClassic,
         costume: .defaultOutfit,
-        resultsCountry: .auto,
         answerLanguage: .auto,
         assistantName: "Yuna",
         persona: .default

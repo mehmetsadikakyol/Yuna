@@ -47,11 +47,6 @@ extension YunaIdentity {
         setSettings(s)
     }
 
-    static func setCountry(_ c: YunaCountry) {
-        var s = getSettings()
-        s.resultsCountry = c
-        setSettings(s)
-    }
 
     static func setLanguage(_ l: YunaLanguage) {
         var s = getSettings()

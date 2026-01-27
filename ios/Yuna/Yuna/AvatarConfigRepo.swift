@@ -4,14 +4,12 @@ import Foundation
 // Avatar başına saklanacak veri
 struct AvatarConfig: Codable, Equatable {
     var assistantName: String
-    var resultsCountry: YunaCountry
     var answerLanguage: YunaLanguage
     var persona: YunaPersonaConfig
     var costume: YunaCostume   // Unity tarafında kullanacaksın; backend'e gitmez
 
     static let `default` = AvatarConfig(
         assistantName: "Yuna",
-        resultsCountry: .TR,     // sende hangi case varsa ona göre değiştir
         answerLanguage: .tr,    // sende hangi case varsa ona göre değiştir
         persona: .default,
         costume: .defaultOutfit     // sende hangi case varsa ona göre değiştir
