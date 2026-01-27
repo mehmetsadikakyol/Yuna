@@ -954,7 +954,10 @@ final class UnityBridge: NSObject {
             "userId": userId,
             "message": userMessage,
             "locale": Locale.current.identifier,
-            "timezone": TimeZone.current.identifier
+            "timezone": TimeZone.current.identifier,
+            
+            "resultsCountry": activeAvatarConfig.resultsCountry.rawValue,
+            "answerLanguage": activeAvatarConfig.answerLanguage.rawValue
         ]
         if let cid = conversationId, !cid.isEmpty {
             body["conversationId"] = cid

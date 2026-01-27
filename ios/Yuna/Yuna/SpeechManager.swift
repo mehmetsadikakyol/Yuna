@@ -46,8 +46,10 @@ final class SpeechManager {
         self.maxUtterance = maxUtterance
         self.minSecondsBetweenFinalSends = minSecondsBetweenFinalSends
         self.speechRecognizer = SFSpeechRecognizer(locale: locale)
+    
     }
 
+   
     // MARK: - Public API
 
     func setUserMuted(_ muted: Bool) {
@@ -112,10 +114,11 @@ final class SpeechManager {
 
     func configureAudioSessionForRecording() throws {
         let s = AVAudioSession.sharedInstance()
-        try s.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+        try s.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .mixWithOthers])
         try s.overrideOutputAudioPort(.speaker)
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
+   
 
     func configureAudioSessionForPlayback() throws {
         let s = AVAudioSession.sharedInstance()
