@@ -66,6 +66,8 @@ const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multiling
 // ---- Auth ----
 const APP_AUTH_TOKEN = process.env.APP_AUTH_TOKEN || "";
 
+
+
 // ---- Dynamo clients ----
 const ddb = new DynamoDBClient({ region: REGION });
 const doc = DynamoDBDocumentClient.from(ddb, {
@@ -89,6 +91,36 @@ const MEMORY_KEYS = [
 const MERGE_KEYS = new Set(["likes","dislikes","hobby","projects","favorites"]);
 
 const MEMORY_KEY_SET = new Set(MEMORY_KEYS);
+
+let authClient = null;
+
+function loadGcpCredentialsFromEnvSafe() {
+  const raw = process.env.GCP_SA_JSON || "";
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function getAuthClient() {
+  if (authClient) return authClient;
+
+  const creds = loadGcpCredentialsFromEnvSafe();
+  if (!creds) throw new Error("Missing or invalid GCP_SA_JSON");
+
+  authClient = new GoogleAuth({
+    credentials: creds,
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+  });
+
+  return authClient;
+}
+
+async function getAccessToken() {
+  const client = await getAuthClient().getClient();
+  const tokenResponse = await client.getAccessToken();
+  const token = tokenResponse?.token || tokenResponse;
+  if (!token) throw new Error("Missing GCP access token");
+  return token;
+}
 
 // --------------------
 // Health
@@ -821,8 +853,8 @@ app.post("/search", async (req, res) => {
   } catch (e) {
     console.warn("[/search] grounded error:", errText(e));
     return res.json({
-      text: errText(e),
-      //text: "I tried to look it up online, but something went wrong.",
+      //text: errText(e),
+      text: "I tried to look it up online, but something went wrong.",
       action: "OnlyTalk",
       emotion: "Neutral",
       speed: 1.0,
@@ -946,8 +978,9 @@ function buildSystemPrompt({ assistantName, memoryBlock, personaStyle, personaCf
     C) The user provides a URL and asks to summarize/verify it.
   - If the user question can be answered from general knowledge (definitions, how-to, advice, explanations), DO NOT use SearchInternet.
   - When you choose action="SearchInternet":
-    - "text" must be a short acknowledgement only (1-2 sentences), like: "I’m checking online right now — I’ll summarize it and tell you in a moment."
-    - Do NOT include any factual claims that would require browsing (no invented weather/news).
+    - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
+    - It should briefly indicate that you are searching/checking online.
+    - Do NOT include any factual information or results.
     - emotion must be "Neutral" or "Calm". speed around 1.0.
   `.trim();
     
@@ -1361,22 +1394,6 @@ Return ONLY JSON matching the schema.
 
 // =============== Search helpers (DDG + Readability) ===============
 
-
-
-
-const authClient = new GoogleAuth({
-  credentials: loadGcpCredentialsFromEnv(),
-  scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-});
-
-async function getAccessToken() {
-  const client = await authClient.getClient();
-  const tokenResponse = await client.getAccessToken();
-  const token = tokenResponse?.token || tokenResponse;
-  if (!token) throw new Error("Missing GCP access token");
-  return token;
-}
-
 function buildGroundedSearchSystem({ locale, timezone, answerLanguage }) {
   // Türkçe prompt kuralını hatırla: sistem promptlarına Türkçe bir şey yazmayalım demiştin.
   // O yüzden sistem İngilizce, ama model "user message" dilinde cevap verir.
@@ -1429,8 +1446,6 @@ async function vertexGroundedAnswer({ message, locale, timezone, answerLanguage 
 
       // ✅ camelCase
       generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: schema,
         temperature: 0.2,
         topP: 0.9,
         maxOutputTokens: 240,
@@ -1458,26 +1473,15 @@ async function vertexGroundedAnswer({ message, locale, timezone, answerLanguage 
     throw new Error(`Vertex error HTTP ${r.status}: ${msg}`);
   }
 
-  const parts = data?.candidates?.[0]?.content?.parts;
-  const text = Array.isArray(parts) ? String(parts.map(p => p?.text || "").join("")).trim() : "";
-  const obj = safeParseJson(text);
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const text = Array.isArray(parts) ? String(parts.map(p => p?.text || "").join("")).trim() : "";
 
-  // Fallback: schema bozulursa bile /search kırılmasın
-  if (obj && typeof obj.text === "string" && obj.text.trim()) {
     return {
-      text: obj.text.trim(),
+      text: text || "I searched online but couldn’t extract a reliable answer.",
       action: "OnlyTalk",
       emotion: "Neutral",
       speed: 1.0,
     };
-  }
-
-  return {
-    text: "I searched online but couldn’t extract a reliable answer.",
-    action: "OnlyTalk",
-    emotion: "Neutral",
-    speed: 1.0,
-  };
 }
 
 function localeFromResultsCountry(rc) {
@@ -1489,16 +1493,4 @@ function localeFromResultsCountry(rc) {
   if (v === "GB") return "en-GB";
   if (v === "US") return "en-US";
   return "en-US";
-}
-
-function loadGcpCredentialsFromEnv() {
-  const raw = process.env.GCP_SA_JSON || "";
-  if (!raw) throw new Error("Missing GCP_SA_JSON (service account JSON) env var");
-
-  try {
-    // ECS Secrets -> env var içine JSON value koyar
-    return JSON.parse(raw);
-  } catch (e) {
-    throw new Error("GCP_SA_JSON is not valid JSON");
-  }
 }
