@@ -275,7 +275,7 @@ final class UnityBridge: NSObject {
             self?.setMicUI(listening: listening)
         }
         sm.showHeardOverlay = { [weak self] text in
-            self?.showHeardOverlay(text)
+            self?.showHeardOverlay(text, 4.0)
         }
         sm.hideHeardOverlay = { [weak self] in
             self?.hideHeardOverlay()
@@ -770,7 +770,7 @@ final class UnityBridge: NSObject {
             self.resetConversation()
 
             // opsiyonel: kullanıcıya küçük bir feedback ver
-            self.showHeardOverlay("✅ New chat started")
+            self.showHeardOverlay("✅ New chat started", 4.0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.hideHeardOverlay()
             }
@@ -786,7 +786,7 @@ final class UnityBridge: NSObject {
     
     // MARK: - Heard overlay
     
-    private func showHeardOverlay(_ text: String) {
+    private func showHeardOverlay(_ text: String, _ duration:Double) {
         DispatchQueue.main.async {
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
@@ -797,7 +797,7 @@ final class UnityBridge: NSObject {
             v.isHidden = false
             UIView.animate(withDuration: 0.18) { v.alpha = 1 }
             
-            self.heardHideTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: false) { [weak self] _ in
+            self.heardHideTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
                 self?.hideHeardOverlay()
             }
             if let t = self.heardHideTimer {
@@ -1069,7 +1069,7 @@ final class UnityBridge: NSObject {
             autoRestartListeningAfterUnity = false
 
             // UI feedback istersen
-            showHeardOverlay("🔎 Searching…")
+            showHeardOverlay("🔎 Searching…", 10.0)
 
             // Aynı anda follow-up’ı çek
             if !isFetchingSearchFollowup {

@@ -101,7 +101,7 @@ final class SpeechManager {
 
     func onUnityTTSFinished(autoRestart: Bool) {
         setAwaitingUnityTTS?(false)
-        hideHeardOverlay?()
+        //hideHeardOverlay?()
 
         if autoRestart && !userMutedListening {
             Task { await startListeningFlow() }
