@@ -177,13 +177,6 @@ app.post("/chat", async (req, res) => {
   const input = req.body || {};
   const userId = typeof input.userId === "string" ? input.userId.trim() : "";
   const message = typeof input.message === "string" ? input.message.trim() : "";
-  const resultsCountry = typeof input.resultsCountry === "string"
-      ? input.resultsCountry.trim().slice(0, 8)
-      : "";
-
-  const answerLanguage = typeof input.answerLanguage === "string"
-      ? input.answerLanguage.trim().slice(0, 8)
-      : "";
 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
@@ -200,12 +193,7 @@ app.post("/chat", async (req, res) => {
     created_at: now,
     last_seen_at: now,
     display_name: typeof input.displayName === "string" ? input.displayName.trim().slice(0, 80) : undefined,
-    locale: typeof input.locale === "string" ? input.locale.trim().slice(0, 20) : undefined,
-    timezone: typeof input.timezone === "string" ? input.timezone.trim().slice(0, 32) : undefined,
-     
-    // ✅ avatar bazlı tercihleri sakla (opsiyonel ama iyi)
-    results_country: resultsCountry || undefined,
-    answer_language: answerLanguage || undefined,
+    timezone: typeof input.timezone === "string" ? input.timezone.trim().slice(0, 32) : undefined
   };
 
   try {
@@ -692,7 +680,7 @@ app.post("/tts", async (req, res) => {
 
 // --------------------
 // Memorywrite (async, idempotent, rate-limited, eviction)
-// - Accepts: { userId, message, eventId, conversationId?, createdAt?, displayName?, locale?, timezone? }
+// - Accepts: { userId, message, eventId, conversationId?, createdAt?, displayName?, timezone? }
 // - Returns quickly: 202 Accepted
 // --------------------
 app.post("/memorywrite", async (req, res) => {
@@ -741,7 +729,6 @@ app.post("/memorywrite", async (req, res) => {
       const extracted = await geminiExtractMemory({
         userMessage: message,
         displayName: typeof input.displayName === "string" ? input.displayName.trim().slice(0, 80) : "",
-        locale: typeof input.locale === "string" ? input.locale.trim().slice(0, 32) : "",
         timezone: typeof input.timezone === "string" ? input.timezone.trim().slice(0, 64) : "",
       });
 
@@ -804,11 +791,7 @@ app.post("/search", async (req, res) => {
   const message = typeof input.message === "string" ? input.message.trim() : "";
   const timezone = typeof input.timezone === "string" ? input.timezone.trim().slice(0, 64) : "";
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
-  const resultsCountry = typeof input.resultsCountry === "string" ? input.resultsCountry.trim().slice(0, 8) : "";
-  const answerLanguage = typeof input.answerLanguage === "string" ? input.answerLanguage.trim().slice(0, 8) : "";
-
-  const locale = localeFromResultsCountry(resultsCountry);
-
+ 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
 
@@ -817,7 +800,6 @@ app.post("/search", async (req, res) => {
   try {
     const out = await vertexGroundedAnswer({
       message,
-      locale,
       timezone,
       answerLanguage,
     });
@@ -1177,7 +1159,7 @@ function emotionToStability(emotion) {
   }
 
   // (1) Gemini extractor (fast + strict JSON schema)
-  async function geminiExtractMemory({ userMessage, displayName, locale, timezone }) {
+  async function geminiExtractMemory({ userMessage, displayName, timezone }) {
     const schema = {
       type: "OBJECT",
       properties: {
@@ -1250,7 +1232,6 @@ Return ONLY JSON matching the schema.
     const contentText =
       `User message: ${userMessage}\n` +
       (displayName ? `displayName: ${displayName}\n` : "") +
-      (locale ? `locale: ${locale}\n` : "") +
       (timezone ? `timezone: ${timezone}\n` : "");
 
     const payload = {
@@ -1394,7 +1375,7 @@ Return ONLY JSON matching the schema.
 
 // =============== Search helpers (DDG + Readability) ===============
 
-function buildGroundedSearchSystem({ locale, timezone, answerLanguage }) {
+function buildGroundedSearchSystem({ timezone, answerLanguage }) {
   // Türkçe prompt kuralını hatırla: sistem promptlarına Türkçe bir şey yazmayalım demiştin.
   // O yüzden sistem İngilizce, ama model "user message" dilinde cevap verir.
   return `
@@ -1428,7 +1409,7 @@ function buildGroundedResponseSchema() {
   };
 }
 
-async function vertexGroundedAnswer({ message, locale, timezone, answerLanguage }) {
+async function vertexGroundedAnswer({ message, timezone, answerLanguage }) {
   if (!GCP_PROJECT) throw new Error("Missing GOOGLE_CLOUD_PROJECT");
   const token = await getAccessToken();
 
@@ -1437,7 +1418,7 @@ async function vertexGroundedAnswer({ message, locale, timezone, answerLanguage 
     `/locations/${encodeURIComponent(GCP_LOCATION)}` +
     `/publishers/google/models/${encodeURIComponent(VERTEX_MODEL)}:generateContent`;
 
-  const system = buildGroundedSearchSystem({ locale, timezone, answerLanguage });
+  const system = buildGroundedSearchSystem({ timezone, answerLanguage });
   const schema = buildGroundedResponseSchema();
 
     const payload = {
@@ -1484,13 +1465,4 @@ async function vertexGroundedAnswer({ message, locale, timezone, answerLanguage 
     };
 }
 
-function localeFromResultsCountry(rc) {
-  const v = String(rc || "").toUpperCase();
-  if (!v) return "en-US";
-  if (v === "TR") return "tr-TR";
-  if (v === "DE") return "de-DE";
-  if (v === "FR") return "fr-FR";
-  if (v === "GB") return "en-GB";
-  if (v === "US") return "en-US";
-  return "en-US";
-}
+
