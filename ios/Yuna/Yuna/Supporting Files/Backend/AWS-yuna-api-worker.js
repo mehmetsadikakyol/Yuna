@@ -1198,18 +1198,26 @@ Keys allowed:
 - favorites
 - communication_style
 
+CRITICAL NAME RULE (NON-NEGOTIABLE):
+
+You MUST update the user's name ONLY if the user explicitly and unambiguously declares it
+as their name in a clear self-identification statement.
+
+IMPORTANT:
+- If there is ANY ambiguity, you MUST NOT extract or update a name.
+- If the user already has a stored name, you must be EVEN MORE CONSERVATIVE.
+- Never guess, infer, or assume a name.
+- When unsure, return NO "name" memory at all.
+
+If the user wants to change their name, they will state it clearly.
+                
+                
 Rules:
 - Store ONLY durable facts that are likely to still be true in weeks/months.
 - Do NOT store one-time/temporary details (today’s mood, this specific moment, short-lived plans).
 - Do NOT paraphrase long stories; store a short compact memory (max 200 chars).
 - Do NOT invent. If unsure, return an empty list.
 - If the user states a preference about how they want the assistant to respond (e.g., "be brief", "be direct", "speak Turkish"), store it as communication_style.
-                
-Name-specific strict rule:
-- Treat a name as valid ONLY if the user explicitly declares it as a name.
-- Adjectives, moods, or replies to greetings are NEVER names.
-- "I'm great", "I'm fine", "I'm ok/okay", "all good", "doing well", "not bad", "good today", "feeling good" MUST be ignored for name extraction.
-- When unsure, return no "name" memory.
 
 Key guidance:
 - name: user's preferred name if explicitly stated.
