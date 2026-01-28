@@ -4,9 +4,20 @@ import AVFoundation
 
 final class SpeechManager {
 
-    // MARK: - Config
-    private let silenceTimeout: TimeInterval
+    // MARK: - Config (tunable)
+    /// UI text update throttle (partial results). 0 = update every change.
+    private let uiUpdateDebounce: TimeInterval
+
+    /// Soft silence window: user may pause briefly; DO NOT finalize here.
+    private let softSilenceWindow: TimeInterval
+
+    /// Hard silence window: finalize + send after this much silence since last speech activity.
+    private let hardSilenceWindow: TimeInterval
+
+    /// Max time to keep one utterance open.
     private let maxUtterance: TimeInterval
+
+    /// Prevent back-to-back sends too frequently (your existing guard).
     private let minSecondsBetweenFinalSends: TimeInterval
 
     // MARK: - Dependencies (UnityBridge’e bağlanmak için)
@@ -14,6 +25,7 @@ final class SpeechManager {
     var setAwaitingUnityTTS: ((Bool) -> Void)?
 
     var setMicUI: ((Bool) -> Void)?
+    /// UI overlay: in this version it's used BOTH for live partial updates and final.
     var showHeardOverlay: ((String) -> Void)?
     var hideHeardOverlay: (() -> Void)?
     var prepareForPlayback: (() -> Void)?
@@ -25,31 +37,42 @@ final class SpeechManager {
     private var hasDetectedSpeech = false
     private var speechStartedAt: Date?
     private var sttMonitorTimer: Timer?
+
     private var lastSpeechActivityAt: Date = .distantPast
     private var lastPartialText: String = ""
+
+    /// Last time we actually updated the UI overlay (for debounce).
+    private var lastUIUpdateAt: Date = .distantPast
+
     private var isStoppingGracefully = false
+    private var didFinalizeCurrentUtterance = false
 
     private let audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let speechRecognizer: SFSpeechRecognizer?
+
     private var isListening = false
     public var lastFinalTextAt: Date = .distantPast
 
     init(
         locale: Locale = Locale(identifier: "en-US"),
-        silenceTimeout: TimeInterval = 1.1,
+
+        // ✅ Tunables you asked for:
+        uiUpdateDebounce: TimeInterval = 0.05,      // UI Update Time (very fast)
+        softSilenceWindow: TimeInterval = 1.1,      // Soft Silence Window (do NOT send)
+        hardSilenceWindow: TimeInterval = 2.2,      // Hard Silence Window (send)
         maxUtterance: TimeInterval = 15.0,
         minSecondsBetweenFinalSends: TimeInterval = 1.2
     ) {
-        self.silenceTimeout = silenceTimeout
+        self.uiUpdateDebounce = uiUpdateDebounce
+        self.softSilenceWindow = softSilenceWindow
+        self.hardSilenceWindow = hardSilenceWindow
         self.maxUtterance = maxUtterance
         self.minSecondsBetweenFinalSends = minSecondsBetweenFinalSends
         self.speechRecognizer = SFSpeechRecognizer(locale: locale)
-    
     }
 
-   
     // MARK: - Public API
 
     func setUserMuted(_ muted: Bool) {
@@ -57,7 +80,6 @@ final class SpeechManager {
     }
 
     func getUserMuted() -> Bool { userMutedListening }
-
     func getIsListening() -> Bool { isListening }
 
     func autoStartListeningIfPermitted() {
@@ -81,9 +103,7 @@ final class SpeechManager {
     }
 
     func toggleMic() {
-        if isAwaitingUnityTTS?() == true {
-            return
-        }
+        if isAwaitingUnityTTS?() == true { return }
 
         if isListening {
             userMutedListening = true
@@ -101,7 +121,6 @@ final class SpeechManager {
 
     func onUnityTTSFinished(autoRestart: Bool) {
         setAwaitingUnityTTS?(false)
-        //hideHeardOverlay?()
 
         if autoRestart && !userMutedListening {
             Task { await startListeningFlow() }
@@ -111,6 +130,7 @@ final class SpeechManager {
     }
 
     // MARK: - Audio session
+    // ❗ DO NOT CHANGE these (per your request)
 
     func configureAudioSessionForRecording() throws {
         let s = AVAudioSession.sharedInstance()
@@ -118,7 +138,6 @@ final class SpeechManager {
         try s.overrideOutputAudioPort(.speaker)
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
-   
 
     func configureAudioSessionForPlayback() throws {
         let s = AVAudioSession.sharedInstance()
@@ -161,11 +180,15 @@ final class SpeechManager {
         recognitionTask?.cancel()
         recognitionTask = nil
 
+        // reset state
         hasDetectedSpeech = false
+        didFinalizeCurrentUtterance = false
         speechStartedAt = nil
         lastSpeechActivityAt = .distantPast
         lastPartialText = ""
+        lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
+
         startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
@@ -196,8 +219,11 @@ final class SpeechManager {
             guard let self else { return }
 
             if let error {
-                print("❌ STT error:", error)
-                self.stopListening()
+                // If we already finalized (hard silence) we don't want random STT errors to cause extra actions.
+                if !self.didFinalizeCurrentUtterance {
+                    print("❌ STT error:", error)
+                    self.stopListening()
+                }
                 return
             }
 
@@ -206,37 +232,42 @@ final class SpeechManager {
             let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
             if text.isEmpty { return }
 
+            // Update "speech activity" only when text actually changes.
             if text != self.lastPartialText {
                 self.lastPartialText = text
 
                 let now = Date()
-
                 if !self.hasDetectedSpeech {
                     self.hasDetectedSpeech = true
                     self.speechStartedAt = now
-                    self.lastSpeechActivityAt = now
-                } else {
-                    self.lastSpeechActivityAt = now
                 }
+                self.lastSpeechActivityAt = now
+
+                // ✅ UI updates fast, but optionally debounced
+                self.maybeUpdateHeardOverlay(now: now, text: text)
             }
 
-            if result.isFinal {
-                self.stopSTTMonitorTimer()
-                self.finishListeningCleanup(cancelTask: false)
-
-                self.showHeardOverlay?(text)
-
-                self.setAwaitingUnityTTS?(true)
-                self.prepareForPlayback?()
-
-                let now = Date()
-                if now.timeIntervalSince(self.lastFinalTextAt) >= self.minSecondsBetweenFinalSends {
-                    self.lastFinalTextAt = now
-                    self.sendChatToBackend?(text)
-                }
-            }
+            // ✅ IMPORTANT:
+            // Do NOT immediately send on result.isFinal.
+            // We finalize based on our silence windows to allow natural pauses.
+            // (STT "final" often arrives early/late depending on endAudio.)
         }
     }
+
+    private func maybeUpdateHeardOverlay(now: Date, text: String) {
+        if uiUpdateDebounce <= 0 {
+            showHeardOverlay?(text)
+            lastUIUpdateAt = now
+            return
+        }
+
+        if now.timeIntervalSince(lastUIUpdateAt) >= uiUpdateDebounce {
+            showHeardOverlay?(text)
+            lastUIUpdateAt = now
+        }
+    }
+
+    // MARK: - Timer (Soft vs Hard silence)
 
     public func startSTTMonitorTimer() {
         stopSTTMonitorTimer()
@@ -247,16 +278,26 @@ final class SpeechManager {
             guard !self.isStoppingGracefully else { return }
 
             let now = Date()
-
             guard self.hasDetectedSpeech else { return }
+            guard !self.didFinalizeCurrentUtterance else { return }
 
+            // Hard cap
             if let start = self.speechStartedAt, now.timeIntervalSince(start) >= self.maxUtterance {
-                self.stopListeningGracefully()
+                self.finalizeAndSend(reason: "maxUtterance")
                 return
             }
 
-            if now.timeIntervalSince(self.lastSpeechActivityAt) >= self.silenceTimeout {
-                self.stopListeningGracefully()
+            let silence = now.timeIntervalSince(self.lastSpeechActivityAt)
+
+            // Soft silence: do nothing (just keep listening)
+            // This is where user can pause and continue naturally.
+            if silence >= self.softSilenceWindow && silence < self.hardSilenceWindow {
+                return
+            }
+
+            // Hard silence: finalize + send
+            if silence >= self.hardSilenceWindow {
+                self.finalizeAndSend(reason: "hardSilence")
                 return
             }
         }
@@ -270,6 +311,44 @@ final class SpeechManager {
         sttMonitorTimer?.invalidate()
         sttMonitorTimer = nil
     }
+
+    private func finalizeAndSend(reason: String) {
+        guard hasDetectedSpeech else { return }
+        guard !didFinalizeCurrentUtterance else { return }
+
+        didFinalizeCurrentUtterance = true
+        stopSTTMonitorTimer()
+
+        // capture best available text
+        let textToSend = lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !textToSend.isEmpty else {
+            stopListeningGracefully()
+            hideHeardOverlay?()
+            return
+        }
+
+        // Stop listening now; we already have the final aggregated transcript.
+        stopListeningGracefully()
+
+        // UI already shows aggregated text; keep it visible until we send.
+        showHeardOverlay?(textToSend)
+
+        // Now trigger playback pipeline
+        setAwaitingUnityTTS?(true)
+        prepareForPlayback?()
+
+        // Send (rate-guard)
+        let now = Date()
+        if now.timeIntervalSince(lastFinalTextAt) >= minSecondsBetweenFinalSends {
+            lastFinalTextAt = now
+            sendChatToBackend?(textToSend)
+        } else {
+            // If throttled, you can choose to keep overlay or hide; I'll keep it.
+            // print("⚠️ throttled send (\(reason))")
+        }
+    }
+
+    // MARK: - Stop / Cleanup
 
     private func stopListeningGracefully() {
         guard isListening else { return }
@@ -312,7 +391,9 @@ final class SpeechManager {
         speechStartedAt = nil
         lastSpeechActivityAt = .distantPast
         lastPartialText = ""
+        lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
+        // NOTE: didFinalizeCurrentUtterance stays as-is until next startListening().
     }
 
     private func stopListening() {
@@ -326,5 +407,7 @@ final class SpeechManager {
 
         stopSTTMonitorTimer()
         finishListeningCleanup(cancelTask: true)
+
+        hideHeardOverlay?()
     }
 }
