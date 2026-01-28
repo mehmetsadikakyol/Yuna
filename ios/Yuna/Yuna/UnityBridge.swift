@@ -1004,7 +1004,8 @@ final class UnityBridge: NSObject {
         let cfg = activeAvatarConfig.persona
 
         var persona: [String: Any] = [
-            "assistantName": activeAvatarConfig.assistantName
+            "assistantName": activeAvatarConfig.assistantName,
+            "gender": "female"   // ✅ hardcoded now
         ]
 
         for (k, v) in cfg.asPayload() {

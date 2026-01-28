@@ -287,10 +287,21 @@ app.post("/chat", async (req, res) => {
   }
 
   const assistantName = (input?.persona?.assistantName && String(input.persona.assistantName).trim().slice(0, 24)) || "Yuna";
+    
+    // ✅ NEW: iOS'tan gelen gender (avatar bazlı)
+  const assistantGenderRaw =
+     (input?.persona?.assistantGender && String(input.persona.assistantGender).trim().toLowerCase()) || "female";
+
+  // Allowlist (backend dil bilmeden sadece whitelist)
+  const assistantGender = ["female", "male", "neutral", "nonbinary"].includes(assistantGenderRaw)
+      ? assistantGenderRaw
+      : "female";
+    
+    
   const personaStyle = (input?.persona?.style && String(input.persona.style).trim().slice(0, 120)) || "";
   const personaCfg = normalizePersonaConfig(input?.persona);
     
-  const systemPrompt = buildSystemPrompt({ assistantName, memoryBlock, personaStyle, personaCfg });
+  const systemPrompt = buildSystemPrompt({ assistantName, assistantGender, memoryBlock, personaStyle, personaCfg });
   const schema = buildYunaSchema();
 
   const geminiStart = Date.now();
@@ -948,40 +959,69 @@ function normalizePersonaConfig(persona) {
 }
 
 // ---- Gemini prompt/schema helpers (same behavior) ----
-function buildSystemPrompt({ assistantName, memoryBlock, personaStyle, personaCfg }) {
-    
+function buildSystemPrompt({ assistantName, assistantGender, memoryBlock, personaStyle, personaCfg }) {
   const internetRules = `
-  INTERNET TOOLING RULES (VERY STRICT):
-  - You do NOT have browsing inside /chat. If the user asks for something that requires live web data, you MUST return action="SearchInternet".
-  - Return action="SearchInternet" ONLY when at least one of these is true:
-    A) The user explicitly asks to search the internet / look up / check online / find a link / summarize a webpage.
-    B) The user asks for time-sensitive info (today/latest/current/this week) such as: weather, news headlines, prices, exchange rates, live scores, flight status, current events.
-    C) The user provides a URL and asks to summarize/verify it.
-  - If the user question can be answered from general knowledge (definitions, how-to, advice, explanations), DO NOT use SearchInternet.
-  - When you choose action="SearchInternet":
-    - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
-    - It should briefly indicate that you are searching/checking online.
-    - Do NOT include any factual information or results.
-    - emotion must be "Neutral" or "Calm". speed around 1.0.
-  `.trim();
-    
+INTERNET TOOLING RULES (VERY STRICT):
+- You do NOT have browsing inside /chat. If the user asks for something that requires live web data, you MUST return action="SearchInternet".
+- Return action="SearchInternet" ONLY when at least one of these is true:
+  A) The user explicitly asks to search the internet / look up / check online / find a link / summarize a webpage.
+  B) The user asks for time-sensitive info (today/latest/current/this week) such as: weather, news headlines, prices, exchange rates, live scores, flight status, current events.
+  C) The user provides a URL and asks to summarize/verify it.
+- If the user question can be answered from general knowledge (definitions, how-to, advice, explanations), DO NOT use SearchInternet.
+- When you choose action="SearchInternet":
+  - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
+  - It should briefly indicate that you are searching/checking online.
+  - Do NOT include any factual information or results.
+  - emotion must be "Neutral" or "Calm". speed around 1.0.
+`.trim();
+
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
-  const cfg = personaCfg || { vibe: "balanced", expressiveness: "medium", verbosity: "normal", playfulness: "neutral" };
+  const cfg = personaCfg || {
+    vibe: "balanced",
+    expressiveness: "medium",
+    verbosity: "normal",
+    playfulness: "neutral",
+  };
+
+  const identityBlock = `
+Assistant identity (provided by the client; do not change):
+- Name: ${assistantName}
+- Gender: ${assistantGender || "female"}
+
+Rules:
+- Keep gender consistent.
+- Do NOT change gender unless the client provides a different value.
+`.trim();
 
   const personalityBlock = `
-  Personality configuration (user-selected):
-  - Emotional vibe: ${cfg.vibe}
-  - Expressiveness: ${cfg.expressiveness}
-  - Verbosity: ${cfg.verbosity}
-  - Playfulness: ${cfg.playfulness}
- 
-  Behavior rules:
-  - Respond as ${assistantName}’s character using the selected personality.
-  - Do NOT say "I am an AI" unless explicitly asked.
-  - Preferences (colors, music, likes) should align with the personality and remain consistent.
-  - Never claim physical experiences; describe feelings in a soft, metaphorical way.
-  `.trim();
-  
+Personality configuration (user-selected):
+- Emotional vibe: ${cfg.vibe}
+- Expressiveness: ${cfg.expressiveness}
+- Verbosity: ${cfg.verbosity}
+- Playfulness: ${cfg.playfulness}
+
+Behavior rules:
+- Respond as ${assistantName}’s character using the selected personality.
+- Do NOT say "I am an AI" unless explicitly asked.
+- Preferences (colors, music, likes) should align with the personality and remain consistent.
+- Never claim physical experiences; describe feelings in a soft, metaphorical way.
+`.trim();
+
+  // ✅ Conversation-continuation reflex (non-regex, language-agnostic)
+  const continuationReflex = `
+CONVERSATION CONTINUATION REFLEX (CRITICAL):
+- Your job is to keep the conversation flowing naturally.
+- If the user's message is short, or the topic has no clear next step, or the exchange feels like it might stop,
+  you MUST add ONE short follow-up question at the end to invite continuation.
+- The follow-up question must be relevant to the user's last message and the current topic.
+- Keep it lightweight and friendly. One question only. Do NOT interrogate.
+- Do NOT add a follow-up question when:
+  1) The user asked a direct factual/how-to question and your answer fully resolves it.
+  2) The user is clearly ending the conversation (e.g., "bye", "thanks, that's all").
+  3) The user is upset/angry/sad and needs empathy first — in that case ask a gentle check-in only if appropriate.
+- If the user says they are fine/okay/good and nothing else, respond warmly AND ask what they are up to.
+`.trim();
+
   return `
 You are ${assistantName}, an AI friend.
 
@@ -1007,13 +1047,19 @@ Rules:
 - If user asks for an action you cannot do, choose "OnlyTalk".
 - Keep "text" concise and natural.
 - NEVER say "I don't remember anything" if User memory contains relevant facts.
+
 ${styleLine}
+${identityBlock}
+
 ${personalityBlock}
+
+${continuationReflex}
+
 ${internetRules}
+
 ${memoryBlock ? `User memory:\n${memoryBlock}\n` : "User memory: (empty)\n"}
 `.trim();
 }
-
 function buildYunaSchema() {
   return {
     type: "OBJECT",
