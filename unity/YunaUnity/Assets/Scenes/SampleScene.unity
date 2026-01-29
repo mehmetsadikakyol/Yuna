@@ -242,6 +242,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 82676034}
+    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 82676036}
   m_SourcePrefab: {fileID: 100100000, guid: c37e33c0fb2df724da74250a01b40660, type: 3}
 --- !u!4 &82676030 stripped
 Transform:
@@ -483,6 +487,75 @@ Animator:
     type: 3}
   m_PrefabInstance: {fileID: 82676029}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &82676036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 82676032}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b4abfa8ac97a495a8a3223c5f559edd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  animator: {fileID: 82676035}
+  idleStateNames:
+  - Idle_5
+  - Idle_7
+  - Idle_8
+  - Idle_12
+  - Idle_13
+  - Idle_16
+  - Idle_24
+  - Idle_66
+  talkStateNames:
+  - Talking_6
+  - Talking_11
+  - Talking_12
+  - Talking_13
+  turnStateNames:
+  - Turn
+  danceStateNames:
+  - Dance
+  - Dance_2
+  waveStateNames:
+  - Wave
+  - Wave_2
+  jumpStateNames:
+  - Jump
+  clapStateNames:
+  - Clap
+  kissStateNames:
+  - Kiss
+  crossFadeDuration: 0.12
+  resetPosition: 1
+  resetRotation: 1
+  resetDuration: 1
+  resetCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &159639087
 GameObject:
   m_ObjectHideFlags: 0
