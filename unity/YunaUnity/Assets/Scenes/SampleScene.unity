@@ -135,6 +135,11 @@ PrefabInstance:
       propertyPath: m_Controller
       value: 
       objectReference: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
+    - target: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 2114888557060432003, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
       propertyPath: m_LocalRotation.y
