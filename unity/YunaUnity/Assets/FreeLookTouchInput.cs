@@ -1,12 +1,6 @@
 using UnityEngine;
 using Cinemachine;
 
-/// Cinemachine FreeLook için:
-/// - iOS/Android: 
-///     * Tek parmak drag = orbit
-///     * İki parmak pinch = zoom
-/// - Editor: mouse drag ile orbit
-/// Not: FreeLook'ta X/Y Input Axis Name boş olmalı.
 public class FreeLookTouchInput : MonoBehaviour
 {
     [Header("Targets")]
@@ -33,6 +27,10 @@ public class FreeLookTouchInput : MonoBehaviour
 
     // pinch
     private float lastPinchDist;
+
+    // ✅ NEW: gesture mode tracking
+    private bool wasPinchingLastFrame = false;
+    private int lastTouchCount = 0;
 
     void Reset()
     {
@@ -62,8 +60,6 @@ public class FreeLookTouchInput : MonoBehaviour
 #endif
     }
 
-    // ---------------- Editor (mouse) ----------------
-
     private void HandleMouse()
     {
         if (Input.GetMouseButtonDown(0))
@@ -85,27 +81,50 @@ public class FreeLookTouchInput : MonoBehaviour
         ApplyOrbit(delta);
     }
 
-    // ---------------- Mobile (touch) ----------------
-
     private void HandleTouch()
     {
-        if (Input.touchCount == 0)
+        int tc = Input.touchCount;
+
+        // ✅ If all fingers lifted: reset state
+        if (tc == 0)
         {
             dragging = false;
+            wasPinchingLastFrame = false;
+            lastTouchCount = 0;
             return;
         }
 
-        // ---------- PINCH (2 parmak) ----------
-        if (Input.touchCount == 2)
+        // ✅ Transition handling: if we were pinching and now down to 1 finger,
+        // treat this as a fresh drag start to avoid jump.
+        if (wasPinchingLastFrame && tc == 1)
         {
+            Touch t = Input.GetTouch(0);
+            dragging = true;
+            lastPos = t.position;          // <-- critical: reset baseline
+            wasPinchingLastFrame = false;
+            lastTouchCount = tc;
+            return;                         // <-- do not orbit this frame
+        }
+
+        // ---------- PINCH (2 fingers) ----------
+        if (tc >= 2)
+        {
+            // ✅ If we were dragging and a 2nd finger appears -> finalize drag NOW
+            if (!wasPinchingLastFrame)
+            {
+                dragging = false;           // finalize drag to prevent stale lastPos
+            }
+
             Touch t0 = Input.GetTouch(0);
             Touch t1 = Input.GetTouch(1);
 
             float curDist = Vector2.Distance(t0.position, t1.position);
 
-            if (t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
+            if (t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began || !wasPinchingLastFrame)
             {
                 lastPinchDist = curDist;
+                wasPinchingLastFrame = true;
+                lastTouchCount = tc;
                 return;
             }
 
@@ -113,31 +132,48 @@ public class FreeLookTouchInput : MonoBehaviour
             lastPinchDist = curDist;
 
             ApplyZoom(delta);
+
+            wasPinchingLastFrame = true;
+            lastTouchCount = tc;
             return;
         }
 
-        // ---------- ORBIT (1 parmak) ----------
-        Touch t = Input.GetTouch(0);
+        // ---------- ORBIT (1 finger) ----------
+        Touch one = Input.GetTouch(0);
 
-        if (t.phase == TouchPhase.Began)
+        // ✅ If touchcount changed from 0/2+ to 1, re-baseline
+        if (lastTouchCount != 1)
         {
             dragging = true;
-            lastPos = t.position;
+            lastPos = one.position;
+            lastTouchCount = 1;
+            return; // avoid jump on the transition frame
         }
-        else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
+
+        if (one.phase == TouchPhase.Began)
+        {
+            dragging = true;
+            lastPos = one.position;
+        }
+        else if (one.phase == TouchPhase.Ended || one.phase == TouchPhase.Canceled)
         {
             dragging = false;
         }
 
-        if (!dragging) return;
+        if (!dragging)
+        {
+            lastTouchCount = 1;
+            return;
+        }
 
-        Vector2 deltaPos = t.position - lastPos;
-        lastPos = t.position;
+        Vector2 deltaPos = one.position - lastPos;
+        lastPos = one.position;
 
         ApplyOrbit(deltaPos);
-    }
 
-    // ---------------- Core ----------------
+        wasPinchingLastFrame = false;
+        lastTouchCount = 1;
+    }
 
     private void ApplyOrbit(Vector2 delta)
     {
@@ -153,16 +189,13 @@ public class FreeLookTouchInput : MonoBehaviour
 
     private void ApplyZoom(float pinchDelta)
     {
-        // pinchDelta pixel farkı → scale
         float zoomDelta = pinchDelta * zoomSpeed * Time.deltaTime;
 
-        // Orbits birlikte scale edilir
         for (int i = 0; i < 3; i++)
         {
             freeLook.m_Orbits[i].m_Radius -= zoomDelta;
         }
 
-        // Clamp (middle orbit referans)
         float mid = freeLook.m_Orbits[1].m_Radius;
         float clamped = Mathf.Clamp(mid, minZoom, maxZoom);
         float diff = clamped - mid;
