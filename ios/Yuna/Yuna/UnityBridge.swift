@@ -234,6 +234,8 @@ final class UnityBridge: NSObject {
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
     
+    private var heardOverlayPinned: Bool = false
+    
     // ✅ SearchInternet follow-up queue
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
@@ -785,15 +787,27 @@ final class UnityBridge: NSObject {
     
     private func showHeardOverlay(_ text: String) {
         DispatchQueue.main.async {
+            // Eğer pinned ise: sadece text güncelle, timer kurma
+            if self.heardOverlayPinned {
+                self.heardLabel?.text = text
+                guard let v = self.heardOverlay else { return }
+                if v.isHidden {
+                    v.isHidden = false
+                    UIView.animate(withDuration: 0.18) { v.alpha = 1 }
+                }
+                return
+            }
+
+            // Normal davranış (4sn sonra hide)
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
-            
+
             self.heardLabel?.text = text
-            
+
             guard let v = self.heardOverlay else { return }
             v.isHidden = false
             UIView.animate(withDuration: 0.18) { v.alpha = 1 }
-            
+
             self.heardHideTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: false) { [weak self] _ in
                 self?.hideHeardOverlay()
             }
@@ -803,11 +817,50 @@ final class UnityBridge: NSObject {
         }
     }
     
-    private func hideHeardOverlay() {
+    private func showHeardOverlayPinned(_ text: String) {
         DispatchQueue.main.async {
+            self.heardOverlayPinned = true
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
-            
+
+            self.heardLabel?.text = text
+            guard let v = self.heardOverlay else { return }
+            v.isHidden = false
+            UIView.animate(withDuration: 0.18) { v.alpha = 1 }
+        }
+    }
+    
+    private func overlayHideDelay(for ttsText: String) -> TimeInterval {
+        let n = ttsText.count
+
+        // Base: kısa cevaplar için hızlı his
+        let base: TimeInterval = 0.75
+
+        // Her 100 karakterde +0.10s gibi düşün (senin gözlemlerine yakın)
+        let perChar: TimeInterval = 0.0010  // 100 char -> +0.10s
+
+        // Clamp: aşırı uzamasın / çok kısa kalmasın
+        let minD: TimeInterval = 0.60
+        let maxD: TimeInterval = 2.10
+
+        let d = base + (TimeInterval(n) * perChar)
+        return max(minD, min(maxD, d))
+    }
+
+    private func delayedHideHeardOverlay(for ttsText: String) {
+        let d = overlayHideDelay(for: ttsText)
+        DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+            self?.hideHeardOverlay()
+        }
+    }
+    
+    private func hideHeardOverlay() {
+        DispatchQueue.main.async {
+            self.heardOverlayPinned = false
+
+            self.heardHideTimer?.invalidate()
+            self.heardHideTimer = nil
+
             guard let v = self.heardOverlay else { return }
             UIView.animate(withDuration: 0.18, animations: { v.alpha = 0 }) { _ in
                 v.isHidden = true
@@ -855,14 +908,14 @@ final class UnityBridge: NSObject {
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
 
+            // ✅ Konuşma başlayacağı an kapat
+            delayedHideHeardOverlay(for: follow.text)
             // follow-up’ı okut
             speakInUnity(from: follow)
 
             // follow-up bittikten sonra yeniden dinlemeye dönmek istiyoruz
             autoRestartListeningAfterUnity = true
 
-            // overlay’i kapat
-            hideHeardOverlay()
             return
         }
 
@@ -1067,7 +1120,7 @@ final class UnityBridge: NSObject {
             autoRestartListeningAfterUnity = false
 
             // UI feedback istersen
-            showHeardOverlay("🔎 Searching…")
+            showHeardOverlayPinned("🔎 Searching…")
 
             // Aynı anda follow-up’ı çek
             if !isFetchingSearchFollowup {
@@ -1092,11 +1145,13 @@ final class UnityBridge: NSObject {
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
+
+                                // ✅ Konuşma başlayacağı an kapat
+                                self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
+
                                 self.autoRestartListeningAfterUnity = true
-                                self.hideHeardOverlay()
                             } else {
-                                // İlk TTS hala sürüyorsa, eskisi gibi queue’ya koy
                                 self.pendingFollowup = follow
                             }
                         }
