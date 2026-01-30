@@ -34,7 +34,7 @@ public class AnimationPlayer : MonoBehaviour
 
     [Header("Reset Root After Action")]
     public bool resetPosition = true;
-    public bool resetRotation = false;
+    public bool resetRotation = true;
 
     private Vector3 initialPos;
     private Quaternion initialRot;
@@ -156,8 +156,8 @@ public class AnimationPlayer : MonoBehaviour
             if (resetPosition)
                 t.position = Vector3.Lerp(startPos, initialPos, eased);
 
-            //if (resetRotation)
-              //  t.rotation = Quaternion.Slerp(startRot, initialRot, eased);
+            if (resetRotation)
+                t.rotation = Quaternion.Slerp(startRot, initialRot, eased);
 
             time += Time.deltaTime;
             yield return null;
@@ -167,8 +167,8 @@ public class AnimationPlayer : MonoBehaviour
         if (resetPosition)
             t.position = initialPos;
 
-        //if (resetRotation)
-          //  t.rotation = initialRot;
+        if (resetRotation)
+            t.rotation = initialRot;
 
         resetCoroutine = null;
     }
