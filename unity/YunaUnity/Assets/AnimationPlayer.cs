@@ -6,6 +6,9 @@ public class AnimationPlayer : MonoBehaviour
 {
     public Animator animator;
 
+    [Header("Fallback Controller (assign AvatarAnimator here)")]
+    public RuntimeAnimatorController fallbackController;
+
     // IDLE STATE'LER
     public string[] idleStateNames = { "Idle_5", "Idle_7", "Idle_8", "Idle_12", "Idle_13", "Idle_16", "Idle_24", "Idle_66" };
 
@@ -46,6 +49,18 @@ public class AnimationPlayer : MonoBehaviour
     {
         if (!animator)
             animator = GetComponent<Animator>();
+
+        // ✅ Eğer Unity play'de controller'ı None yapıyorsa, burada geri bas
+        if (animator && animator.runtimeAnimatorController == null && fallbackController != null)
+        {
+            animator.runtimeAnimatorController = fallbackController;
+
+            // Rebind + 0 update = state machine toparlansın
+            animator.Rebind();
+            animator.Update(0f);
+
+            Debug.Log($"[AP] Fallback controller applied: {fallbackController.name}", this);
+        }
 
         // Root'u (Animator'ın bağlı olduğu objeyi) referans alıyoruz
         initialPos = animator.transform.position;

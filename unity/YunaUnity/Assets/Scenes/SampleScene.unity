@@ -497,7 +497,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b4abfa8ac97a495a8a3223c5f559edd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  animator: {fileID: 0}
+  animator: {fileID: 82676037}
+  fallbackController: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
   idleStateNames:
   - Idle_5
   - Idle_7
