@@ -698,11 +698,7 @@ public class YunaFaceExpressions : MonoBehaviour
 
             case "Happy":
             {
-                // %50 Smile / %50 StarEye (istersen oranı değiştirirsin)
-                bool pickSmile = UnityEngine.Random.value < 0.5f;
-
-                if (pickSmile) PlaySmile();
-                else PlayStarEye();
+                PlaySmile();
                 break;
             }
 
