@@ -510,9 +510,11 @@ MonoBehaviour:
   - Idle_66
   talkStateNames:
   - Talking_6
+  - Talking_9
   - Talking_11
   - Talking_12
   - Talking_13
+  - Talking_17
   turnStateNames:
   - Turn
   danceStateNames:

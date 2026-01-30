@@ -195,6 +195,12 @@ public class YunaTTSPlayer : MonoBehaviour
             // ✅ Play immediately
             audioSource.Play();
 
+            var anim = FindObjectOfType<AnimationPlayer>();
+            if (anim != null)
+            {
+                anim.PlayRandomTalk();
+            }
+
             // ❗️Burada StopAllCoroutines() demek WaitAudioEndThenNotify’i de öldürür.
             // Senin eski kodunda da bu vardı; "sorunu buldum" dediğine göre belki
             // proje özelinde sıkıntı çıkarmadı ama mantıken riskli.

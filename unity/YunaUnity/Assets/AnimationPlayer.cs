@@ -12,7 +12,7 @@ public class AnimationPlayer : MonoBehaviour
     // IDLE STATE'LER
     public string[] idleStateNames = { "Idle_5", "Idle_7", "Idle_8", "Idle_12", "Idle_13", "Idle_16", "Idle_24", "Idle_66" };
 
-    public string[] talkStateNames = { "Talking_6", "Talking_11", "Talking_12", "Talking_13" };
+    public string[] talkStateNames = { "Talking_6", "Talking_9", "Talking_11", "Talking_12", "Talking_13", "Talking_17", };
 
     public string[] turnStateNames = { "Turn" };
     public string[] danceStateNames = { "Dance", "Dance_2" };
