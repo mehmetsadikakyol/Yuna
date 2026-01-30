@@ -131,19 +131,30 @@ final class SpeechManager {
 
     // MARK: - Audio session
     // ❗ DO NOT CHANGE these (per your request)
-
+    var sessionInited = false
     func configureAudioSessionForRecording() throws {
+        if (sessionInited)
+        {
+            return
+        }
+        sessionInited = true
         let s = AVAudioSession.sharedInstance()
-        try s.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .mixWithOthers])
-        try s.overrideOutputAudioPort(.speaker)
+        
+        //try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .mixWithOthers])
+        //try s.overrideOutputAudioPort(.speaker)
+        // CLEAN AFTER CAR TEST
+        
+        try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker])
+        //try s.overrideOutputAudioPort(.speaker)
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
 
     func configureAudioSessionForPlayback() throws {
-        let s = AVAudioSession.sharedInstance()
+        return
+        /*let s = AVAudioSession.sharedInstance()
         try s.overrideOutputAudioPort(.speaker)
         try s.setCategory(.playback, mode: .default, options: [.duckOthers])
-        try s.setActive(true)
+        try s.setActive(true)*/
     }
 
     // MARK: - Listening

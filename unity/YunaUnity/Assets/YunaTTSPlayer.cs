@@ -205,7 +205,7 @@ public class YunaTTSPlayer : MonoBehaviour
             // Senin eski kodunda da bu vardı; "sorunu buldum" dediğine göre belki
             // proje özelinde sıkıntı çıkarmadı ama mantıken riskli.
             // Yine de "behavior değiştirmeden" aynı akışı koruyorum:
-            //StopAllCoroutines();
+            StopAllCoroutines();
             StartCoroutine(WaitAudioEndThenNotify());
         }
     }

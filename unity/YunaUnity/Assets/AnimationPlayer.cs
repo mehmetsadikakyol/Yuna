@@ -264,7 +264,7 @@ public class AnimationPlayer : MonoBehaviour
 
         if (state.IsTag("Talking"))
         {
-            Debug.Log("RETURNING IDLE");
+            //Debug.Log("RETURNING IDLE");
             PlayRandomIdle();
         }
         
