@@ -246,6 +246,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 82676036}
+    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 82676037}
   m_SourcePrefab: {fileID: 100100000, guid: c37e33c0fb2df724da74250a01b40660, type: 3}
 --- !u!4 &82676030 stripped
 Transform:
@@ -342,7 +346,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 28a4c84396bc0480e88a17c501e5ced4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  animator: {fileID: 82676035}
+  animator: {fileID: 0}
   faceRenderer: {fileID: 82676031}
   gazeAmount: 1.5
   blendInSpeed: 10
@@ -481,12 +485,6 @@ MonoBehaviour:
       weight: 50
     - shapeName: noseSneerRight
       weight: 50
---- !u!95 &82676035 stripped
-Animator:
-  m_CorrespondingSourceObject: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
-    type: 3}
-  m_PrefabInstance: {fileID: 82676029}
-  m_PrefabAsset: {fileID: 0}
 --- !u!114 &82676036
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -499,7 +497,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b4abfa8ac97a495a8a3223c5f559edd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  animator: {fileID: 82676035}
+  animator: {fileID: 0}
   idleStateNames:
   - Idle_5
   - Idle_7
@@ -556,6 +554,27 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!95 &82676037
+Animator:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 82676032}
+  m_Enabled: 1
+  m_Avatar: {fileID: 9000000, guid: 85c9293c3f21b1548bfd0f1e85ecbd45, type: 3}
+  m_Controller: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 1
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &159639087
 GameObject:
   m_ObjectHideFlags: 0
