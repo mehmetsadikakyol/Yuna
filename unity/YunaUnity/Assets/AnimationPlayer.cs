@@ -14,22 +14,22 @@ public class AnimationPlayer : MonoBehaviour
 
     public string[] talkStateNames = { "Talking_6", "Talking_9", "Talking_11", "Talking_12", "Talking_13", "Talking_17", };
 
-    public string[] turnStateNames = { "Turn" };
-    public string[] danceStateNames = { "Dance", "Dance_2" };
-    public string[] waveStateNames = { "Wave", "Wave_2" };
-    public string[] jumpStateNames = { "Jump" };
-    public string[] clapStateNames = { "Clap" };
+    //public string[] turnStateNames = { "Turn" };
+    public string[] danceStateNames = { "Dance_1", "Dance_2" };
+    public string[] waveStateNames = { "Wave_1", "Wave_2" };
+    //public string[] jumpStateNames = { "Jump" };
+    //public string[] clapStateNames = { "Clap" };
     public string[] kissStateNames = { "Kiss" };
 
     public float crossFadeDuration = 0.12f;
 
     private int[] idleHashes;
     private int[] talkHashes;
-    private int[] turnHashes;
+    //private int[] turnHashes;
     private int[] danceHashes;
     private int[] waveHashes;
-    private int[] jumpHashes;
-    private int[] clapHashes;
+    //private int[] jumpHashes;
+    //private int[] clapHashes;
     private int[] kissHashes;
 
     [Header("Reset Root After Action")]
@@ -68,11 +68,11 @@ public class AnimationPlayer : MonoBehaviour
 
         idleHashes = BuildHashes(idleStateNames);
         talkHashes = BuildHashes(talkStateNames);
-        turnHashes = BuildHashes(turnStateNames);
+        //turnHashes = BuildHashes(turnStateNames);
         danceHashes = BuildHashes(danceStateNames);
         waveHashes = BuildHashes(waveStateNames);
-        jumpHashes = BuildHashes(jumpStateNames);
-        clapHashes = BuildHashes(clapStateNames);
+        //jumpHashes = BuildHashes(jumpStateNames);
+        //clapHashes = BuildHashes(clapStateNames);
         kissHashes = BuildHashes(kissStateNames);
     }
 
@@ -94,13 +94,13 @@ public class AnimationPlayer : MonoBehaviour
         if (animator.IsInTransition(0))
             return;
 
-        // 1) Action state’lerinden birinde miyiz? (Talk/Turn/Dance/Wave/Jump)
+       
         if (IsInAny(state, talkHashes) ||
-            IsInAny(state, turnHashes) ||
+            //IsInAny(state, turnHashes) ||
             IsInAny(state, danceHashes) ||
             IsInAny(state, waveHashes) ||
-            IsInAny(state, jumpHashes) ||
-            IsInAny(state, clapHashes) ||
+            //IsInAny(state, jumpHashes) ||
+            //IsInAny(state, clapHashes) ||
             IsInAny(state, kissHashes))
         {
             // Action bitti mi?
@@ -183,12 +183,12 @@ public class AnimationPlayer : MonoBehaviour
         animator.CrossFade(talkHashes[idx], crossFadeDuration, 0);
     }
 
-    public void PlayRandomClap()
+    /*public void PlayRandomClap()
     {
         int idx = Random.Range(0, clapHashes.Length);
         //Debug.Log("[Action] New Action: " + clapStateNames[idx]);
         animator.CrossFade(clapHashes[idx], 0.033f, 0);
-    }
+    }*/
 
     public void PlayRandomKiss()
     {
@@ -204,12 +204,12 @@ public class AnimationPlayer : MonoBehaviour
         animator.CrossFade(danceHashes[idx], crossFadeDuration, 0);
     }
 
-    public void PlayRandomTurn()
+   /* public void PlayRandomTurn()
     {
         int idx = Random.Range(0, turnHashes.Length);
         //Debug.Log("[Action] New Action: " + turnStateNames[idx]);
         animator.CrossFade(turnHashes[idx], crossFadeDuration, 0);
-    }
+    }*/
 
     public void PlayRandomWave()
     {
@@ -218,13 +218,13 @@ public class AnimationPlayer : MonoBehaviour
         animator.CrossFade(waveHashes[idx], 0.033f, 0);
     }
 
-    public void PlayRandomJump()
+   /* public void PlayRandomJump()
     {
         if (jumpHashes.Length == 0) return;
         int idx = Random.Range(0, jumpHashes.Length);
         //Debug.Log("[Action] New Action: " + jumpStateNames[idx]);
         animator.CrossFade(jumpHashes[idx], crossFadeDuration, 0);
-    }
+    }*/
 
     // ───────────────────────────────────────────
     // IDLE CHOOSER
