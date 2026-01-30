@@ -221,6 +221,13 @@ public class YunaTTSPlayer : MonoBehaviour
 #if UNITY_IOS && !UNITY_EDITOR
         YunaUnityTTSFinished();
 #endif
+
+        var anim = FindObjectOfType<AnimationPlayer>();
+        if (anim != null)
+        {
+            anim.PlayRandomIdleIfTalking();
+        }
+        
     }
 
     static string EscapePlain(string s)

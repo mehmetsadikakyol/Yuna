@@ -179,42 +179,42 @@ public class AnimationPlayer : MonoBehaviour
     public void PlayRandomTalk()
     {
         int idx = Random.Range(0, talkHashes.Length);
-        Debug.Log("[Action] New Action: " + talkStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + talkStateNames[idx]);
         animator.CrossFade(talkHashes[idx], crossFadeDuration, 0);
     }
 
     public void PlayRandomClap()
     {
         int idx = Random.Range(0, clapHashes.Length);
-        Debug.Log("[Action] New Action: " + clapStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + clapStateNames[idx]);
         animator.CrossFade(clapHashes[idx], 0.033f, 0);
     }
 
     public void PlayRandomKiss()
     {
         int idx = Random.Range(0, kissHashes.Length);
-        Debug.Log("[Action] New Action: " + kissStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + kissStateNames[idx]);
         animator.CrossFade(kissHashes[idx], 0.033f, 0);
     }
 
     public void PlayRandomDance()
     {
         int idx = Random.Range(0, danceHashes.Length);
-        Debug.Log("[Action] New Action: " + danceStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + danceStateNames[idx]);
         animator.CrossFade(danceHashes[idx], crossFadeDuration, 0);
     }
 
     public void PlayRandomTurn()
     {
         int idx = Random.Range(0, turnHashes.Length);
-        Debug.Log("[Action] New Action: " + turnStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + turnStateNames[idx]);
         animator.CrossFade(turnHashes[idx], crossFadeDuration, 0);
     }
 
     public void PlayRandomWave()
     {
         int idx = Random.Range(0, waveHashes.Length);
-        Debug.Log("[Action] New Action: " + waveStateNames[idx]);
+       // Debug.Log("[Action] New Action: " + waveStateNames[idx]);
         animator.CrossFade(waveHashes[idx], 0.033f, 0);
     }
 
@@ -222,7 +222,7 @@ public class AnimationPlayer : MonoBehaviour
     {
         if (jumpHashes.Length == 0) return;
         int idx = Random.Range(0, jumpHashes.Length);
-        Debug.Log("[Action] New Action: " + jumpStateNames[idx]);
+        //Debug.Log("[Action] New Action: " + jumpStateNames[idx]);
         animator.CrossFade(jumpHashes[idx], crossFadeDuration, 0);
     }
 
@@ -249,7 +249,24 @@ public class AnimationPlayer : MonoBehaviour
         if (idleHashes.Length > 1 && currentIdx == nextIdx)
             nextIdx = (nextIdx + 1) % idleHashes.Length;
 
-        Debug.Log("[Idle] New Idle: " + idleStateNames[nextIdx]);
+        //Debug.Log("[Idle] New Idle: " + idleStateNames[nextIdx]);
         animator.CrossFade(idleHashes[nextIdx], crossFadeDuration, 0);
+    }
+
+    public void PlayRandomIdleIfTalking()
+    {
+        if (!animator) return;
+
+        var state = animator.GetCurrentAnimatorStateInfo(0);
+
+        if (animator.IsInTransition(0))
+            return;
+
+        if (state.IsTag("Talking"))
+        {
+            PlayRandomIdle();
+        }
+        
+      
     }
 }
