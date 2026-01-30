@@ -43,7 +43,7 @@ public class YunaUnityBridge : MonoBehaviour
             Debug.LogError("[YunaTTS] faceAnimator is NULL");
         }
 
-        tts.Speak(data.text, data.emotion, data.speed);
+        tts.Speak(data.text, data.action, data.emotion, data.speed);
     }
 
     [System.Serializable]
@@ -52,5 +52,6 @@ public class YunaUnityBridge : MonoBehaviour
         public string text;
         public string emotion;
         public float speed;
+        public string action;
     }
 }

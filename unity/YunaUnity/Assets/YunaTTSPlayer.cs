@@ -54,7 +54,7 @@ public class YunaTTSPlayer : MonoBehaviour
         }
 
        
-        Speak(payload.text, payload.emotion, payload.speed);
+        Speak(payload.text, payload.action, payload.emotion, payload.speed);
     }
 
     [System.Serializable]
@@ -63,6 +63,7 @@ public class YunaTTSPlayer : MonoBehaviour
         public string text;
         public string emotion;
         public float speed = 1f;
+        public string action;
     }
 
     private void Awake()
@@ -70,7 +71,7 @@ public class YunaTTSPlayer : MonoBehaviour
         if (!audioSource) audioSource = GetComponent<AudioSource>();
     }
 
-    public void Speak(string text, string emotion = "Neutral", float speed = 1f)
+    public void Speak(string text, string action, string emotion = "Neutral", float speed = 1f)
     {
         if (!audioSource) audioSource = GetComponent<AudioSource>();
         if (!audioSource)
@@ -100,10 +101,10 @@ public class YunaTTSPlayer : MonoBehaviour
         // ✅ StopAllCoroutines() yerine sadece kendi routine’ını yönetmek daha güvenli,
         // ama "logic değiştirmeden" kalalım: yine de üst üste binmesin diye durduruyoruz.
         StopAllCoroutines();
-        StartCoroutine(SpeakCoroutine(text, emotion, speed));
+        StartCoroutine(SpeakCoroutine(text, action, emotion, speed));
     }
 
-    IEnumerator SpeakCoroutine(string text, string emotion, float speed)
+    IEnumerator SpeakCoroutine(string text, string action, string emotion, float speed)
     {
         var payload =
             "{\"text\":" + JsonEscape(text) +
@@ -198,7 +199,24 @@ public class YunaTTSPlayer : MonoBehaviour
             var anim = FindObjectOfType<AnimationPlayer>();
             if (anim != null)
             {
-                anim.PlayRandomTalk();
+                if (action == "Dance")
+                {
+                    anim.PlayRandomDance();
+                }
+                else if (action == "Wave")
+                {
+                    anim.PlayRandomWave();
+                }
+                else if (action == "Kiss")
+                {
+                    anim.PlayRandomKiss();
+                }
+                else
+                {
+                    anim.PlayRandomTalk();
+                }
+
+                
             }
 
             // ❗️Burada StopAllCoroutines() demek WaitAudioEndThenNotify’i de öldürür.

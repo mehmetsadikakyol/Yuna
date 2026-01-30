@@ -26,7 +26,8 @@ func speakInUnity(from decoded: YunaResponse) {
     let payload: [String: Any] = [
         "text": decoded.text,
         "emotion": decoded.emotion,
-        "speed": decoded.speed
+        "speed": decoded.speed,
+        "action": decoded.action
     ]
 
     guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
