@@ -1,6 +1,7 @@
 import UIKit
 import UnityFramework
 import Security
+import WebKit
 
 @_silgen_name("UnitySendMessage")
 func UnitySendMessage(
@@ -15,12 +16,37 @@ struct YunaResponse: Codable {
     let emotion: String
     let speed: Float
 
-    // ✅ Worker artık bunları da döndürüyor
     let conversationId: String?
     let assistantName: String?
 }
 
+struct CommandVideoResponse: Codable {
+    let command: String  // Open, Open_1, Open_2, Open_3, Close, Nothing
+}
 
+struct CommandVideoRequest: Encodable {
+    let userId: String
+    let message: String
+    let timezone: String
+    let conversationId: String?
+    let candidates: [YunaVideoLink]   // {title,url,videoId}
+}
+
+// MARK: - SearchVideo models
+
+struct YunaVideoLink: Codable {
+    let title: String
+    let url: String
+    let videoId: String?
+}
+
+/// /searchVideo endpoint response’u (client tarafı)
+struct SearchVideoResponse: Codable {
+    let message: String
+    let links: [YunaVideoLink]
+    let conversationId: String?
+    let assistantName: String?
+}
 
 func speakInUnity(from decoded: YunaResponse) {
     let payload: [String: Any] = [
@@ -46,36 +72,17 @@ func speakInUnity(from decoded: YunaResponse) {
     }
 }
 
-
 // MARK: - Persona (User-selected personality)
 
-enum YunaVibe: String, CaseIterable, Codable {
-    case cool
-    case balanced
-    case warm
-}
-
-enum YunaExpressiveness: String, CaseIterable, Codable {
-    case calm
-    case medium
-    case energetic
-}
-
-enum YunaVerbosity: String, CaseIterable, Codable {
-    case brief
-    case normal
-    case talkative
-}
-
-enum YunaPlayfulness: String, CaseIterable, Codable {
-    case serious
-    case neutral
-    case playful
-}
+enum YunaVibe: String, CaseIterable, Codable { case cool, balanced, warm }
+enum YunaExpressiveness: String, CaseIterable, Codable { case calm, medium, energetic }
+enum YunaVerbosity: String, CaseIterable, Codable { case brief, normal, talkative }
+enum YunaPlayfulness: String, CaseIterable, Codable { case serious, neutral, playful }
 
 enum YunaAction {
     static let onlyTalk = "OnlyTalk"
     static let searchInternet = "SearchInternet"
+    static let searchVideo = "SearchVideo"
 }
 
 struct YunaPersonaConfig: Codable, Equatable {
@@ -91,7 +98,6 @@ struct YunaPersonaConfig: Codable, Equatable {
         playfulness: .neutral
     )
 
-    /// Backend'in beklediği payload
     func asPayload() -> [String: Any] {
         return [
             "vibe": vibe.rawValue,
@@ -120,12 +126,13 @@ extension YunaIdentity {
     }
 }
 
+// MARK: - Identity
+
 enum YunaIdentity {
     private static let keychainService = "com.coreapps.yuna"
     private static let keychainAccount = "yuna_user_id"
     private static let convoKey = "yuna_conversation_id"
 
-    // ✅ USER ID (Keychain)
     static func getOrCreateUserId() -> String {
         if let existing = readKeychain(service: keychainService, account: keychainAccount),
            !existing.isEmpty {
@@ -137,7 +144,6 @@ enum YunaIdentity {
         return fresh
     }
 
-    // ✅ Conversation ID (UserDefaults) — istersen "New Chat" ile sıfırlarsın
     static func getConversationId() -> String? {
         UserDefaults.standard.string(forKey: convoKey)
     }
@@ -150,7 +156,6 @@ enum YunaIdentity {
         UserDefaults.standard.removeObject(forKey: convoKey)
     }
 
-    // MARK: - Keychain helpers
     private static func readKeychain(service: String, account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -173,7 +178,6 @@ enum YunaIdentity {
     private static func writeKeychain(service: String, account: String, value: String) -> Bool {
         let data = Data(value.utf8)
 
-        // önce sil, sonra ekle (en sorunsuz yol)
         let delQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -194,54 +198,115 @@ enum YunaIdentity {
 }
 
 extension YunaIdentity {
-    static func newEventId() -> String {
-        UUID().uuidString
+    static func newEventId() -> String { UUID().uuidString }
+}
+
+// MARK: - Video command classifier (client-side, iOS16+)
+
+enum VideoCommand: Equatable {
+    case openDefault
+    case openIndex(Int) // 0..2
+    case close
+    case nothing
+}
+
+struct VideoCommandClassifier {
+    static func classify(_ raw: String) -> VideoCommand {
+        let s = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        if s.isEmpty { return .nothing }
+
+        // Close keywords
+        let closeKeywords = [
+            "kapat", "kapa", "videoyu kapat", "sayfayı kapat", "webview kapat", "close", "dismiss"
+        ]
+        if closeKeywords.contains(where: { s.contains($0) }) {
+            return .close
+        }
+
+        // Open keywords
+        let openKeywords = [
+            "aç", "ac", "open", "play", "başlat", "baslat", "izle", "watch"
+        ]
+
+        // If user just wrote "1" / "2" / "3"
+        if let n = Int(s), (1...3).contains(n) {
+            return .openIndex(n - 1)
+        }
+
+        // Look for "1/2/3" anywhere (e.g. "2 yi aç", "open 3")
+        if s.contains("1") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(0) }
+        if s.contains("2") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(1) }
+        if s.contains("3") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(2) }
+
+        // Turkish ordinals / words
+        let open1 = ["birinci", "ilk", "1.", "1inci", "1'inci", "one", "first"]
+        let open2 = ["ikinci", "2.", "2inci", "2'inci", "two", "second"]
+        let open3 = ["üçüncü", "ucuncu", "3.", "3uncu", "3'üncü", "three", "third"]
+
+        if open1.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
+            return .openIndex(0)
+        }
+        if open2.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
+            return .openIndex(1)
+        }
+        if open3.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
+            return .openIndex(2)
+        }
+
+        // Generic "open" without number => default (1) or random (sen karar verirsin)
+        if openKeywords.contains(where: { s.contains($0) }) {
+            return .openDefault
+        }
+
+        return .nothing
     }
 }
 
 final class UnityBridge: NSObject {
-    
+
     static let shared = UnityBridge()
-    
+
     private var ufw: UnityFramework?
     private var hostWindow: UIWindow?
     private var hostRootVC: UIViewController?
-    
+
     public static var unityReady: Bool = false
-    
-    // ✅ Close overlay refs
+
     private weak var closeButtonContainer: UIView?
     private weak var closeButton: UIButton?
-    
-    // ✅ New Chat button refs
+
     private weak var newChatButton: UIButton?
-    
-    // ✅ Test button refs
-    private weak var testButton: UIButton?
-    
+   
     private var isInitialized: Bool { ufw != nil }
-    
-    // ✅ Bottom chat bar refs
+
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
     private weak var textButton: UIButton?
-    
-    // ✅ Conversation gate (TTS playing while we should NOT listen)
+
     fileprivate var isAwaitingUnityTTS = false
     fileprivate var autoRestartListeningAfterUnity = true
-    
-    // ✅ “User said …” overlay
+
     private weak var heardOverlay: UIView?
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
-    
     private var heardOverlayPinned: Bool = false
-    
-    // ✅ SearchInternet follow-up queue
+
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
-    
-    private let numberOfAvatars = 2 // release’te 2. Sonra 4 yaparsın.
+
+    // ✅ SearchVideo state
+    private var pendingVideoFollowup: YunaResponse? = nil
+    private var isFetchingVideoFollowup: Bool = false
+    private var lastVideoLinks: [YunaVideoLink] = []          // last found videos
+    private var isVideoPickerActive: Bool = false             // expecting user open command
+
+    // ✅ WebView
+    private weak var currentWebVC: YouTubeWebViewController?
+
+    private let numberOfAvatars = 2
 
     private var activeAvatarId: Int {
         AvatarConfigRepo.shared.getSelectedAvatarId()
@@ -250,27 +315,24 @@ final class UnityBridge: NSObject {
     private var activeAvatarConfig: AvatarConfig {
         AvatarConfigRepo.shared.getConfig(avatarId: activeAvatarId, numberOfAvatars: numberOfAvatars)
     }
-    
+
     public func setActiveAvatarId(_ avatarId: Int) {
         AvatarConfigRepo.shared.setSelectedAvatarId(avatarId)
     }
-    
-    // ✅ Speech manager (all STT logic moved there)
+
+    // ✅ Speech manager
     private lazy var speechManager: SpeechManager = {
         let sm = SpeechManager(
-            //locale: Locale(identifier: "en-US"),
             locale: Locale(identifier: "tr-TR")
         )
-        
-        // Gate state
+
         sm.isAwaitingUnityTTS = { [weak self] in
             return self?.isAwaitingUnityTTS ?? false
         }
         sm.setAwaitingUnityTTS = { [weak self] v in
             self?.isAwaitingUnityTTS = v
         }
-        
-        // UI hooks
+
         sm.setMicUI = { [weak self] listening in
             self?.setMicUI(listening: listening)
         }
@@ -280,121 +342,118 @@ final class UnityBridge: NSObject {
         sm.hideHeardOverlay = { [weak self] in
             self?.hideHeardOverlay()
         }
-        
-        // Audio session switch for playback
+
         sm.prepareForPlayback = { [weak self] in
             self?.prepareForPlayback()
         }
-        
-        // Backend send
+
         sm.sendChatToBackend = { [weak self] text in
-            self?.sendChatToBackend(text)
+            self?.handleUserText(text)
         }
-        
+
         return sm
     }()
-    
+
     // MARK: - Public
-    
+
     func showUnity() {
         if !isInitialized {
             initUnity()
         }
-        
+
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
             return
         }
-        
+
         guard let window = hostWindow else {
             print("❌ UnityBridge: hostWindow nil")
             return
         }
-        
+
         guard let unityVC = ufw.appController()?.rootViewController else {
             print("❌ UnityBridge: unityVC nil")
             return
         }
-        
+
         if hostRootVC == nil {
             hostRootVC = window.rootViewController
         }
-        
+
         unityVC.view.isUserInteractionEnabled = true
         unityVC.view.isMultipleTouchEnabled = true
-        
+
         installCloseButton(on: unityVC)
-        installTestButton(on: unityVC)
         installChatBar(on: unityVC)
-        
+
         if UnityBridge.unityReady {
             setCloseVisible(true)
         }
-        
+
         window.rootViewController = unityVC
         window.makeKeyAndVisible()
-        
+
         print("✅ UnityBridge: rootViewController -> Unity")
-        
-        // ✅ Auto start STT if permitted
+
         speechManager.autoStartListeningIfPermitted()
     }
-    
+
     func hideUnity() {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
-        
+
+        // close web if open
+        closeVideoIfOpen()
+
         speechManager.stop()
-        
+
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
         micButton = nil
         textButton = nil
-        
+
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
-        
-        testButton?.removeFromSuperview()
-        testButton = nil
-        
+
+
         newChatButton?.removeFromSuperview()
         newChatButton = nil
-        
+
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
-        
+
         print("✅ UnityBridge: rootViewController -> Host")
     }
-    
+
     // MARK: - Init Unity
-    
+
     private func initUnity() {
         hostWindow = UIApplication.shared
             .connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .first(where: { $0.isKeyWindow })
-        
+
         guard hostWindow != nil else {
             print("❌ UnityBridge: hostWindow bulunamadı")
             return
         }
-        
+
         guard let framework = loadUnityFramework() else {
             print("❌ UnityBridge: UnityFramework load edilemedi")
             return
         }
-        
+
         self.ufw = framework
         framework.setDataBundleId("com.unity3d.framework")
-        
+
         framework.runEmbedded(
             withArgc: CommandLine.argc,
             argv: CommandLine.unsafeArgv,
             appLaunchOpts: nil
         )
-        
+
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("YunaUnityReady"),
             object: nil,
@@ -402,7 +461,7 @@ final class UnityBridge: NSObject {
         ) { [weak self] _ in
             self?.setCloseVisible(true)
         }
-        
+
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("YunaUnityTTSFinished"),
             object: nil,
@@ -410,38 +469,38 @@ final class UnityBridge: NSObject {
         ) { [weak self] _ in
             self?.onUnityTTSFinished()
         }
-        
+
         print("✅ UnityBridge: runEmbedded OK")
     }
-    
+
     private func unityFrameworkURL() -> URL? {
         Bundle.main.privateFrameworksURL?.appendingPathComponent("UnityFramework.framework")
     }
-    
+
     private func loadUnityFramework() -> UnityFramework? {
         if let ufw { return ufw }
-        
+
         guard let fwURL = unityFrameworkURL() else { return nil }
         guard let bundle = Bundle(url: fwURL) else { return nil }
-        
+
         if !bundle.isLoaded {
             do { try bundle.load() } catch { return nil }
         }
-        
+
         guard let principalClass = bundle.principalClass as? UnityFramework.Type else { return nil }
         return principalClass.getInstance()
     }
-    
+
     // MARK: - Close Button
-    
+
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
-        
+
         let container = UIView()
         container.backgroundColor = .clear
         container.isUserInteractionEnabled = true
         container.translatesAutoresizingMaskIntoConstraints = false
-        
+
         let button = UIButton(type: .system)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.tintColor = .white
@@ -450,30 +509,30 @@ final class UnityBridge: NSObject {
         button.layer.cornerRadius = 16
         button.clipsToBounds = true
         button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        
+
         container.addSubview(button)
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
-        
+
         NSLayoutConstraint.activate([
             container.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
             container.widthAnchor.constraint(equalToConstant: 44),
             container.heightAnchor.constraint(equalToConstant: 44),
-            
+
             button.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             button.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             button.topAnchor.constraint(equalTo: container.topAnchor),
             button.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-        
+
         container.alpha = 0
         container.isHidden = true
-        
+
         self.closeButtonContainer = container
         self.closeButton = button
     }
-    
+
     func setCloseVisible(_ visible: Bool) {
         DispatchQueue.main.async {
             guard let c = self.closeButtonContainer else { return }
@@ -487,20 +546,18 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     @objc private func closeTapped() {
         hideUnity()
     }
-    
+
     // MARK: - Public Chat Controls
 
-    /// New Chat = sadece mevcut conversation akışını sıfırlar (memory kalır)
     public func resetConversation() {
         YunaIdentity.clearConversationId()
         print("🧼 ResetConversation: conversationId cleared (local). Next message will create a new conversation.")
     }
 
-    /// Forget Me = server’da memory + message history sil, sonra conversationId sıfırla
     public func forgetMe() {
         Task {
             do {
@@ -512,16 +569,11 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     // MARK: - Backend: Forget Me
 
     private func callBackendForgetMe() async throws {
-        
-        // cloudflare
-        //let endpoint = "https://yuna-api.example.workers.dev/user/forget"
-        // AWS
         let endpoint = "https://yuna-api.coreapps.co/user/forget"
-
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
         }
@@ -554,12 +606,10 @@ final class UnityBridge: NSObject {
             ])
         }
 
-        // İstersen JSON parse edip ok:true doğrulayabilirsin.
         print("✅ ForgetMe backend OK:", raw)
     }
-    
+
     private func fireAndForgetMemoryWrite(userMessage: String, conversationId: String?) {
-        // Endpoint
         let endpoint = "https://yuna-api.coreapps.co/memorywrite"
         guard let url = URL(string: endpoint) else { return }
 
@@ -571,12 +621,11 @@ final class UnityBridge: NSObject {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd", forHTTPHeaderField: "Authorization")
 
-        // displayName / locale / timezone gönderirsen extractor daha iyi karar verir
         var body: [String: Any] = [
             "userId": userId,
             "message": userMessage,
             "eventId": eventId,
-            "displayName": UIDevice.current.name, // istersen kaldır/degistir
+            "displayName": UIDevice.current.name,
             "locale": Locale.current.identifier,
             "timezone": TimeZone.current.identifier
         ]
@@ -586,7 +635,6 @@ final class UnityBridge: NSObject {
 
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
 
-        // Fire-and-forget (await yok)
         URLSession.shared.dataTask(with: req) { data, resp, err in
             if let err = err {
                 print("⚠️ memorywrite error:", err)
@@ -595,66 +643,25 @@ final class UnityBridge: NSObject {
             if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 let raw = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                 print("⚠️ memorywrite http \(http.statusCode): \(raw)")
-            } else {
-                // 202 de gelebilir, sorun değil
-                // print("✅ memorywrite accepted")
             }
         }.resume()
     }
-    
-    
+
     // MARK: - Test Button
-    
-    private func installTestButton(on unityVC: UIViewController) {
-        if testButton != nil { return }
-        
-        let btn = UIButton(type: .system)
-        btn.translatesAutoresizingMaskIntoConstraints = false
-        btn.setTitle("Test", for: .normal)
-        btn.setTitleColor(.white, for: .normal)
-        btn.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        btn.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-        btn.layer.cornerRadius = 12
-        btn.clipsToBounds = true
-        btn.addTarget(self, action: #selector(testRequestTapped), for: .touchUpInside)
-        
-        unityVC.view.addSubview(btn)
-        unityVC.view.bringSubviewToFront(btn)
-        
-        NSLayoutConstraint.activate([
-            btn.topAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            btn.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -12 - 44 - 10),
-            btn.heightAnchor.constraint(equalToConstant: 32),
-            btn.widthAnchor.constraint(equalToConstant: 60),
-        ])
-        
-        self.testButton = btn
-    }
-    
-    @objc private func testRequestTapped() {
-        Task {
-            do {
-                let response = try await callBackendChat(message: "Hello from iOS 👋", history: [
-                ])
-                print("✅ BACKEND RESPONSE:", response)
-            } catch {
-                print("❌ BACKEND ERROR:", error)
-            }
-        }
-    }
-    
+
+   
     // MARK: - Chat Bar
-    
+
     private func installChatBar(on unityVC: UIViewController) {
         if chatBarContainer != nil { return }
-        
+
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
         container.backgroundColor = UIColor.black.withAlphaComponent(0.25)
         container.layer.cornerRadius = 18
         container.clipsToBounds = true
         container.isUserInteractionEnabled = true
-        
+
         let mic = UIButton(type: .system)
         mic.translatesAutoresizingMaskIntoConstraints = false
         mic.tintColor = .white
@@ -663,7 +670,7 @@ final class UnityBridge: NSObject {
         mic.layer.cornerRadius = 18
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
-        
+
         let text = UIButton(type: .system)
         text.translatesAutoresizingMaskIntoConstraints = false
         text.tintColor = .white
@@ -673,7 +680,7 @@ final class UnityBridge: NSObject {
         text.layer.cornerRadius = 18
         text.clipsToBounds = true
         text.addTarget(self, action: #selector(textTapped), for: .touchUpInside)
-        
+
         let newChat = UIButton(type: .system)
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.tintColor = .white
@@ -682,41 +689,42 @@ final class UnityBridge: NSObject {
         newChat.layer.cornerRadius = 18
         newChat.clipsToBounds = true
         newChat.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
-        
+
         container.addSubview(mic)
         container.addSubview(newChat)
         container.addSubview(text)
-        
+
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
-        
+
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
             container.heightAnchor.constraint(equalToConstant: 56),
-            
+
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
             mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             mic.widthAnchor.constraint(equalToConstant: 44),
             mic.heightAnchor.constraint(equalToConstant: 44),
-            
+
             newChat.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 10),
             newChat.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             newChat.widthAnchor.constraint(equalToConstant: 44),
             newChat.heightAnchor.constraint(equalToConstant: 44),
-            
+
             text.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
             text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             text.widthAnchor.constraint(equalToConstant: 90),
             text.heightAnchor.constraint(equalToConstant: 44),
         ])
-        
+
         self.chatBarContainer = container
         self.micButton = mic
         self.textButton = text
-        
-        // ✅ Heard overlay
+        self.newChatButton = newChat
+
+        // Heard overlay
         let overlay = UIView()
         overlay.translatesAutoresizingMaskIntoConstraints = false
         overlay.backgroundColor = UIColor.black.withAlphaComponent(0.35)
@@ -724,38 +732,37 @@ final class UnityBridge: NSObject {
         overlay.clipsToBounds = true
         overlay.isHidden = true
         overlay.alpha = 0
-        
+
         let lbl = UILabel()
         lbl.translatesAutoresizingMaskIntoConstraints = false
         lbl.textColor = .white
         lbl.font = .systemFont(ofSize: 14, weight: .semibold)
-        lbl.numberOfLines = 2
+        lbl.numberOfLines = 3
         lbl.textAlignment = .left
-        
+
         overlay.addSubview(lbl)
         unityVC.view.addSubview(overlay)
         unityVC.view.bringSubviewToFront(overlay)
-        
+
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
             overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
             overlay.bottomAnchor.constraint(equalTo: container.topAnchor, constant: -10),
             overlay.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            
+
             lbl.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 12),
             lbl.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
             lbl.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 10),
             lbl.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
-        
+
         self.heardOverlay = overlay
         self.heardLabel = lbl
-        self.newChatButton = newChat
     }
-    
+
     @objc private func newChatTapped() {
         if isAwaitingUnityTTS { return }
-        
+
         guard let topVC = topMostViewController() else { return }
 
         let alert = UIAlertController(
@@ -768,8 +775,8 @@ final class UnityBridge: NSObject {
         alert.addAction(UIAlertAction(title: "Start", style: .destructive) { [weak self] _ in
             guard let self else { return }
             self.resetConversation()
-
-            // opsiyonel: kullanıcıya küçük bir feedback ver
+            self.lastVideoLinks = []
+            self.isVideoPickerActive = false
             self.showHeardOverlay("✅ New chat started")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.hideHeardOverlay()
@@ -778,17 +785,16 @@ final class UnityBridge: NSObject {
 
         topVC.present(alert, animated: true)
     }
-    
+
     @objc private func micTapped() {
         if isAwaitingUnityTTS { return }
-           speechManager.toggleMic()
+        speechManager.toggleMic()
     }
-    
+
     // MARK: - Heard overlay
-    
+
     private func showHeardOverlay(_ text: String) {
         DispatchQueue.main.async {
-            // Eğer pinned ise: sadece text güncelle, timer kurma
             if self.heardOverlayPinned {
                 self.heardLabel?.text = text
                 guard let v = self.heardOverlay else { return }
@@ -799,7 +805,6 @@ final class UnityBridge: NSObject {
                 return
             }
 
-            // Normal davranış (4sn sonra hide)
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
 
@@ -817,7 +822,7 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     private func showHeardOverlayPinned(_ text: String) {
         DispatchQueue.main.async {
             self.heardOverlayPinned = true
@@ -830,20 +835,13 @@ final class UnityBridge: NSObject {
             UIView.animate(withDuration: 0.18) { v.alpha = 1 }
         }
     }
-    
+
     private func overlayHideDelay(for ttsText: String) -> TimeInterval {
         let n = ttsText.count
-
-        // Base: kısa cevaplar için hızlı his
         let base: TimeInterval = 0.75
-
-        // Her 100 karakterde +0.10s gibi düşün (senin gözlemlerine yakın)
-        let perChar: TimeInterval = 0.0010  // 100 char -> +0.10s
-
-        // Clamp: aşırı uzamasın / çok kısa kalmasın
+        let perChar: TimeInterval = 0.0010
         let minD: TimeInterval = 0.60
         let maxD: TimeInterval = 2.10
-
         let d = base + (TimeInterval(n) * perChar)
         return max(minD, min(maxD, d))
     }
@@ -854,11 +852,10 @@ final class UnityBridge: NSObject {
             self?.hideHeardOverlay()
         }
     }
-    
+
     private func hideHeardOverlay() {
         DispatchQueue.main.async {
             self.heardOverlayPinned = false
-
             self.heardHideTimer?.invalidate()
             self.heardHideTimer = nil
 
@@ -868,13 +865,13 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     // MARK: - Mic UI
-    
+
     fileprivate func setMicUI(listening: Bool) {
         DispatchQueue.main.async {
             guard let mic = self.micButton else { return }
-            
+
             if listening {
                 mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
                 mic.backgroundColor = UIColor.systemRed.withAlphaComponent(0.45)
@@ -884,9 +881,9 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     // MARK: - Playback switch
-    
+
     fileprivate func prepareForPlayback() {
         do {
             try speechManager.configureAudioSessionForPlayback()
@@ -894,67 +891,169 @@ final class UnityBridge: NSObject {
             print("⚠️ prepareForPlayback error:", error)
         }
     }
-    
+
     // MARK: - Unity callback
-    
+
     public func onUnityTTSFinished() {
-        // Unity "ses bitti" dedi
         isAwaitingUnityTTS = false
 
-        // ✅ Eğer SearchInternet follow-up hazırsa, şimdi okut
+        // 1) SearchInternet follow-up
         if let follow = pendingFollowup {
             pendingFollowup = nil
-
-            // ikinci konuşmada da dinlemeyi kapalı tut
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
-
-            // ✅ Konuşma başlayacağı an kapat
             delayedHideHeardOverlay(for: follow.text)
-            // follow-up’ı okut
             speakInUnity(from: follow)
-
-            // follow-up bittikten sonra yeniden dinlemeye dönmek istiyoruz
             autoRestartListeningAfterUnity = true
-
             return
         }
 
-        // Normal akış
+        // 2) SearchVideo follow-up
+        if let follow = pendingVideoFollowup {
+            pendingVideoFollowup = nil
+            speechManager.setAwaitingUnityTTS?(true)
+            speechManager.prepareForPlayback?()
+            delayedHideHeardOverlay(for: follow.text)
+            speakInUnity(from: follow)
+            autoRestartListeningAfterUnity = true
+            return
+        }
+
+        // Normal
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
-    
+
     // MARK: - Text input
-    
+
     @objc private func textTapped() {
         guard let topVC = topMostViewController() else { return }
-        
+
         let alert = UIAlertController(title: "Message", message: nil, preferredStyle: .alert)
         alert.addTextField { tf in
             tf.placeholder = "Type…"
             tf.autocapitalizationType = .sentences
         }
-        
+
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak alert, weak self] _ in
             guard let self else { return }
             let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
-            
-            speechManager.stopSTTMonitorTimer()
-            speechManager.finishListeningCleanup(cancelTask: false)
 
-            speechManager.setAwaitingUnityTTS?(true)
-            speechManager.prepareForPlayback?()
-
-            speechManager.lastFinalTextAt = Date()
-            
-            self.sendChatToBackend(text)
+            handleUserText(text)
         })
-        
+
         topVC.present(alert, animated: true)
     }
+
+    private func openVideoAtIndex(_ idx: Int) {
+        guard idx >= 0, idx < lastVideoLinks.count else { return }
+        guard let topVC = topMostViewController() else { return }
+
+        let link = lastVideoLinks[idx]
+        guard let url = URL(string: link.url) else { return }
+
+        let web = YouTubeWebViewController(url: url, titleText: link.title)
+        web.onClose = { [weak self] in
+            self?.currentWebVC = nil
+        }
+
+        currentWebVC = web
+
+        // ✅ seçim modunu kapat
+        isVideoPickerActive = false
+
+        topVC.present(web, animated: true)
+    }
     
+    private func forwardToChat(_ message: String) {
+        // STT cleanup (senin önceki akışın)
+        speechManager.stopSTTMonitorTimer()
+        speechManager.finishListeningCleanup(cancelTask: false)
+
+        speechManager.setAwaitingUnityTTS?(true)
+        speechManager.prepareForPlayback?()
+        speechManager.lastFinalTextAt = Date()
+
+        sendChatToBackend(message)
+    }
+    
+    fileprivate func handleUserText(_ message: String) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return }
+
+        // ✅ Video seçim modundayken: komutu backend classifier’dan al
+        if isVideoPickerActive, !lastVideoLinks.isEmpty {
+
+            // UI: kullanıcı cevap verdi, küçük feedback
+            showHeardOverlayPinned("✅ Anladım…")
+
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let r = try await self.callBackendCommandVideo(
+                        userMessage: trimmed,
+                        conversationId: YunaIdentity.getConversationId(),
+                        candidates: self.lastVideoLinks
+                    )
+
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.hideHeardOverlay()
+
+                        switch r.command {
+                        case "Close":
+                            self.closeVideoIfOpen()
+                            self.isVideoPickerActive = false
+                            self.showHeardOverlay("✅ Kapatıldı")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hideHeardOverlay() }
+
+                        case "Open", "Open_1":
+                            self.openVideoAtIndex(0)
+
+                        case "Open_2":
+                            self.openVideoAtIndex(1)
+
+                        case "Open_3":
+                            self.openVideoAtIndex(2)
+
+                        case "Nothing":
+                            // ❗️Seçim değil; normal sohbet olarak backend'e yolla
+                            self.forwardToChat(trimmed)
+
+                        default:
+                            self.forwardToChat(trimmed)
+                        }
+                    }
+
+                } catch {
+                    print("⚠️ commandVideo error:", error)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.hideHeardOverlay()
+                        // hata olursa normal chat'e düş
+                        self?.forwardToChat(trimmed)
+                    }
+                }
+            }
+
+            return
+        }
+
+        // ✅ Video açıkken kapatma komutu (opsiyonel: yine /commandVideo'ya da sorabilirsin ama şart değil)
+        if currentWebVC != nil {
+            let s = trimmed.lowercased()
+            if s.contains("kapat") || s.contains("close") || s.contains("çık") || s.contains("exit") {
+                closeVideoIfOpen()
+                showHeardOverlay("✅ Kapatıldı")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hideHeardOverlay() }
+                return
+            }
+        }
+
+        // Normal sohbet
+        forwardToChat(trimmed)
+    }
+
     fileprivate func sendChatToBackend(_ message: String) {
         Task {
             do {
@@ -965,7 +1064,7 @@ final class UnityBridge: NSObject {
             }
         }
     }
-    
+
     private func topMostViewController() -> UIViewController? {
         guard let window = hostWindow else { return nil }
         var top = window.rootViewController
@@ -974,18 +1073,27 @@ final class UnityBridge: NSObject {
         }
         return top
     }
-    
+
+    // MARK: - WebView open/close
+
+  
+    private func closeVideoIfOpen() {
+        DispatchQueue.main.async {
+            if let web = self.currentWebVC {
+                web.dismiss(animated: true)
+                self.currentWebVC = nil
+            }
+        }
+    }
+
     // MARK: - Networking
-    
+
     private struct BackendDebugResult {
         let parsed: YunaResponse
         let rawJSON: String
     }
-    
-    private func callBackendSearchInternet(userMessage: String, conversationId: String?) async throws -> YunaResponse {
 
-        // ✅ AWS (senin koyacağın endpoint)
-        // Örn: /search veya /searchinternet — hangisini yazdıysan onu kullan
+    private func callBackendSearchInternet(userMessage: String, conversationId: String?) async throws -> YunaResponse {
         let endpoint = "https://yuna-api.coreapps.co/search"
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad search endpoint URL"])
@@ -1027,23 +1135,16 @@ final class UnityBridge: NSObject {
 
         return try JSONDecoder().decode(YunaResponse.self, from: data)
     }
-    
-    private func callBackendChat(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
-        
-        // cloudflare
-        //let endpoint = "https://yuna-api.example.workers.dev/chat"
-        
-        // AWS
-        let endpoint = "https://yuna-api.coreapps.co/chat"
-        
+
+    private func callBackendSearchVideo(userMessage: String, conversationId: String?) async throws -> SearchVideoResponse {
+        // ✅ backend endpoint (düzeltmen gerekirse düzelt)
+        let endpoint = "https://yuna-api.coreapps.co/searchVideo"
         guard let url = URL(string: endpoint) else {
-            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad searchVideo endpoint URL"])
         }
-        
-        // ✅ IDs
+
         let userId = YunaIdentity.getOrCreateUserId()
-        let existingConversationId = YunaIdentity.getConversationId() // nil olabilir
-        
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1051,106 +1152,133 @@ final class UnityBridge: NSObject {
             "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
             forHTTPHeaderField: "Authorization"
         )
-        
-        let cfg = activeAvatarConfig.persona
 
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": userMessage,
+            "timezone": TimeZone.current.identifier
+        ]
+        if let cid = conversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response (searchVideo)"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "SearchVideo HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        return try JSONDecoder().decode(SearchVideoResponse.self, from: data)
+    }
+
+    private func callBackendChat(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
+
+        let endpoint = "https://yuna-api.coreapps.co/chat"
+
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
+        }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+        let existingConversationId = YunaIdentity.getConversationId()
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        let cfg = activeAvatarConfig.persona
         var persona: [String: Any] = [
             "assistantName": activeAvatarConfig.assistantName,
-            "gender": "female"   // ✅ hardcoded now
+            "gender": "female"
         ]
-
         for (k, v) in cfg.asPayload() {
             persona[k] = v
         }
 
-        // İstersen style da ekle (opsiyonel)
         if let style = (UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines)),
            !style.isEmpty {
             persona["style"] = String(style.prefix(120))
         }
 
-       
-        
-        // ✅ Worker artık history’yi DB’den çekiyor.
-        // history alanını göndermesen de olur. Şimdilik göndermiyorum.
         var body: [String: Any] = [
             "userId": userId,
             "message": message,
             "persona": persona,
             "timezone": TimeZone.current.identifier
         ]
-        
+
         if let cid = existingConversationId, !cid.isEmpty {
             body["conversationId"] = cid
         }
-        
+
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
-        
+
         let (data, resp) = try await URLSession.shared.data(for: request)
-        
+
         guard let http = resp as? HTTPURLResponse else {
             throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
         }
-        
+
         let raw = String(data: data, encoding: .utf8) ?? ""
         if !(200...299).contains(http.statusCode) {
             throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
                 NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
             ])
         }
-        
+
         let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
-        
-        // ✅ conversationId geri geldiyse kaydet
+
         if let newCid = decoded.conversationId, !newCid.isEmpty {
             YunaIdentity.setConversationId(newCid)
         }
-        
-        // ✅ Memory write (async fire-and-forget)
+
+        // async memory write
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
-        
-        // ✅ Unity'ye konuşmayı gönder (Unity TTS akışı devam)
+        // Speak initial response in Unity
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speakInUnity(from: decoded)
-        
-        // ✅ SearchInternet flow
-        if decoded.action == YunaAction.searchInternet {
-            // İlk TTS bitince dinlemeyi tekrar başlatma; follow-up okutacağız
-            autoRestartListeningAfterUnity = false
 
-            // UI feedback istersen
+        // --- Handle actions ---
+
+        if decoded.action == YunaAction.searchInternet {
+            autoRestartListeningAfterUnity = false
             showHeardOverlayPinned("🔎 Searching…")
 
-            // Aynı anda follow-up’ı çek
             if !isFetchingSearchFollowup {
                 isFetchingSearchFollowup = true
                 Task { [weak self] in
                     guard let self else { return }
-                   
+                    defer { self.isFetchingSearchFollowup = false }
+
                     do {
                         let follow = try await self.callBackendSearchInternet(
                             userMessage: message,
                             conversationId: decoded.conversationId
                         )
-                        
-                       
-                        print("✅ SEARCH RESPONSE:", follow)
-
+                        print("✅ S.INTERNET RESPONSE:", follow)
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
 
-                            // Eğer ilk TTS zaten bittiyse (onUnityTTSFinished çoktan geçtiyse),
-                            // follow-up’ı HAVADA bırakma → hemen okut.
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
-
-                                // ✅ Konuşma başlayacağı an kapat
                                 self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
-
                                 self.autoRestartListeningAfterUnity = true
                             } else {
                                 self.pendingFollowup = follow
@@ -1167,6 +1295,7 @@ final class UnityBridge: NSObject {
                                 conversationId: decoded.conversationId,
                                 assistantName: decoded.assistantName
                             )
+
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
@@ -1177,18 +1306,135 @@ final class UnityBridge: NSObject {
                                 self.pendingFollowup = fallback
                             }
                         }
-
                         print("⚠️ Search follow-up error:", error)
                     }
-                    self.isFetchingSearchFollowup = false
-                   
                 }
             }
+
+        } else if decoded.action == YunaAction.searchVideo {
+            autoRestartListeningAfterUnity = false
+            showHeardOverlayPinned("▶️ YouTube’da arıyorum…")
+
+            if !isFetchingVideoFollowup {
+                isFetchingVideoFollowup = true
+                Task { [weak self] in
+                    guard let self else { return }
+                    defer { self.isFetchingVideoFollowup = false }
+
+                    do {
+                        let out = try await self.callBackendSearchVideo(
+                            userMessage: message,
+                            conversationId: decoded.conversationId
+                        )
+
+                        print("✅ S.VIDEO RESPONSE:", out)
+                        
+                        // Save videos locally for “1/2/3 aç” commands
+                        let links = Array(out.links.prefix(3))
+                        self.lastVideoLinks = links
+                        self.isVideoPickerActive = !links.isEmpty
+
+                        // Convert to Unity speech response
+                        let follow = YunaResponse(
+                            text: out.message,
+                            action: YunaAction.onlyTalk,
+                            emotion: "Neutral",
+                            speed: 1.0,
+                            conversationId: out.conversationId ?? decoded.conversationId,
+                            assistantName: out.assistantName ?? decoded.assistantName
+                        )
+
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+
+                            if self.isAwaitingUnityTTS == false {
+                                self.speechManager.setAwaitingUnityTTS?(true)
+                                self.speechManager.prepareForPlayback?()
+                                self.delayedHideHeardOverlay(for: follow.text)
+                                speakInUnity(from: follow)
+                                self.autoRestartListeningAfterUnity = true
+                            } else {
+                                self.pendingVideoFollowup = follow
+                            }
+                        }
+                    } catch {
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+                            self.lastVideoLinks = []
+                            self.isVideoPickerActive = false
+
+                            let fallback = YunaResponse(
+                                text: "YouTube’da arama yaparken bir sorun oldu. Birazdan tekrar deneyebiliriz.",
+                                action: YunaAction.onlyTalk,
+                                emotion: "Neutral",
+                                speed: 1.0,
+                                conversationId: decoded.conversationId,
+                                assistantName: decoded.assistantName
+                            )
+
+                            if self.isAwaitingUnityTTS == false {
+                                self.speechManager.setAwaitingUnityTTS?(true)
+                                self.speechManager.prepareForPlayback?()
+                                speakInUnity(from: fallback)
+                                self.autoRestartListeningAfterUnity = true
+                                self.hideHeardOverlay()
+                            } else {
+                                self.pendingVideoFollowup = fallback
+                            }
+                        }
+                        print("⚠️ SearchVideo follow-up error:", error)
+                    }
+                }
+            }
+
         } else {
-            // Normal sohbet: TTS bitince STT auto-restart
             autoRestartListeningAfterUnity = true
         }
-        
+
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
+    }
+    
+    private func callBackendCommandVideo(
+        userMessage: String,
+        conversationId: String?,
+        candidates: [YunaVideoLink]
+    ) async throws -> CommandVideoResponse {
+
+        let endpoint = "https://yuna-api.coreapps.co/commandVideo"
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad commandVideo endpoint URL"])
+        }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd", forHTTPHeaderField: "Authorization")
+
+        let body = CommandVideoRequest(
+            userId: userId,
+            message: userMessage,
+            timezone: TimeZone.current.identifier,
+            conversationId: conversationId,
+            candidates: Array(candidates.prefix(3))
+        )
+
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response (commandVideo)"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "CommandVideo HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        return try JSONDecoder().decode(CommandVideoResponse.self, from: data)
     }
 }

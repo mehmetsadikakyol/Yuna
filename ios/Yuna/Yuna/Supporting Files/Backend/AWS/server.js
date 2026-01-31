@@ -48,6 +48,12 @@ const MEMWRITE_PER_MIN = Number.isFinite(Number(process.env.MEMWRITE_PER_MIN)) ?
 const HISTORY_LIMIT = Number.isFinite(Number(process.env.HISTORY_LIMIT)) ? Number(process.env.HISTORY_LIMIT) : 12;
 const MEMORY_LIMIT  = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number(process.env.MEMORY_LIMIT) : 80;
 
+// ---- YouTube env ----
+const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || "";
+const YOUTUBE_MAX_RESULTS = Number.isFinite(Number(process.env.YOUTUBE_MAX_RESULTS))
+  ? Math.max(1, Math.min(5, Number(process.env.YOUTUBE_MAX_RESULTS)))
+  : 3;
+
 // ---- Gemini env ----
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
@@ -782,6 +788,125 @@ app.post("/memorywrite", async (req, res) => {
   });
 });
 
+// --------------------
+// Command
+// --------------------
+
+app.post("/commandVideo", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  const candidates = Array.isArray(input.candidates) ? input.candidates : [];
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!message) return res.status(400).json({ error: "Missing message" });
+
+  // candidates yoksa açma kararı vermesin
+  const safeCandidates = candidates.slice(0, 3).map((x) => ({
+    title: String(x?.title || "").slice(0, 160),
+    videoId: String(x?.videoId || "").slice(0, 32),
+    url: String(x?.url || "").slice(0, 400),
+  }));
+
+  let command = "Nothing";
+  try {
+    command = await geminiClassifyVideoCommand({
+      userMessage: message,
+      candidates: safeCandidates,
+    });
+  } catch (e) {
+    console.warn("[/commandVideo] classifier error:", errText(e));
+    command = "Nothing";
+  }
+
+  // ✅ Strict response
+  return res.json({ command });
+});
+
+// --------------------
+// SearchVideo (YouTube ONLY)
+// - Finds up to 3 videos using YouTube Data API v3
+// - Returns: { message, links: [{title,url,videoId}], conversationId }
+// --------------------
+app.post("/searchVideo", async (req, res) => {
+  const startAll = Date.now();
+
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  if (!YOUTUBE_API_KEY) {
+    return res.status(500).json({ error: "Missing YOUTUBE_API_KEY env var" });
+  }
+
+  const input = req.body || {};
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!message) return res.status(400).json({ error: "Missing message" });
+
+  if (!conversationId) conversationId = makeConversationId(userId);
+
+  // Keep query bounded
+  const query = message.slice(0, 200);
+
+  try {
+    const links = await youtubeSearch({ query, maxResults: YOUTUBE_MAX_RESULTS });
+
+    const outMessage = await geminiBuildVideoPrompt({
+        videos: links,
+        userMessage: message
+      });
+
+    // (Optional) store assistant "message" to history (no links stored)
+    try {
+      await doc.send(
+        new PutCommand({
+          TableName: T_MSG,
+          Item: {
+            conversation_id: conversationId,
+            created_at: Date.now(),
+            role: "assistant",
+            content: outMessage,
+          },
+        })
+      );
+    } catch (e) {
+      console.warn("[/searchVideo] assistant write failed:", errText(e));
+    }
+
+    const totalMs = Date.now() - startAll;
+    res.setHeader("X-SearchVideo-Ms", String(totalMs));
+
+    return res.json({
+      message: outMessage,
+      links,
+      conversationId,
+    });
+  } catch (e) {
+    console.warn("[/searchVideo] error:", errText(e));
+    const totalMs = Date.now() - startAll;
+    res.setHeader("X-SearchVideo-Ms", String(totalMs));
+
+    return res.status(200).json({
+      message: "YouTube’da arama yapmaya çalıştım ama bir sorun oluştu.",
+      links: [],
+      conversationId,
+    });
+  }
+});
 
 // --------------------
 // SearchInternet
@@ -960,20 +1085,32 @@ function normalizePersonaConfig(persona) {
 
 // ---- Gemini prompt/schema helpers (same behavior) ----
 function buildSystemPrompt({ assistantName, assistantGender, memoryBlock, personaStyle, personaCfg }) {
-  const internetRules = `
-INTERNET TOOLING RULES (VERY STRICT):
-- You do NOT have browsing inside /chat. If the user asks for something that requires live web data, you MUST return action="SearchInternet".
-- Return action="SearchInternet" ONLY when at least one of these is true:
-  A) The user explicitly asks to search the internet / look up / check online / find a link / summarize a webpage.
-  B) The user asks for time-sensitive info (today/latest/current/this week) such as: weather, news headlines, prices, exchange rates, live scores, flight status, current events.
-  C) The user provides a URL and asks to summarize/verify it.
-- If the user question can be answered from general knowledge (definitions, how-to, advice, explanations), DO NOT use SearchInternet.
-- When you choose action="SearchInternet":
-  - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
-  - It should briefly indicate that you are searching/checking online.
-  - Do NOT include any factual information or results.
-  - emotion must be "Neutral" or "Calm". speed around 1.0.
-`.trim();
+    const internetRules = `
+  INTERNET & VIDEO TOOLING RULES (VERY STRICT):
+  - You do NOT have browsing inside /chat. If the user asks for something that requires live web data, you MUST return action="SearchInternet".
+  - You do NOT return links inside /chat.
+
+  SearchInternet:
+  - Return action="SearchInternet" ONLY when at least one of these is true:
+    A) The user explicitly asks to search the internet / look up / check online / find a link / summarize a webpage.
+    B) The user asks for time-sensitive info (today/latest/current/this week) such as: weather, news headlines, prices, exchange rates, live scores, flight status, current events.
+    C) The user provides a URL and asks to summarize/verify it.
+  - When you choose action="SearchInternet":
+    - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
+    - It should briefly indicate that you are searching/checking online.
+    - Do NOT include any factual information or results.
+    - emotion must be "Neutral" or "Calm". speed around 1.0.
+
+  SearchVideo (YouTube ONLY):
+  - Return action="SearchVideo" ONLY when the user explicitly wants a YouTube video opened/found, or asks for a YouTube link, or says things like:
+    "find a video about X", "open YouTube and play X", "find a YouTube video for X", "show me a YouTube video about X".
+  - SearchVideo is strictly for YouTube (no other websites).
+  - When you choose action="SearchVideo":
+    - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
+    - It should briefly indicate you are searching YouTube.
+    - Do NOT include any links, video titles, or results.
+    - emotion must be "Neutral" or "Calm". speed around 1.0.
+  `.trim();
 
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
   const cfg = personaCfg || {
@@ -1048,7 +1185,7 @@ No markdown. No code fences. No extra keys. No commentary.
 Return EXACTLY this JSON shape:
 {
   "text": string (min 1 character),
-  "action": one of ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk","SearchInternet"],
+  "action": one of ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk","SearchInternet", "SearchVideo"],
   "emotion": one of ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"],
   "speed": number between 0.9 and 1.1
 }
@@ -1077,7 +1214,7 @@ function buildYunaSchema() {
     type: "OBJECT",
     properties: {
       text: { type: "STRING", minLength: 1 },
-      action: { type: "STRING", enum: ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet"] },
+      action: { type: "STRING", enum: ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"] },
       emotion: {
         type: "STRING",
         enum: ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"],
@@ -1120,7 +1257,7 @@ function safeParseJson(text) {
 }
 
 function isValidYunaResponse(obj) {
-  const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet"];
+  const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"];
   const emotions = ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"];
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
   if (typeof obj.text !== "string" || obj.text.trim().length < 1) return false;
@@ -1531,3 +1668,224 @@ async function vertexGroundedAnswer({ message, timezone }) {
 }
 
 
+async function youtubeSearch({ query, maxResults }) {
+  const q = String(query || "").trim();
+  const n = Number.isFinite(Number(maxResults)) ? Number(maxResults) : 3;
+  if (!q) return [];
+
+  // YouTube Data API v3 - Search: https://www.googleapis.com/youtube/v3/search
+  const url = new URL("https://www.googleapis.com/youtube/v3/search");
+  url.searchParams.set("part", "snippet");
+  url.searchParams.set("type", "video");
+  url.searchParams.set("q", q);
+  url.searchParams.set("maxResults", String(Math.max(1, Math.min(5, n))));
+  url.searchParams.set("order", "relevance");
+  url.searchParams.set("safeSearch", "moderate");
+  url.searchParams.set("key", YOUTUBE_API_KEY);
+
+  // Timeout (8s)
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 8000);
+
+  let r, data;
+  try {
+    r = await fetch(url.toString(), {
+      method: "GET",
+      headers: { "Accept": "application/json" },
+      signal: controller.signal,
+    });
+
+    data = await r.json().catch(() => null);
+  } finally {
+    clearTimeout(t);
+  }
+
+  if (!r || !r.ok) {
+    const msg = data ? JSON.stringify(data).slice(0, 300) : "(no body)";
+    throw new Error(`YouTube HTTP ${r ? r.status : "NO_RESP"}: ${msg}`);
+  }
+
+  const items = Array.isArray(data?.items) ? data.items : [];
+
+  const links = [];
+  for (const it of items) {
+    const videoId = String(it?.id?.videoId || "").trim();
+    const title = String(it?.snippet?.title || "").trim();
+    if (!videoId || !title) continue;
+
+    links.push({
+      title,
+      videoId,
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+    });
+
+    if (links.length >= n) break;
+  }
+
+  return links;
+}
+
+async function geminiBuildVideoPrompt({ videos, userMessage }) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("Missing GEMINI_API_KEY");
+  }
+
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      message: { type: "STRING", minLength: 1 }
+    },
+    required: ["message"]
+  };
+
+  const system = `
+You are generating a short, natural message to ask the user which YouTube video they want to open.
+
+Rules:
+- Use the SAME LANGUAGE as the user's original message.
+- Do NOT include URLs.
+- Do NOT include videoIds.
+- Refer to videos ONLY by their order number and title.
+- Keep it short and friendly.
+- End with a clear question asking which one to open.
+`.trim();
+
+  const listText = videos
+    .map((v, i) => `${i + 1}) ${v.title}`)
+    .join("\n");
+
+  const userContent = `
+User request:
+${userMessage}
+
+YouTube videos:
+${listText}
+`.trim();
+
+  const payload = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: userContent }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: schema,
+      temperature: 0.4,
+      topP: 0.9,
+      maxOutputTokens: 120,
+      thinkingConfig: { thinkingBudget: 0 }
+    }
+  };
+
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+    `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data) {
+    throw new Error("Gemini video prompt failed");
+  }
+
+  const text = extractGeminiText(data);
+  const obj = safeParseJson(text);
+
+  if (!obj || typeof obj.message !== "string") {
+    throw new Error("Invalid Gemini video prompt response");
+  }
+
+  return obj.message.trim();
+}
+
+async function geminiClassifyVideoCommand({ userMessage, candidates }) {
+  if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
+
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      command: { type: "STRING", enum: ["Open","Open_1","Open_2","Open_3","Close","Nothing"] }
+    },
+    required: ["command"],
+    propertyOrdering: ["command"]
+  };
+
+  const system = `
+You are a strict command classifier for a YouTube video opener.
+
+You must output ONLY JSON matching the schema.
+
+User is choosing whether to open one of the candidate YouTube videos.
+
+COMMANDS:
+- Open_1: user explicitly approves opening video #1
+- Open_2: user explicitly approves opening video #2
+- Open_3: user explicitly approves opening video #3
+- Open: user explicitly says "open it / open the video / yes open" BUT does NOT specify 1/2/3
+- Close: user explicitly says close the video / stop the video / exit / dismiss
+- Nothing: for anything else (questions, chatting, unclear replies, indirect wording, not a clear approval)
+
+CRITICAL SAFETY / CONSENT RULES (NON-NEGOTIABLE):
+- Only return Open/Open_1/Open_2/Open_3 if the user CLEARLY intends to open a video NOW.
+- If there is any ambiguity, return Nothing.
+- If the user asks another question (even about the videos) without explicit approval, return Nothing.
+- If user says "maybe", "later", "not now", "which one is best", "tell me more", return Nothing.
+- If user says "open the first", "1", "first one", "the first video", that is Open_1.
+- If user says "open number 2", "second", "2", that is Open_2.
+- If user says "open number 3", "third", "3", that is Open_3.
+- If user says "open", "yes open", "ok open it" without number, that is Open.
+- If user says "close", "stop", "exit", "shut it", "kapat", return Close.
+`.trim();
+
+  const listText = (Array.isArray(candidates) ? candidates : [])
+    .slice(0, 3)
+    .map((v, i) => `${i + 1}) ${String(v?.title || "").trim()}`)
+    .filter(Boolean)
+    .join("\n");
+
+  const userContent = `
+User message:
+${String(userMessage || "").trim()}
+
+Candidate videos:
+${listText || "(none)"}
+`.trim();
+
+  const payload = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: userContent }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: schema,
+      temperature: 0.1,
+      topP: 0.9,
+      maxOutputTokens: 60,
+      thinkingConfig: { thinkingBudget: 0 }
+    }
+  };
+
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+    `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data) throw new Error("Gemini command classifier failed");
+
+  const text = extractGeminiText(data);
+  let obj = safeParseJson(text);
+  if (typeof obj === "string") obj = safeParseJson(obj);
+
+  const cmd = String(obj?.command || "");
+  const allowed = new Set(["Open","Open_1","Open_2","Open_3","Close","Nothing"]);
+  if (!allowed.has(cmd)) return "Nothing";
+
+  return cmd;
+}
