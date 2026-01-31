@@ -35,18 +35,15 @@ struct MainView: View {
                             let proUser = await AppRepo.isProUser()
                             DispatchQueue.main.async {
                                 ProgressHUD.dismiss()
-                                
-                                if (proUser)
-                                {
+
+                                if proUser {
                                     showProToast = true
-                                }
-                                else
-                                {
+                                } else {
                                     appState.route = .paywall
                                 }
                             }
                         }
-                   
+
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "crown.fill")
@@ -67,7 +64,52 @@ struct MainView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: 6)
+
+                // ✅ Language (per user) - ABOVE avatar selector
+                VStack(spacing: 10) {
+                    Text("Language")
+                        .foregroundColor(.white)
+                        .font(.system(size: 18, weight: .bold))
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22)
+                            .fill(Color.white.opacity(0.08))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 22)
+                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                            )
+
+                        HStack {
+                            Text("Language")
+                                .foregroundColor(.white.opacity(0.85))
+                                .font(.system(size: 14, weight: .semibold))
+
+                            Spacer()
+
+                            Picker("", selection: $settings.answerLanguage) {
+                                ForEach(YunaLanguage.allCases) { l in
+                                    Text(l.displayName).tag(l)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(.white)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    }
+                    .padding(.horizontal, 18)
+
+                    Text("Used for speech recognition and voice features.")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
+                        .padding(.horizontal, 22)
+                }
+                .onChange(of: settings.answerLanguage) { _ in
+                    YunaIdentity.setSettings(settings)
+                }
+
+                Spacer(minLength: 6)
 
                 // Avatar selector
                 VStack(spacing: 10) {
@@ -144,11 +186,11 @@ struct MainView: View {
 
                 // Start
                 Button {
-                    // seçimi kaydet
+                    // selections already in `settings` (including language)
                     settings.avatar = currentAvatar
                     YunaIdentity.setSettings(settings)
 
-                    UnityBridge.shared.setActiveAvatarId(avatarIndex) // senin mainview’deki state’in
+                    UnityBridge.shared.setActiveAvatarId(avatarIndex)
                     UnityBridge.shared.showUnity()
                 } label: {
                     Text("Start")
@@ -224,7 +266,6 @@ struct MainView: View {
 
     @ViewBuilder
     private func avatarImage(for avatar: YunaAvatar) -> some View {
-        // Asset varsa onu göster. Yoksa placeholder:
         if UIImage(named: avatar.imageAssetName) != nil {
             Image(avatar.imageAssetName)
                 .resizable()

@@ -57,22 +57,6 @@ struct AvatarConfigureView: View {
                                 .padding(.top, 6)
                         }
 
-                        // Language (Country removed)
-                        card {
-                            sectionTitle("Language")
-
-                            PickerRow(title: "Language", selection: $draft.answerLanguage) {
-                                ForEach(YunaLanguage.allCases) { l in
-                                    Text(l.displayName).tag(l)
-                                }
-                            }
-
-                            Text("Used for speech recognition and voice features.")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.white.opacity(0.6))
-                                .padding(.top, 4)
-                        }
-
                         // Name
                         card {
                             sectionTitle("Name")
