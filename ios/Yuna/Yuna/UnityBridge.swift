@@ -996,6 +996,8 @@ final class UnityBridge: NSObject {
                         conversationId: YunaIdentity.getConversationId(),
                         candidates: self.lastVideoLinks
                     )
+                    
+                    print("✅ COMMAND RESPONSE:", r)
 
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }

@@ -881,10 +881,13 @@ app.post("/searchVideo", async (req, res) => {
     // sonra: newest sort + pick 3 (senin kararın)
     const picked = pickNewestN(retrieved, 3);
 
-    const outMessage = await geminiBuildVideoPrompt({
-      videos: picked,
-      userMessage: query
-    });
+      const prefix = await geminiBuildVideoPrompt({ userMessage: query });
+
+      const lines = picked.slice(0, 3).map(
+        (v, i) => `${i + 1}) ${v.title}`
+      );
+
+      const outMessage = `${prefix}\n${lines.join("\n")}`;
 
     return res.json({
       message: outMessage,
@@ -1830,54 +1833,29 @@ async function youtubeSearch({ query, maxResults }) {
 
   return links;
 }
-
-async function geminiBuildVideoPrompt({ videos, userMessage }) {
+async function geminiBuildVideoPrompt({ userMessage }) {
   if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
 
-  const schema = {
-    type: "OBJECT",
-    properties: { message: { type: "STRING", minLength: 1 } },
-    required: ["message"],
-    propertyOrdering: ["message"],
-  };
-
   const system = `
-You are generating a short, natural message to ask the user which YouTube video they want to open.
-
-You MUST output ONLY JSON matching the schema.
+You generate ONE short sentence that asks the user which video to open.
 
 Rules:
-- Use the SAME LANGUAGE as the user's original message.
+- Use the SAME LANGUAGE as the user.
+- Do NOT include video titles.
+- Do NOT include numbering.
 - Do NOT include URLs.
-- Do NOT include videoIds.
-- Refer to videos ONLY by their order number and title.
-- Keep it short and friendly.
-- End with a clear question asking which one to open.
-`.trim();
-
-  const listText = (Array.isArray(videos) ? videos : [])
-    .slice(0, 3)
-    .map((v, i) => `${i + 1}) ${String(v?.title || "").replace(/\s+/g, " ").trim().slice(0, 140)}`)
-    .join("\n");
-
-  const userContent = `
-User request:
-${String(userMessage || "").trim()}
-
-YouTube videos:
-${listText || "(none)"}
+- Do NOT include newlines.
+- Keep it very short.
 `.trim();
 
   const payload = {
     system_instruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [{ text: userContent }] }],
+    contents: [{ role: "user", parts: [{ text: String(userMessage || "").trim() }] }],
     generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: schema,
       temperature: 0.0,
       topP: 1.0,
-      maxOutputTokens: 120,
-      thinkingConfig: { thinkingBudget: 0 }
+      maxOutputTokens: 40,
+      thinkingConfig: { thinkingBudget: 0 },
     },
   };
 
@@ -1894,72 +1872,13 @@ ${listText || "(none)"}
   const data = await r.json().catch(() => null);
   if (!r.ok || !data) throw new Error("Gemini video prompt failed");
 
-  // 1) Extract text more robustly
-  const parts = data?.candidates?.[0]?.content?.parts;
-  const rawText = Array.isArray(parts)
-    ? String(parts.map((p) => p?.text || "").join("")).trim()
-    : "";
+  const text = extractGeminiText(data)
+    .replace(/\s+/g, " ")
+    .trim();
 
-  // 2) Parse (handles JSON, JSON-as-string, fenced, etc.)
-  let obj = safeParseJson(rawText);
-  if (Array.isArray(obj)) obj = obj[0];
-  if (typeof obj === "string") obj = safeParseJson(obj);
+  if (!text) throw new Error("Empty Gemini video prompt");
 
-  // 3) If still invalid, try one repair call (schema-forced)
-  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) {
-    const repairSchema = schema;
-
-    const repairSystem = `
-You are a JSON repairer.
-
-You MUST output ONLY JSON matching the schema.
-No markdown. No extra keys.
-`.trim();
-
-    const repairPayload = {
-      system_instruction: { parts: [{ text: repairSystem }] },
-      contents: [{
-        role: "user",
-        parts: [{
-          text: `Fix this into valid JSON { "message": string }.\nInput:\n${rawText || "(empty)"}`,
-        }],
-      }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: repairSchema,
-        temperature: 0.0,
-        topP: 1.0,
-        maxOutputTokens: 120,
-        thinkingConfig: { thinkingBudget: 0 },
-      },
-    };
-
-    const rr = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(repairPayload),
-    });
-
-    const rdata = await rr.json().catch(() => null);
-    const rparts = rdata?.candidates?.[0]?.content?.parts;
-    const rtext = Array.isArray(rparts)
-      ? String(rparts.map((p) => p?.text || "").join("")).trim()
-      : "";
-
-    obj = safeParseJson(rtext);
-    if (typeof obj === "string") obj = safeParseJson(obj);
-  }
-
-  // 4) Final fallback (never throw)
-  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) {
-    const titles = (Array.isArray(videos) ? videos : []).slice(0, 3).map((v, i) => `${i + 1}) ${String(v?.title || "").slice(0, 120)}`);
-    return (titles.length
-      ? `Şunları buldum:\n${titles.join("\n")}\nHangisini açayım? (1/2/3)`
-      : "YouTube’da uygun bir video bulamadım. Tekrar deneyebiliriz."
-    );
-  }
-
-  return obj.message.trim();
+  return text.slice(0, 120);
 }
 
 async function geminiClassifyVideoCommand({ userMessage, candidates }) {
