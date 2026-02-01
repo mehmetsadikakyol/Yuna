@@ -1946,8 +1946,7 @@ async function geminiClassifyVideoCommand({ userMessage, candidates }) {
 
     CRITICAL RULES (NON-NEGOTIABLE):
     - Only return Open or Open_1..Open_5 when the user CLEARLY intends to open a video NOW.
-    - IMPORTANT: A standalone selection (e.g. "1", "2", "3", "4", "5") counts as explicit approval to open that numbered candidate.
-    - Also treat common numeric selection formats as explicit approval: "1.", "#1", "no 1", "option 1", "first/second/third/fourth/fifth", and forms like "5i" / "5'i" / "5inci" / "5th" where the user clearly indicates the number.
+    - IMPORTANT: If the user reply contains ONLY a single number 1-5 (optionally with punctuation like "." or "#"), treat it as explicit approval for Open_<number>.
     - If the user intent is unclear, indirect, conversational, or about anything else, return Nothing.
     - If the user does not explicitly approve opening a video, return Nothing.
     - Numbers like "1", "first", "open the first" map to Open_1 (same for 2..5).
