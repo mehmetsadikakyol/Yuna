@@ -51,7 +51,7 @@ const MEMORY_LIMIT  = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number
 // ---- YouTube env ----
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || "";
 const YOUTUBE_MAX_RESULTS = Number.isFinite(Number(process.env.YOUTUBE_MAX_RESULTS))
-  ? Math.max(1, Math.min(5, Number(process.env.YOUTUBE_MAX_RESULTS)))
+  ? Math.max(1, Math.min(15, Number(process.env.YOUTUBE_MAX_RESULTS)))
   : 3;
 
 // ---- Gemini env ----
@@ -837,8 +837,9 @@ app.post("/commandVideo", async (req, res) => {
 // --------------------
 app.post("/searchVideo", async (req, res) => {
   const startAll = Date.now();
+  // ... auth + input parsing
 
-  // ---- Bearer auth ----
+   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
   if (!APP_AUTH_TOKEN || auth !== expected) {
@@ -856,54 +857,47 @@ app.post("/searchVideo", async (req, res) => {
 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
-
+    
+  // 1) conversationId oluştur
   if (!conversationId) conversationId = makeConversationId(userId);
 
-  // Keep query bounded
-  const query = message.slice(0, 200);
+  // 2) Query extract (Gemini)
+  let extractedQuery = "";
+  try {
+    const out = await geminiExtractYouTubeQuery({ userMessage: message });
+    extractedQuery = String(out?.query || "").trim();
+  } catch (e) {
+    console.warn("[/searchVideo] query extractor error:", errText(e));
+    extractedQuery = ""; // fallback aşağıda
+  }
+
+  // 3) Fallback (bounded) — sadece length, dil fix yok
+  const query = (extractedQuery || message).slice(0, 200);
 
   try {
-    const links = await youtubeSearch({ query, maxResults: YOUTUBE_MAX_RESULTS });
+    const max = Number(YOUTUBE_MAX_RESULTS) || 10; // 10-15 burada oynarsın
+    const retrieved = await youtubeSearch({ query, maxResults: max });
+
+    // sonra: newest sort + pick 3 (senin kararın)
+    const picked = pickNewestN(retrieved, 3);
 
     const outMessage = await geminiBuildVideoPrompt({
-        videos: links,
-        userMessage: message
-      });
-
-    // (Optional) store assistant "message" to history (no links stored)
-    try {
-      await doc.send(
-        new PutCommand({
-          TableName: T_MSG,
-          Item: {
-            conversation_id: conversationId,
-            created_at: Date.now(),
-            role: "assistant",
-            content: outMessage,
-          },
-        })
-      );
-    } catch (e) {
-      console.warn("[/searchVideo] assistant write failed:", errText(e));
-    }
-
-    const totalMs = Date.now() - startAll;
-    res.setHeader("X-SearchVideo-Ms", String(totalMs));
+      videos: picked,
+      userMessage: query
+    });
 
     return res.json({
       message: outMessage,
-      links,
+      links: picked,
       conversationId,
+      debugQuery: query
     });
   } catch (e) {
-    console.warn("[/searchVideo] error:", errText(e));
-    const totalMs = Date.now() - startAll;
-    res.setHeader("X-SearchVideo-Ms", String(totalMs));
-
-    return res.status(200).json({
-      message: "YouTube’da arama yapmaya çalıştım ama bir sorun oluştu.",
+    return res.json({
+      message: "YouTube’da arama yaparken bir sorun oldu. Tekrar deneyebiliriz.",
       links: [],
       conversationId,
+      debugQuery: query + " | " + errText(e).slice(0, 160)
     });
   }
 });
@@ -1245,15 +1239,32 @@ function extractGeminiText(data) {
 function safeParseJson(text) {
   if (text == null) return null;
   let s = String(text).trim();
+
+  // strip fences
   s = s.replace(/^```json\s*/i, "");
   s = s.replace(/^```\s*/i, "");
   s = s.replace(/```$/i, "").trim();
-  const firstBrace = s.indexOf("{");
-  const lastBrace = s.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    s = s.slice(firstBrace, lastBrace + 1);
+
+  // try direct
+  try { return JSON.parse(s); } catch {}
+
+  // try object slice
+  const fb = s.indexOf("{");
+  const lb = s.lastIndexOf("}");
+  if (fb !== -1 && lb !== -1 && lb > fb) {
+    const t = s.slice(fb, lb + 1);
+    try { return JSON.parse(t); } catch {}
   }
-  try { return JSON.parse(s); } catch { return null; }
+
+  // try array slice
+  const fa = s.indexOf("[");
+  const la = s.lastIndexOf("]");
+  if (fa !== -1 && la !== -1 && la > fa) {
+    const t = s.slice(fa, la + 1);
+    try { return JSON.parse(t); } catch {}
+  }
+
+  return null;
 }
 
 function isValidYunaResponse(obj) {
@@ -1667,6 +1678,99 @@ async function vertexGroundedAnswer({ message, timezone }) {
     };
 }
 
+async function geminiExtractYouTubeQuery({ userMessage }) {
+  if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
+
+  // ✅ Strict schema
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      query: {
+        type: "STRING",
+        description:
+          "Short YouTube search query. Single line, no quotes, no newlines. Keep it concise."
+      }
+    },
+    required: ["query"],
+    propertyOrdering: ["query"]
+  };
+
+  const system = `
+You are a strict query extractor for YouTube Search.
+
+You must output ONLY JSON matching the schema.
+
+Goal: Convert the user's message into a concise YouTube search query.
+
+Rules:
+- Output a short query phrase that matches what the user wants to find on YouTube.
+- Remove filler words (e.g., "find me", "can you", "please", "on YouTube") conceptually, but do NOT add extra keywords.
+- Do NOT translate the user’s language.
+- Do NOT add region, language, safety filters, or any extra modifiers.
+- Do NOT add quotes around the query.
+- Output must be a single line (no \\n).
+- Keep it under 80 characters if possible. Hard limit: 120 characters.
+- If the user's request is already a good query, return it mostly as-is.
+`.trim();
+
+  const userContent = String(userMessage || "").trim();
+
+  const payload = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: userContent }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: schema,
+      temperature: 0.1,
+      topP: 0.9,
+      maxOutputTokens: 80,
+      thinkingConfig: { thinkingBudget: 0 }
+    }
+  };
+
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+    `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data) throw new Error("Gemini query extractor failed");
+
+  const text = extractGeminiText(data);
+  let obj = safeParseJson(text);
+  if (typeof obj === "string") obj = safeParseJson(obj);
+
+  let q = String(obj?.query || "").trim();
+
+  // ✅ Tiny safety: format-only guards (NOT language-based)
+  // - single line
+  q = q.replace(/\s+/g, " ").trim();
+  // - no surrounding quotes (format guard)
+  q = q.replace(/^["']+|["']+$/g, "").trim();
+  // - hard cap
+  if (q.length > 120) q = q.slice(0, 120).trim();
+
+  // fallback: if empty, use raw message (bounded)
+  if (!q) q = userContent.slice(0, 120).trim();
+
+  return { query: q };
+}
+
+function pickNewestN(items, n) {
+  const arr = Array.isArray(items) ? items : [];
+  const sorted = [...arr].sort((a, b) => {
+    const ta = Date.parse(a?.publishedAt || "") || 0;
+    const tb = Date.parse(b?.publishedAt || "") || 0;
+    return tb - ta;
+  });
+  return sorted.slice(0, Math.max(0, n | 0));
+}
+
 
 async function youtubeSearch({ query, maxResults }) {
   const q = String(query || "").trim();
@@ -1678,9 +1782,9 @@ async function youtubeSearch({ query, maxResults }) {
   url.searchParams.set("part", "snippet");
   url.searchParams.set("type", "video");
   url.searchParams.set("q", q);
-  url.searchParams.set("maxResults", String(Math.max(1, Math.min(5, n))));
+  url.searchParams.set("maxResults", String(Math.max(1, Math.min(15, n))));
   url.searchParams.set("order", "relevance");
-  url.searchParams.set("safeSearch", "moderate");
+  //url.searchParams.set("safeSearch", "moderate");
   url.searchParams.set("key", YOUTUBE_API_KEY);
 
   // Timeout (8s)
@@ -1701,8 +1805,8 @@ async function youtubeSearch({ query, maxResults }) {
   }
 
   if (!r || !r.ok) {
-    const msg = data ? JSON.stringify(data).slice(0, 300) : "(no body)";
-    throw new Error(`YouTube HTTP ${r ? r.status : "NO_RESP"}: ${msg}`);
+        const msg = data ? JSON.stringify(data).slice(0, 700) : "(no body)";
+        throw new Error(`YouTube HTTP ${r ? r.status : "NO_RESP"}: ${msg}`);
   }
 
   const items = Array.isArray(data?.items) ? data.items : [];
@@ -1711,11 +1815,13 @@ async function youtubeSearch({ query, maxResults }) {
   for (const it of items) {
     const videoId = String(it?.id?.videoId || "").trim();
     const title = String(it?.snippet?.title || "").trim();
-    if (!videoId || !title) continue;
+    const publishedAt = String(it?.snippet?.publishedAt || "").trim();
+    if (!videoId || !title || !publishedAt) continue;
 
     links.push({
       title,
       videoId,
+      publishedAt,
       url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
     });
 
@@ -1726,20 +1832,19 @@ async function youtubeSearch({ query, maxResults }) {
 }
 
 async function geminiBuildVideoPrompt({ videos, userMessage }) {
-  if (!GEMINI_API_KEY) {
-    throw new Error("Missing GEMINI_API_KEY");
-  }
+  if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
 
   const schema = {
     type: "OBJECT",
-    properties: {
-      message: { type: "STRING", minLength: 1 }
-    },
-    required: ["message"]
+    properties: { message: { type: "STRING", minLength: 1 } },
+    required: ["message"],
+    propertyOrdering: ["message"],
   };
 
   const system = `
 You are generating a short, natural message to ask the user which YouTube video they want to open.
+
+You MUST output ONLY JSON matching the schema.
 
 Rules:
 - Use the SAME LANGUAGE as the user's original message.
@@ -1750,16 +1855,17 @@ Rules:
 - End with a clear question asking which one to open.
 `.trim();
 
-  const listText = videos
-    .map((v, i) => `${i + 1}) ${v.title}`)
+  const listText = (Array.isArray(videos) ? videos : [])
+    .slice(0, 3)
+    .map((v, i) => `${i + 1}) ${String(v?.title || "").replace(/\s+/g, " ").trim().slice(0, 140)}`)
     .join("\n");
 
   const userContent = `
 User request:
-${userMessage}
+${String(userMessage || "").trim()}
 
 YouTube videos:
-${listText}
+${listText || "(none)"}
 `.trim();
 
   const payload = {
@@ -1768,11 +1874,11 @@ ${listText}
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: schema,
-      temperature: 0.4,
-      topP: 0.9,
+      temperature: 0.0,
+      topP: 1.0,
       maxOutputTokens: 120,
       thinkingConfig: { thinkingBudget: 0 }
-    }
+    },
   };
 
   const endpoint =
@@ -1786,15 +1892,71 @@ ${listText}
   });
 
   const data = await r.json().catch(() => null);
-  if (!r.ok || !data) {
-    throw new Error("Gemini video prompt failed");
+  if (!r.ok || !data) throw new Error("Gemini video prompt failed");
+
+  // 1) Extract text more robustly
+  const parts = data?.candidates?.[0]?.content?.parts;
+  const rawText = Array.isArray(parts)
+    ? String(parts.map((p) => p?.text || "").join("")).trim()
+    : "";
+
+  // 2) Parse (handles JSON, JSON-as-string, fenced, etc.)
+  let obj = safeParseJson(rawText);
+  if (Array.isArray(obj)) obj = obj[0];
+  if (typeof obj === "string") obj = safeParseJson(obj);
+
+  // 3) If still invalid, try one repair call (schema-forced)
+  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) {
+    const repairSchema = schema;
+
+    const repairSystem = `
+You are a JSON repairer.
+
+You MUST output ONLY JSON matching the schema.
+No markdown. No extra keys.
+`.trim();
+
+    const repairPayload = {
+      system_instruction: { parts: [{ text: repairSystem }] },
+      contents: [{
+        role: "user",
+        parts: [{
+          text: `Fix this into valid JSON { "message": string }.\nInput:\n${rawText || "(empty)"}`,
+        }],
+      }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: repairSchema,
+        temperature: 0.0,
+        topP: 1.0,
+        maxOutputTokens: 120,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    };
+
+    const rr = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(repairPayload),
+    });
+
+    const rdata = await rr.json().catch(() => null);
+    const rparts = rdata?.candidates?.[0]?.content?.parts;
+    const rtext = Array.isArray(rparts)
+      ? String(rparts.map((p) => p?.text || "").join("")).trim()
+      : "";
+
+    obj = safeParseJson(rtext);
+    if (typeof obj === "string") obj = safeParseJson(obj);
   }
 
-  const text = extractGeminiText(data);
-  const obj = safeParseJson(text);
-
-  if (!obj || typeof obj.message !== "string") {
-    throw new Error("Invalid Gemini video prompt response");
+  // 4) Final fallback (never throw)
+  if (!obj || typeof obj.message !== "string" || !obj.message.trim()) {
+    const titles = (Array.isArray(videos) ? videos : []).slice(0, 3).map((v, i) => `${i + 1}) ${String(v?.title || "").slice(0, 120)}`);
+    return (titles.length
+      ? `Şunları buldum:\n${titles.join("\n")}\nHangisini açayım? (1/2/3)`
+      : "YouTube’da uygun bir video bulamadım. Tekrar deneyebiliriz."
+    );
   }
 
   return obj.message.trim();

@@ -45,7 +45,7 @@ struct SearchVideoResponse: Codable {
     let message: String
     let links: [YunaVideoLink]
     let conversationId: String?
-    let assistantName: String?
+    let debugQuery: String?
 }
 
 func speakInUnity(from decoded: YunaResponse) {
@@ -1341,7 +1341,7 @@ final class UnityBridge: NSObject {
                             emotion: "Neutral",
                             speed: 1.0,
                             conversationId: out.conversationId ?? decoded.conversationId,
-                            assistantName: out.assistantName ?? decoded.assistantName
+                            assistantName: decoded.assistantName
                         )
 
                         DispatchQueue.main.async { [weak self] in
