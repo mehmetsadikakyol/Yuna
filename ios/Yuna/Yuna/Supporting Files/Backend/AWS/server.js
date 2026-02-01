@@ -881,13 +881,14 @@ app.post("/searchVideo", async (req, res) => {
     // sonra: newest sort + pick 3 (senin kararın)
     const picked = pickNewestN(retrieved, 3);
 
-      const prefix = await geminiBuildVideoPrompt({ userMessage: query });
-
-      const lines = picked.slice(0, 3).map(
-        (v, i) => `${i + 1}) ${v.title}`
-      );
-
-      const outMessage = `${prefix}\n${lines.join("\n")}`;
+      const header = await geminiBuildVideoHeader({
+        userMessage: query
+      });
+  
+      const outMessage = buildVideoChoiceMessage({
+        header,
+        videos: picked
+      });
 
     return res.json({
       message: outMessage,
@@ -1833,30 +1834,58 @@ async function youtubeSearch({ query, maxResults }) {
 
   return links;
 }
-async function geminiBuildVideoPrompt({ userMessage }) {
+
+function buildVideoChoiceMessage({ header, videos }) {
+  const cleanHeader = String(header || "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .trim();
+
+  const items = (Array.isArray(videos) ? videos : [])
+    .slice(0, 3)
+    .map((v, i) =>
+      `${i + 1}) ${String(v?.title || "")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, "&")
+        .replace(/[\r\n]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 140)}`
+    );
+
+  // ✅ tek satır, TTS-dostu
+  return items.length
+    ? `${cleanHeader} ${items.join("  ")}`
+    : cleanHeader;
+}
+
+async function geminiBuildVideoHeader({ userMessage }) {
   if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
 
   const system = `
-You generate ONE short sentence that asks the user which video to open.
+Translate the following sentence into the SAME LANGUAGE as the user's message.
+Output ONLY the translated sentence. No explanations. No formatting.
 
-Rules:
-- Use the SAME LANGUAGE as the user.
-- Do NOT include video titles.
-- Do NOT include numbering.
-- Do NOT include URLs.
-- Do NOT include newlines.
-- Keep it very short.
+Sentence:
+"I found some videos. Do you want me to open one of them?"
 `.trim();
 
   const payload = {
     system_instruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [{ text: String(userMessage || "").trim() }] }],
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: String(userMessage || "").trim() }]
+      }
+    ],
     generationConfig: {
+      responseMimeType: "text/plain",
       temperature: 0.0,
-      topP: 1.0,
       maxOutputTokens: 40,
-      thinkingConfig: { thinkingBudget: 0 },
-    },
+      thinkingConfig: { thinkingBudget: 0 }
+    }
   };
 
   const endpoint =
@@ -1870,16 +1899,22 @@ Rules:
   });
 
   const data = await r.json().catch(() => null);
-  if (!r.ok || !data) throw new Error("Gemini video prompt failed");
+  if (!r.ok || !data) throw new Error("Gemini header failed");
 
-  const text = extractGeminiText(data)
-    .replace(/\s+/g, " ")
-    .trim();
+  const parts = data?.candidates?.[0]?.content?.parts;
+  let text = Array.isArray(parts)
+    ? String(parts.map(p => p?.text || "").join("")).trim()
+    : "";
 
-  if (!text) throw new Error("Empty Gemini video prompt");
+  // format-only safety (NOT language-based)
+  text = text.replace(/^```[a-zA-Z]*\s*/g, "").replace(/```$/g, "").trim();
+  if (!text) {
+    text = "I found some videos. Do you want me to open one of them?";
+  }
 
-  return text.slice(0, 120);
+  return text;
 }
+
 
 async function geminiClassifyVideoCommand({ userMessage, candidates }) {
   if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");

@@ -18,8 +18,32 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         modalTransitionStyle = .coverVertical
+  
     }
 
+    func performTouchInView(view: UIView) {
+        let pointOnTheScreen = CGPointMake(50, 50)
+       
+        
+        view.hitTest(pointOnTheScreen, with: nil)
+        
+        view.touchesBegan(.init(), with: nil)
+        view.touchesEnded(.init(), with: nil)
+        
+        let js = """
+        (function () {
+            var x = 100;
+            var y = 100;
+
+            var el = document.elementFromPoint(x, y);
+            if (el) {
+                el.click();
+            }
+        })();
+        """
+        webView.evaluateJavaScript(js)
+    }
+    
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -87,8 +111,18 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         var req = URLRequest(url: initialURL)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         webView.load(req)
+       
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self!.performTouchInView(view: self!.webView)
+        }
+       
+    }
+    
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
 
