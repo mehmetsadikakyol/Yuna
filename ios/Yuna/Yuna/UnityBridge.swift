@@ -1018,6 +1018,12 @@ final class UnityBridge: NSObject {
 
                         case "Open_3":
                             self.openVideoAtIndex(2)
+                            
+                        case "Open_4":
+                            self.openVideoAtIndex(3)
+                            
+                        case "Open_5":
+                            self.openVideoAtIndex(4)
 
                         case "Nothing":
                             // ❗️Seçim değil; normal sohbet olarak backend'e yolla
@@ -1331,8 +1337,8 @@ final class UnityBridge: NSObject {
 
                         print("✅ S.VIDEO RESPONSE:", out)
                         
-                        // Save videos locally for “1/2/3 aç” commands
-                        let links = Array(out.links.prefix(3))
+                      
+                        let links = Array(out.links.prefix(5))
                         self.lastVideoLinks = links
                         self.isVideoPickerActive = !links.isEmpty
 

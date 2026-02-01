@@ -807,7 +807,7 @@ app.post("/commandVideo", async (req, res) => {
   if (!message) return res.status(400).json({ error: "Missing message" });
 
   // candidates yoksa açma kararı vermesin
-  const safeCandidates = candidates.slice(0, 3).map((x) => ({
+  const safeCandidates = candidates.slice(0, 5).map((x) => ({
     title: String(x?.title || "").slice(0, 160),
     videoId: String(x?.videoId || "").slice(0, 32),
     url: String(x?.url || "").slice(0, 400),
@@ -1928,41 +1928,35 @@ async function geminiClassifyVideoCommand({ userMessage, candidates }) {
   const schema = {
     type: "OBJECT",
     properties: {
-      command: { type: "STRING", enum: ["Open","Open_1","Open_2","Open_3","Close","Nothing"] }
+      command: { type: "STRING", enum: ["Open","Open_1","Open_2","Open_3","Open_4","Open_5","Nothing"] }
     },
     required: ["command"],
     propertyOrdering: ["command"]
   };
 
-  const system = `
-You are a strict command classifier for a YouTube video opener.
+    const system = `
+    You are a strict command classifier for a YouTube video opener.
 
-You must output ONLY JSON matching the schema.
+    You must output ONLY JSON matching the schema.
 
-User is choosing whether to open one of the candidate YouTube videos.
+    COMMANDS:
+    - Open_1..Open_5: user clearly approves opening candidate #1..#5
+    - Open: user clearly says open/play/yes BUT does NOT specify 1-5
+    - Nothing: anything else
 
-COMMANDS:
-- Open_1: user explicitly approves opening video #1
-- Open_2: user explicitly approves opening video #2
-- Open_3: user explicitly approves opening video #3
-- Open: user explicitly says "open it / open the video / yes open" BUT does NOT specify 1/2/3
-- Close: user explicitly says close the video / stop the video / exit / dismiss
-- Nothing: for anything else (questions, chatting, unclear replies, indirect wording, not a clear approval)
-
-CRITICAL SAFETY / CONSENT RULES (NON-NEGOTIABLE):
-- Only return Open/Open_1/Open_2/Open_3 if the user CLEARLY intends to open a video NOW.
-- If there is any ambiguity, return Nothing.
-- If the user asks another question (even about the videos) without explicit approval, return Nothing.
-- If user says "maybe", "later", "not now", "which one is best", "tell me more", return Nothing.
-- If user says "open the first", "1", "first one", "the first video", that is Open_1.
-- If user says "open number 2", "second", "2", that is Open_2.
-- If user says "open number 3", "third", "3", that is Open_3.
-- If user says "open", "yes open", "ok open it" without number, that is Open.
-- If user says "close", "stop", "exit", "shut it", "kapat", return Close.
-`.trim();
-
+    CRITICAL RULES (NON-NEGOTIABLE):
+    - Only return Open or Open_1..Open_5 when the user CLEARLY intends to open a video NOW.
+    - IMPORTANT: A standalone selection (e.g. "1", "2", "3", "4", "5") counts as explicit approval to open that numbered candidate.
+    - Also treat common numeric selection formats as explicit approval: "1.", "#1", "no 1", "option 1", "first/second/third/fourth/fifth", and forms like "5i" / "5'i" / "5inci" / "5th" where the user clearly indicates the number.
+    - If the user intent is unclear, indirect, conversational, or about anything else, return Nothing.
+    - If the user does not explicitly approve opening a video, return Nothing.
+    - Numbers like "1", "first", "open the first" map to Open_1 (same for 2..5).
+    - Any response that is not a clear approval to open a video MUST be Nothing.
+    `.trim();
+    
+    
   const listText = (Array.isArray(candidates) ? candidates : [])
-    .slice(0, 3)
+    .slice(0, 5)
     .map((v, i) => `${i + 1}) ${String(v?.title || "").trim()}`)
     .filter(Boolean)
     .join("\n");
@@ -2006,7 +2000,7 @@ ${listText || "(none)"}
   if (typeof obj === "string") obj = safeParseJson(obj);
 
   const cmd = String(obj?.command || "");
-  const allowed = new Set(["Open","Open_1","Open_2","Open_3","Close","Nothing"]);
+  const allowed = new Set(["Open","Open_1","Open_2","Open_3","Open_4","Open_5","Nothing"]);
   if (!allowed.has(cmd)) return "Nothing";
 
   return cmd;
