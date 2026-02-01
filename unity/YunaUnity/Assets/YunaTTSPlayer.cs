@@ -26,6 +26,10 @@ public class YunaTTSPlayer : MonoBehaviour
     [Tooltip("Çok küçük cevaplarda bile decode tamamlanmadan Play çağrısı gelebilir. 0 bırakabilirsin.")]
     public int preloadAudioDataTimeoutMs = 250;
 
+    private Coroutine speakRoutine;
+    private Coroutine waitRoutine;
+    private bool isBargeInPaused = false;
+
     // iOS->Unity köprüsü için: Swift tarafı UnitySendMessage ile bunu çağıracak
     // Swift: UnitySendMessage("YunaUnityBridge", "SpeakFromiOS", "{\"text\":\"..\",\"emotion\":\"..\",\"speed\":1.0}")
     public void SpeakFromiOS(string json)
@@ -74,34 +78,18 @@ public class YunaTTSPlayer : MonoBehaviour
     public void Speak(string text, string action, string emotion = "Neutral", float speed = 1f)
     {
         if (!audioSource) audioSource = GetComponent<AudioSource>();
-        if (!audioSource)
-        {
-            Debug.LogError("[YunaTTS] ❌ AudioSource missing (no component).");
-            return;
-        }
+        if (!audioSource) { Debug.LogError("[YunaTTS] ❌ AudioSource missing."); return; }
 
-        if (string.IsNullOrEmpty(workerTtsUrl))
-        {
-            Debug.LogError("[YunaTTS] ❌ workerTtsUrl empty");
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(text)) { Debug.LogWarning("[YunaTTS] ⚠️ Speak empty"); return; }
 
-        if (string.IsNullOrEmpty(appAuthToken))
-        {
-            Debug.LogError("[YunaTTS] ❌ appAuthToken empty");
-            return;
-        }
+        // yeni bir konuşma başlayınca barge-in pause reset
+        isBargeInPaused = false;
 
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            Debug.LogWarning("[YunaTTS] ⚠️ Speak called with empty text");
-            return;
-        }
+        // sadece kendi coroutine’lerini durdur
+        if (speakRoutine != null) StopCoroutine(speakRoutine);
+        if (waitRoutine != null) StopCoroutine(waitRoutine);
 
-        // ✅ StopAllCoroutines() yerine sadece kendi routine’ını yönetmek daha güvenli,
-        // ama "logic değiştirmeden" kalalım: yine de üst üste binmesin diye durduruyoruz.
-        StopAllCoroutines();
-        StartCoroutine(SpeakCoroutine(text, action, emotion, speed));
+        speakRoutine = StartCoroutine(SpeakCoroutine(text, action, emotion, speed));
     }
 
     IEnumerator SpeakCoroutine(string text, string action, string emotion, float speed)
@@ -219,13 +207,59 @@ public class YunaTTSPlayer : MonoBehaviour
                 
             }
 
-            // ❗️Burada StopAllCoroutines() demek WaitAudioEndThenNotify’i de öldürür.
-            // Senin eski kodunda da bu vardı; "sorunu buldum" dediğine göre belki
-            // proje özelinde sıkıntı çıkarmadı ama mantıken riskli.
-            // Yine de "behavior değiştirmeden" aynı akışı koruyorum:
-            StopAllCoroutines();
-            StartCoroutine(WaitAudioEndThenNotify());
+            if (waitRoutine != null) StopCoroutine(waitRoutine);
+                waitRoutine = StartCoroutine(WaitAudioEndThenNotify());
         }
+    }
+
+    public void PauseTTSForBargeIn()
+    {
+        if (!audioSource) return;
+
+        // Eğer zaten pause ettiysek tekrar yapma
+        if (isBargeInPaused) return;
+        isBargeInPaused = true;
+
+        // ses varsa durdur (Pause = resume opsiyonlu)
+        if (audioSource.isPlaying)
+            audioSource.Pause();
+
+        // bekleme coroutine'i devam ediyorsa öldür (yoksa iOS’a "bitti" diye ping atabilir)
+        if (waitRoutine != null)
+        {
+            StopCoroutine(waitRoutine);
+            waitRoutine = null;
+        }
+
+        // animasyonu idle’a al
+        var anim = FindObjectOfType<AnimationPlayer>();
+        if (anim != null)
+        {
+            anim.PlayRandomIdleIfTalking();
+
+            var faceEx = FindObjectOfType<YunaFaceExpressions>();
+            if (faceEx != null) faceEx.ClearExpression();
+        }
+
+        Debug.Log("[YunaTTS] ✅ Paused for barge-in");
+    }
+
+    public void ResumeTTSAfterBargeIn()
+    {
+        if (!audioSource) return;
+        if (!isBargeInPaused) return;
+
+        isBargeInPaused = false;
+
+        // clip kaldıysa devam et
+        if (audioSource.clip != null)
+            audioSource.UnPause();
+
+        // tekrar bitişi izle
+        if (waitRoutine != null) StopCoroutine(waitRoutine);
+        waitRoutine = StartCoroutine(WaitAudioEndThenNotify());
+
+        Debug.Log("[YunaTTS] ✅ Resumed after barge-in");
     }
 
     private IEnumerator WaitAudioEndThenNotify()
