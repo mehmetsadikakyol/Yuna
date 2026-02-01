@@ -50,9 +50,7 @@ const MEMORY_LIMIT  = Number.isFinite(Number(process.env.MEMORY_LIMIT)) ? Number
 
 // ---- YouTube env ----
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || "";
-const YOUTUBE_MAX_RESULTS = Number.isFinite(Number(process.env.YOUTUBE_MAX_RESULTS))
-  ? Math.max(1, Math.min(15, Number(process.env.YOUTUBE_MAX_RESULTS)))
-  : 3;
+const YOUTUBE_MAX_RESULTS = 5;
 
 // ---- Gemini env ----
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -875,11 +873,11 @@ app.post("/searchVideo", async (req, res) => {
   const query = (extractedQuery || message).slice(0, 200);
 
   try {
-    const max = Number(YOUTUBE_MAX_RESULTS) || 10; // 10-15 burada oynarsın
+    const max = YOUTUBE_MAX_RESULTS;
     const retrieved = await youtubeSearch({ query, maxResults: max });
 
-    // sonra: newest sort + pick 3 (senin kararın)
-    const picked = pickNewestN(retrieved, 3);
+    // sonra: newest sort + pick 5 (senin kararın)
+    const picked = pickNewestN(retrieved, YOUTUBE_MAX_RESULTS);
 
       const header = await geminiBuildVideoHeader({
         userMessage: query
@@ -1099,16 +1097,19 @@ function buildSystemPrompt({ assistantName, assistantGender, memoryBlock, person
     - Do NOT include any factual information or results.
     - emotion must be "Neutral" or "Calm". speed around 1.0.
 
-  SearchVideo (YouTube ONLY):
-  - Return action="SearchVideo" ONLY when the user explicitly wants a YouTube video opened/found, or asks for a YouTube link, or says things like:
-    "find a video about X", "open YouTube and play X", "find a YouTube video for X", "show me a YouTube video about X".
-  - SearchVideo is strictly for YouTube (no other websites).
-  - When you choose action="SearchVideo":
-    - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
-    - It should briefly indicate you are searching YouTube.
-    - Do NOT include any links, video titles, or results.
-    - emotion must be "Neutral" or "Calm". speed around 1.0.
-  `.trim();
+
+SearchVideo (YouTube ONLY):
+- Return action="SearchVideo" when the user asks to find/open/play a video.
+- SearchVideo ALWAYS means: search on YouTube only.
+- IMPORTANT: If the user mentions other apps/sites (moviebox, netflix, tiktok, instagram, etc.),
+  you MUST STILL use SearchVideo and search the same request on YouTube.
+  Do NOT refuse. Do NOT ask for confirmation. Treat those words as part of the search query.
+- When you choose action="SearchVideo":
+  - "text" must be a short acknowledgement only (1–2 sentences), written in the SAME LANGUAGE as the user's message.
+  - It should briefly indicate you are searching YouTube.
+  - Do NOT include any links, video titles, or results.
+  - emotion must be "Neutral" or "Calm". speed around 1.0.
+`.trim();
 
   const styleLine = personaStyle ? `Style hints: ${personaStyle}\n` : "";
   const cfg = personaCfg || {
@@ -1843,49 +1844,59 @@ function buildVideoChoiceMessage({ header, videos }) {
     .trim();
 
   const items = (Array.isArray(videos) ? videos : [])
-    .slice(0, 3)
+    .slice(0, YOUTUBE_MAX_RESULTS)
     .map((v, i) =>
       `${i + 1}) ${String(v?.title || "")
+        // HTML entities
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
         .replace(/&amp;/g, "&")
+        // ❌ hashtagler
+        .replace(/#[^\s#]+/g, "")
+        // ❌ newline
         .replace(/[\r\n]+/g, " ")
+        // normalize space
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 140)}`
     );
 
-  // ✅ tek satır, TTS-dostu
+  // ✅ tek satır, ElevenLabs-safe
   return items.length
     ? `${cleanHeader} ${items.join("  ")}`
     : cleanHeader;
 }
 
+
 async function geminiBuildVideoHeader({ userMessage }) {
   if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
 
   const system = `
-Translate the following sentence into the SAME LANGUAGE as the user's message.
-Output ONLY the translated sentence. No explanations. No formatting.
+You are a translation engine.
 
-Sentence:
+Task:
+- Translate the following English sentence into the SAME LANGUAGE as the user's message.
+
+English sentence to translate (translate this, nothing else):
 "I found some videos. Do you want me to open one of them?"
+
+Rules (strict):
+- Output ONLY the translated sentence.
+- Do NOT add explanations, notes, quotes, punctuation commentary, or extra lines.
+- Do NOT mention the user message.
+- Do NOT include JSON, markdown, or code fences.
 `.trim();
 
   const payload = {
     system_instruction: { parts: [{ text: system }] },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: String(userMessage || "").trim() }]
-      }
-    ],
+    contents: [{ role: "user", parts: [{ text: String(userMessage || "").trim() }] }],
     generationConfig: {
-      responseMimeType: "text/plain",
       temperature: 0.0,
-      maxOutputTokens: 40,
-      thinkingConfig: { thinkingBudget: 0 }
-    }
+      topP: 1.0,
+      maxOutputTokens: 60,
+      thinkingConfig: { thinkingBudget: 0 },
+      // responseMimeType: "text/plain" // istersen bırak, istemezsen kaldır
+    },
   };
 
   const endpoint =
@@ -1899,22 +1910,17 @@ Sentence:
   });
 
   const data = await r.json().catch(() => null);
-  if (!r.ok || !data) throw new Error("Gemini header failed");
+  if (!r.ok || !data) throw new Error("Gemini video header failed");
 
-  const parts = data?.candidates?.[0]?.content?.parts;
-  let text = Array.isArray(parts)
-    ? String(parts.map(p => p?.text || "").join("")).trim()
-    : "";
+  const text = extractGeminiText(data)
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .trim();
 
-  // format-only safety (NOT language-based)
-  text = text.replace(/^```[a-zA-Z]*\s*/g, "").replace(/```$/g, "").trim();
-  if (!text) {
-    text = "I found some videos. Do you want me to open one of them?";
-  }
-
-  return text;
+  // son emniyet: boş dönerse default EN cümleyi kullan
+  return text || "I found some videos. Do you want me to open one of them?";
 }
-
 
 async function geminiClassifyVideoCommand({ userMessage, candidates }) {
   if (!GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
