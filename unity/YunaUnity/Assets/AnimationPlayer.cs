@@ -59,7 +59,7 @@ public class AnimationPlayer : MonoBehaviour
             animator.Rebind();
             animator.Update(0f);
 
-            Debug.Log($"[AP] Fallback controller applied: {fallbackController.name}", this);
+            //Debug.Log($"[AP] Fallback controller applied: {fallbackController.name}", this);
         }
 
         // Root'u (Animator'ın bağlı olduğu objeyi) referans alıyoruz

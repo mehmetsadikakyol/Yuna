@@ -12,10 +12,25 @@ public class YunaUnityBridge : MonoBehaviour
 
     void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         Instance = this;
-
     }
 
+    public void StopTTSForBargeIn(string _)
+    {
+        if (!tts)
+        {
+            Debug.LogError("[YunaUnityBridge] ❌ TTS reference missing!");
+            return;
+        }
+
+        tts.StopTTSForBargeIn();
+    }
+    
     public void SpeakFromiOS(string json)
     {
 
