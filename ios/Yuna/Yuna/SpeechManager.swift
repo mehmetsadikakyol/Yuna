@@ -30,6 +30,20 @@ final class SpeechManager {
     var hideHeardOverlay: (() -> Void)?
     var prepareForPlayback: (() -> Void)?
     var sendChatToBackend: ((String) -> Void)?
+    var stopUnityTTSForBargeIn: (() -> Void)?
+    
+    // MARK: - Barge-in lite (TTS playing while user interrupts)
+    private let bargeInEnabled = true
+
+    /// Unity TTS çalarken barge-in dinlemesini aç/kapat
+    private var bargeInArmed = false
+
+    /// VAD-lite: kısa süreli enerji eşiği takibi
+    private var vadHotFrames = 0
+    private var vadCooldownUntil: Date = .distantPast
+
+    /// "Konuşma başladı" diye Unity'yi sadece 1 kez durdur
+    private var didStopUnityForBargeIn = false
 
     // MARK: - State
     private var userMutedListening = false
@@ -88,8 +102,14 @@ final class SpeechManager {
             return
         }
 
+        // ✅ Barge-in açıkken, Unity TTS çalıyor olsa bile dinlemeyi başlatabiliriz.
         if isAwaitingUnityTTS?() == true {
-            setMicUI?(false)
+            if bargeInEnabled {
+                // mic UI istersen kapalı kalsın, ama engine dinlesin
+                Task { await startListeningFlow() }
+            } else {
+                setMicUI?(false)
+            }
             return
         }
 
@@ -199,6 +219,10 @@ final class SpeechManager {
         lastPartialText = ""
         lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
+        bargeInArmed = (isAwaitingUnityTTS?() == true)
+        didStopUnityForBargeIn = false
+        vadHotFrames = 0
+        vadCooldownUntil = .distantPast
 
         startSTTMonitorTimer()
 
@@ -212,7 +236,23 @@ final class SpeechManager {
            // ✅ IMPORTANT FIX: use INPUT format, not outputFormat
         let format = inputNode.inputFormat(forBus: 0)
 
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
+            guard let self else {
+                request?.append(buffer)
+                return
+            }
+
+            // ✅ VAD-lite: enerji ölç (çok ucuz)
+            if self.bargeInEnabled, self.bargeInArmed, Date() > self.vadCooldownUntil {
+                let rms = self.computeRMS(buffer)
+                // eşiği cihazına göre oynarsın (0.01–0.03 arası genelde işe yarar)
+                if rms > 0.018 {
+                    self.vadHotFrames += 1
+                } else {
+                    self.vadHotFrames = max(0, self.vadHotFrames - 1)
+                }
+            }
+
             request?.append(buffer)
         }
 
@@ -259,6 +299,32 @@ final class SpeechManager {
                 self.maybeUpdateHeardOverlay(now: now, text: text)
             }
 
+            // ✅ Barge-in trigger:
+            // - Unity TTS çalarken (awaiting=true)
+            // - VAD birkaç frame “hot” olmuşsa (user gerçekten konuşuyor ihtimali)
+            // - ilk kez tetikleniyorsa
+            if self.bargeInEnabled,
+               self.bargeInArmed,
+               (self.isAwaitingUnityTTS?() == true),
+               !self.didStopUnityForBargeIn,
+               Date() > self.vadCooldownUntil
+            {
+                // "vadHotFrames" 3-6 arası iyi başlar (1024 buffer ile ~0.1-0.2sn)
+                if self.vadHotFrames >= 4 && text.count >= 2 {
+                    self.didStopUnityForBargeIn = true
+                    self.bargeInArmed = false
+
+                    // Unity stop çağrısı
+                    self.stopUnityTTSForBargeIn?()
+
+                    // küçük cooldown: Unity’nin kalan ses kuyrukları false trigger yapmasın
+                    self.vadCooldownUntil = Date().addingTimeInterval(0.35)
+                    self.vadHotFrames = 0
+
+                    // artık awaiting değiliz (Unity duruyor)
+                    self.setAwaitingUnityTTS?(false)
+                }
+            }
             // ✅ IMPORTANT:
             // Do NOT immediately send on result.isFinal.
             // We finalize based on our silence windows to allow natural pauses.
@@ -266,6 +332,19 @@ final class SpeechManager {
         }
     }
 
+    private func computeRMS(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let ch = buffer.floatChannelData?[0] else { return 0 }
+        let n = Int(buffer.frameLength)
+        if n <= 0 { return 0 }
+
+        var sum: Float = 0
+        for i in 0..<n {
+            let x = ch[i]
+            sum += x * x
+        }
+        return sqrt(sum / Float(n))
+    }
+    
     private func maybeUpdateHeardOverlay(now: Date, text: String) {
         if uiUpdateDebounce <= 0 {
             showHeardOverlay?(text)
