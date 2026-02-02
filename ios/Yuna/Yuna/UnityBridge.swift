@@ -1010,16 +1010,6 @@ final class UnityBridge: NSObject {
             return
         }
 
-        if currentWebVC != nil {
-            let s = trimmed.lowercased()
-            if s.contains("kapat") || s.contains("close") || s.contains("çık") || s.contains("exit") {
-                closeVideoIfOpen()
-                showHeardOverlay("✅ Kapatıldı")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hideHeardOverlay() }
-                return
-            }
-        }
-
         forwardToChat(trimmed)
     }
 
