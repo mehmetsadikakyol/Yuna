@@ -350,31 +350,11 @@ final class UnityBridge: NSObject {
         sm.sendChatToBackend = { [weak self] text in
             self?.handleUserText(text)
         }
-        
-        sm.stopUnityTTSForBargeIn = { [weak self] in
-            self?.stopUnityTTSForBargeIn()
-        }
 
         return sm
     }()
 
     // MARK: - Public
-    private func stopUnityTTSForBargeIn() {
-        // iOS -> Unity: YunaUnityBridge.StopTTSForBargeIn("")
-        "".withCString { msg in
-            "YunaUnityBridge".withCString { obj in
-                "StopTTSForBargeIn".withCString { method in
-                    UnitySendMessage(obj, method, msg)
-                }
-            }
-        }
-
-        // UI feedback istersen:
-        showHeardOverlayPinned("⏭️")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.hideHeardOverlay()
-        }
-    }
 
     func showUnity() {
         if !isInitialized {
@@ -512,6 +492,22 @@ final class UnityBridge: NSObject {
     }
 
     // MARK: - Close Button
+    private func stopUnityTTSForBargeIn() {
+            // iOS -> Unity: YunaUnityBridge.StopTTSForBargeIn("")
+            "".withCString { msg in
+                "YunaUnityBridge".withCString { obj in
+                    "StopTTSForBargeIn".withCString { method in
+                        UnitySendMessage(obj, method, msg)
+                    }
+                }
+            }
+
+            // UI feedback istersen:
+            showHeardOverlayPinned("⏭️")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.hideHeardOverlay()
+            }
+        }
 
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
@@ -923,10 +919,8 @@ final class UnityBridge: NSObject {
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
-            speechManager.notifyTTSStarted()
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
- 
             return
         }
 
@@ -936,10 +930,8 @@ final class UnityBridge: NSObject {
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
-            speechManager.notifyTTSStarted()
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
-            
             return
         }
 
@@ -1281,11 +1273,9 @@ final class UnityBridge: NSObject {
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
         // Speak initial response in Unity
-        speechManager.notifyTTSStarted()
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speakInUnity(from: decoded)
-   
 
         // --- Handle actions ---
 
@@ -1312,11 +1302,8 @@ final class UnityBridge: NSObject {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
-                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
-                                
-                                
                             } else {
                                 self.pendingFollowup = follow
                             }
@@ -1336,10 +1323,8 @@ final class UnityBridge: NSObject {
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
-                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
-                                
                                 self.hideHeardOverlay()
                             } else {
                                 self.pendingFollowup = fallback
@@ -1390,10 +1375,8 @@ final class UnityBridge: NSObject {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
-                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
-                                
                             } else {
                                 self.pendingVideoFollowup = follow
                             }
@@ -1416,7 +1399,6 @@ final class UnityBridge: NSObject {
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
-                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
                                 self.hideHeardOverlay()
