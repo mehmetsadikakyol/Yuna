@@ -59,7 +59,7 @@ final class SpeechManager {
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
     private var preRoll: [AVAudioPCMBuffer] = []
     private var preRollDuration: TimeInterval = 0
-    private let preRollMaxSeconds: TimeInterval = 0.45   // 0.30–0.60 arası iyi
+    private let preRollMaxSeconds: TimeInterval = 0.65   // 0.30–0.60 arası iyi
 
     init(
         locale: Locale = Locale(identifier: "en-US"),
