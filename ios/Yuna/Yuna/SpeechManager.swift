@@ -2,6 +2,7 @@ import Foundation
 import Speech
 import AVFoundation
 import Accelerate
+import AudioToolbox
 
 final class SpeechManager {
 
@@ -51,10 +52,14 @@ final class SpeechManager {
     private var didTriggerBargeInForThisUtterance = false
 
     // ✅ Simple input level tracking for “TTS leak suppression”
-    // (AEC iyi çalışınca Unity TTS mic’te düşük kalır; user konuşunca yükselir)
     private var smoothedDb: Float = -80.0
-    private let suppressionDbThreshold: Float = -45.0   // TTS konuşurken bu altındaysa buffer’ı recognizer’a vermeyiz
-    private let bargeInDbThreshold: Float = -38.0       // bu üstüne çıkınca “user konuşuyor” varsay
+    private let suppressionDbThreshold: Float = -45.0   // (artık drop yok, sadece barge-in için)
+    private let bargeInDbThreshold: Float = -42.0       // -38 yerine biraz daha erken yakalasın
+
+    // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
+    private var preRoll: [AVAudioPCMBuffer] = []
+    private var preRollDuration: TimeInterval = 0
+    private let preRollMaxSeconds: TimeInterval = 0.45   // 0.30–0.60 arası iyi
 
     init(
         locale: Locale = Locale(identifier: "en-US"),
@@ -134,20 +139,14 @@ final class SpeechManager {
 
         let s = AVAudioSession.sharedInstance()
 
-        // ✅ AEC için: playAndRecord + voiceChat
-        // defaultToSpeaker: Unity TTS speaker’dan gelsin
-        // allowBluetooth: kulaklık/mik kullanımına izin
-        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
-
-        // Not: istersen speaker'a force edebilirsin:
-        // try s.overrideOutputAudioPort(.speaker)
+        try s.setCategory(.playAndRecord,
+                          mode: .voiceChat,
+                          options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
 
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
 
     func configureAudioSessionForPlayback() throws {
-        // Bu projede Unity audio zaten playAndRecord altında çalışıyor.
-        // Barge-in için session’ı sürekli aynı tutmak daha stabil.
         return
     }
 
@@ -196,22 +195,21 @@ final class SpeechManager {
         isStoppingGracefully = false
         smoothedDb = -80.0
 
+        // ✅ reset pre-roll
+        preRoll.removeAll()
+        preRollDuration = 0
+
         // ✅ Enable Voice Processing (AEC) if available
-        // iOS 13+ : inputNode.setVoiceProcessingEnabled(true)
         do {
-            if audioEngine.inputNode.responds(to: Selector(("setVoiceProcessingEnabled:error:"))) {
-                // private selector check is unreliable; just call public API in do/catch
-            }
             try audioEngine.inputNode.setVoiceProcessingEnabled(true)
         } catch {
-            // Bazı cihaz/konfig’de desteklenmeyebilir.
             // print("⚠️ voiceProcessing not enabled:", error)
         }
 
         // ✅ VPIO output'u kapat (element 0 = output)
         if let au = audioEngine.inputNode.audioUnit {
             var zero: UInt32 = 0
-            let status = AudioUnitSetProperty(
+            _ = AudioUnitSetProperty(
                 au,
                 kAudioOutputUnitProperty_EnableIO,
                 kAudioUnitScope_Output,
@@ -219,10 +217,8 @@ final class SpeechManager {
                 &zero,
                 UInt32(MemoryLayout.size(ofValue: zero))
             )
-            // İstersen debug:
-            // print("Disable VPIO output status:", status)
         }
-        
+
         startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
@@ -231,23 +227,37 @@ final class SpeechManager {
 
         let inputNode = audioEngine.inputNode
         let format = inputNode.inputFormat(forBus: 0)
-        
-
 
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
             guard let self, let request else { return }
 
-            // update input level
             self.updateLevel(with: buffer)
 
-            // ✅ TTS leak suppression:
-            // Unity konuşurken ve henüz barge-in yokken, input seviyesi düşükse buffer’ı recognizer’a hiç verme.
-            if (self.isAwaitingUnityTTS?() == true) && !self.didTriggerBargeInForThisUtterance {
-                if self.smoothedDb < self.suppressionDbThreshold {
+            let awaitingTTS = (self.isAwaitingUnityTTS?() == true)
+            let bargeAlready = self.didTriggerBargeInForThisUtterance
+
+            // ✅ TTS konuşurken: buffer DROP yok. Pre-roll’a sakla.
+            if awaitingTTS && !bargeAlready {
+                self.pushPreRoll(buffer)
+
+                // ✅ Barge-in’ı burada (erken) tetikle
+                if self.smoothedDb >= self.bargeInDbThreshold {
+                    self.didTriggerBargeInForThisUtterance = true
+
+                    // Pre-roll + current buffer'ı recognizer’a ver
+                    self.flushPreRoll(into: request)
+                    request.append(buffer)
+
+                    // Unity TTS stop
+                    self.onBargeIn?()
                     return
                 }
+
+                // barge-in yoksa recognizer’a verme
+                return
             }
 
+            // ✅ Normal: direkt recognizer’a ver
             request.append(buffer)
         }
 
@@ -278,7 +288,6 @@ final class SpeechManager {
             let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
             if text.isEmpty { return }
 
-            // Only when text changes
             if text != self.lastPartialText {
                 self.lastPartialText = text
 
@@ -286,14 +295,6 @@ final class SpeechManager {
                 if !self.hasDetectedSpeech {
                     self.hasDetectedSpeech = true
                     self.speechStartedAt = now
-
-                    // ✅ BARGE-IN trigger: Unity konuşurken user voice başladığını düşünürsek TTS stop
-                    if (self.isAwaitingUnityTTS?() == true) && !self.didTriggerBargeInForThisUtterance {
-                        if self.smoothedDb >= self.bargeInDbThreshold {
-                            self.didTriggerBargeInForThisUtterance = true
-                            self.onBargeIn?()
-                        }
-                    }
                 }
 
                 self.lastSpeechActivityAt = now
@@ -301,6 +302,8 @@ final class SpeechManager {
             }
         }
     }
+
+    // MARK: - Level + Pre-roll
 
     private func updateLevel(with buffer: AVAudioPCMBuffer) {
         guard let channelData = buffer.floatChannelData?[0] else { return }
@@ -310,12 +313,46 @@ final class SpeechManager {
         var rms: Float = 0
         vDSP_rmsqv(channelData, 1, &rms, vDSP_Length(frameLength))
 
-        // Convert to dBFS-ish
         var db = 20.0 * log10f(max(rms, 0.000_000_1))
         if db.isNaN || db.isInfinite { db = -80.0 }
 
-        // Smooth
         smoothedDb = (0.85 * smoothedDb) + (0.15 * db)
+    }
+
+    private func cloneBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let format = buffer.format
+        guard format.commonFormat == .pcmFormatFloat32 else { return nil }
+        guard let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameCapacity) else { return nil }
+        copy.frameLength = buffer.frameLength
+
+        let channels = Int(format.channelCount)
+        let frames = Int(buffer.frameLength)
+
+        guard let src = buffer.floatChannelData, let dst = copy.floatChannelData else { return nil }
+        for ch in 0..<channels {
+            dst[ch].assign(from: src[ch], count: frames)
+        }
+        return copy
+    }
+
+    private func pushPreRoll(_ buffer: AVAudioPCMBuffer) {
+        guard let c = cloneBuffer(buffer) else { return }
+        preRoll.append(c)
+
+        let seconds = Double(c.frameLength) / c.format.sampleRate
+        preRollDuration += seconds
+
+        while preRollDuration > preRollMaxSeconds, !preRoll.isEmpty {
+            let first = preRoll.removeFirst()
+            preRollDuration -= Double(first.frameLength) / first.format.sampleRate
+        }
+    }
+
+    private func flushPreRoll(into request: SFSpeechAudioBufferRecognitionRequest) {
+        guard !preRoll.isEmpty else { return }
+        for b in preRoll { request.append(b) }
+        preRoll.removeAll()
+        preRollDuration = 0
     }
 
     private func maybeUpdateHeardOverlay(now: Date, text: String) {
@@ -385,7 +422,6 @@ final class SpeechManager {
             return
         }
 
-        // Stop STT briefly to avoid double-send / glitches, then restart (always-on)
         stopListeningGracefully()
         showHeardOverlay?(textToSend)
 
@@ -395,7 +431,6 @@ final class SpeechManager {
             sendChatToBackend?(textToSend)
         }
 
-        // ✅ Restart listening quickly (barge-in ready even during next TTS)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self else { return }
             if !self.userMutedListening {
@@ -449,7 +484,10 @@ final class SpeechManager {
         lastPartialText = ""
         lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
-        // didFinalizeCurrentUtterance will reset on next startListening()
+
+        // ✅ cleanup pre-roll
+        preRoll.removeAll()
+        preRollDuration = 0
     }
 
     private func stopListening() {
