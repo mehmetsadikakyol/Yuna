@@ -210,55 +210,6 @@ enum VideoCommand: Equatable {
     case nothing
 }
 
-struct VideoCommandClassifier {
-    static func classify(_ raw: String) -> VideoCommand {
-        let s = raw
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        if s.isEmpty { return .nothing }
-
-        let closeKeywords = [
-            "kapat", "kapa", "videoyu kapat", "sayfayı kapat", "webview kapat", "close", "dismiss"
-        ]
-        if closeKeywords.contains(where: { s.contains($0) }) {
-            return .close
-        }
-
-        let openKeywords = [
-            "aç", "ac", "open", "play", "başlat", "baslat", "izle", "watch"
-        ]
-
-        if let n = Int(s), (1...3).contains(n) {
-            return .openIndex(n - 1)
-        }
-
-        if s.contains("1") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(0) }
-        if s.contains("2") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(1) }
-        if s.contains("3") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(2) }
-
-        let open1 = ["birinci", "ilk", "1.", "1inci", "1'inci", "one", "first"]
-        let open2 = ["ikinci", "2.", "2inci", "2'inci", "two", "second"]
-        let open3 = ["üçüncü", "ucuncu", "3.", "3uncu", "3'üncü", "three", "third"]
-
-        if open1.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
-            return .openIndex(0)
-        }
-        if open2.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
-            return .openIndex(1)
-        }
-        if open3.contains(where: { s.contains($0) }) && openKeywords.contains(where: { s.contains($0) }) {
-            return .openIndex(2)
-        }
-
-        if openKeywords.contains(where: { s.contains($0) }) {
-            return .openDefault
-        }
-
-        return .nothing
-    }
-}
-
 final class UnityBridge: NSObject {
 
     static let shared = UnityBridge()
@@ -1011,6 +962,8 @@ final class UnityBridge: NSObject {
                         candidates: self.lastVideoLinks
                     )
 
+                    print("✅ COMMAND RESPONSE:", r)
+                    
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
                         self.hideHeardOverlay()
