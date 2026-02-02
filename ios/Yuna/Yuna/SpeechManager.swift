@@ -53,13 +53,19 @@ final class SpeechManager {
 
     // ✅ Simple input level tracking for “TTS leak suppression”
     private var smoothedDb: Float = -80.0
-    private let suppressionDbThreshold: Float = -45.0   // (artık drop yok, sadece barge-in için)
-    private let bargeInDbThreshold: Float = -42.0       // -38 yerine biraz daha erken yakalasın
+    private let suppressionDbThreshold: Float = -45.0   // (drop yok; sadece referans)
+    private let bargeInDbThreshold: Float = -42.0       // erken yakalasın
 
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
     private var preRoll: [AVAudioPCMBuffer] = []
     private var preRollDuration: TimeInterval = 0
-    private let preRollMaxSeconds: TimeInterval = 0.65   // 0.30–0.60 arası iyi
+    private let preRollMaxSeconds: TimeInterval = 0.9
+
+    // ✅ Generation / dedupe (double-send fix)
+    private var listenGeneration: UInt64 = 0
+    private var lastSentText: String = ""
+    private var lastSentAt: Date = .distantPast
+    private let dedupeWindow: TimeInterval = 2.0
 
     init(
         locale: Locale = Locale(identifier: "en-US"),
@@ -119,7 +125,6 @@ final class SpeechManager {
     func onUnityTTSFinished(autoRestart: Bool) {
         setAwaitingUnityTTS?(false)
 
-        // ✅ STT always-on mantığında: user mute değilse dinleme devam etsin
         if autoRestart && !userMutedListening {
             if !isListening {
                 Task { await startListeningFlow() }
@@ -138,11 +143,9 @@ final class SpeechManager {
         sessionInited = true
 
         let s = AVAudioSession.sharedInstance()
-
         try s.setCategory(.playAndRecord,
                           mode: .voiceChat,
                           options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
-
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
 
@@ -195,6 +198,10 @@ final class SpeechManager {
         isStoppingGracefully = false
         smoothedDb = -80.0
 
+        // ✅ generation bump (ignore old callbacks)
+        listenGeneration &+= 1
+        let myGen = listenGeneration
+
         // ✅ reset pre-roll
         preRoll.removeAll()
         preRollDuration = 0
@@ -206,14 +213,14 @@ final class SpeechManager {
             // print("⚠️ voiceProcessing not enabled:", error)
         }
 
-        // ✅ VPIO output'u kapat (element 0 = output)
+        // ✅ VPIO output'u kapat (element 0 = output) -> spam log fix
         if let au = audioEngine.inputNode.audioUnit {
             var zero: UInt32 = 0
             _ = AudioUnitSetProperty(
                 au,
                 kAudioOutputUnitProperty_EnableIO,
                 kAudioUnitScope_Output,
-                0, // output bus/element
+                0,
                 &zero,
                 UInt32(MemoryLayout.size(ofValue: zero))
             )
@@ -230,34 +237,33 @@ final class SpeechManager {
 
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
             guard let self, let request else { return }
+            if myGen != self.listenGeneration { return } // ✅ ignore old tap callbacks
 
             self.updateLevel(with: buffer)
 
             let awaitingTTS = (self.isAwaitingUnityTTS?() == true)
             let bargeAlready = self.didTriggerBargeInForThisUtterance
 
-            // ✅ TTS konuşurken: buffer DROP yok. Pre-roll’a sakla.
+            // ✅ TTS sırasında: drop yok, pre-roll'a sakla
             if awaitingTTS && !bargeAlready {
                 self.pushPreRoll(buffer)
 
-                // ✅ Barge-in’ı burada (erken) tetikle
+                // ✅ barge-in erken tetik
                 if self.smoothedDb >= self.bargeInDbThreshold {
                     self.didTriggerBargeInForThisUtterance = true
 
-                    // Pre-roll + current buffer'ı recognizer’a ver
+                    // pre-roll + current buffer -> recognizer
                     self.flushPreRoll(into: request)
                     request.append(buffer)
 
-                    // Unity TTS stop
                     self.onBargeIn?()
                     return
                 }
 
-                // barge-in yoksa recognizer’a verme
                 return
             }
 
-            // ✅ Normal: direkt recognizer’a ver
+            // ✅ Normal: recognizer’a ver
             request.append(buffer)
         }
 
@@ -274,6 +280,7 @@ final class SpeechManager {
 
         recognitionTask = speechRecognizer?.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
+            if myGen != self.listenGeneration { return } // ✅ ignore old task callbacks
 
             if let error {
                 if !self.didFinalizeCurrentUtterance {
@@ -426,12 +433,19 @@ final class SpeechManager {
         showHeardOverlay?(textToSend)
 
         let now = Date()
-        if now.timeIntervalSince(lastFinalTextAt) >= minSecondsBetweenFinalSends {
+
+        // ✅ same-text dedupe (double send fix)
+        if textToSend == lastSentText && now.timeIntervalSince(lastSentAt) <= dedupeWindow {
+            // no-op
+        } else if now.timeIntervalSince(lastFinalTextAt) >= minSecondsBetweenFinalSends {
             lastFinalTextAt = now
+            lastSentText = textToSend
+            lastSentAt = now
             sendChatToBackend?(textToSend)
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        // ✅ restart a bit later to avoid overlap
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self else { return }
             if !self.userMutedListening {
                 Task { await self.startListeningFlow() }
