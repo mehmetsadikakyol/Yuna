@@ -923,9 +923,10 @@ final class UnityBridge: NSObject {
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
+            speechManager.notifyTTSStarted()
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
-            speechManager.autoStartListeningIfPermitted()
+ 
             return
         }
 
@@ -935,9 +936,10 @@ final class UnityBridge: NSObject {
             speechManager.setAwaitingUnityTTS?(true)
             speechManager.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
+            speechManager.notifyTTSStarted()
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
-            speechManager.autoStartListeningIfPermitted()
+            
             return
         }
 
@@ -1279,10 +1281,11 @@ final class UnityBridge: NSObject {
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
         // Speak initial response in Unity
+        speechManager.notifyTTSStarted()
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speakInUnity(from: decoded)
-        speechManager.autoStartListeningIfPermitted()
+   
 
         // --- Handle actions ---
 
@@ -1309,9 +1312,11 @@ final class UnityBridge: NSObject {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
+                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
-                                speechManager.autoStartListeningIfPermitted()
+                                
+                                
                             } else {
                                 self.pendingFollowup = follow
                             }
@@ -1331,9 +1336,10 @@ final class UnityBridge: NSObject {
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
+                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
-                                speechManager.autoStartListeningIfPermitted()
+                                
                                 self.hideHeardOverlay()
                             } else {
                                 self.pendingFollowup = fallback
@@ -1384,9 +1390,10 @@ final class UnityBridge: NSObject {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
+                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
-                                speechManager.autoStartListeningIfPermitted()
+                                
                             } else {
                                 self.pendingVideoFollowup = follow
                             }
@@ -1409,9 +1416,9 @@ final class UnityBridge: NSObject {
                             if self.isAwaitingUnityTTS == false {
                                 self.speechManager.setAwaitingUnityTTS?(true)
                                 self.speechManager.prepareForPlayback?()
+                                speechManager.notifyTTSStarted()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
-                                speechManager.autoStartListeningIfPermitted()
                                 self.hideHeardOverlay()
                             } else {
                                 self.pendingVideoFollowup = fallback

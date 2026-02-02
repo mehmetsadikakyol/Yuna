@@ -46,6 +46,8 @@ final class SpeechManager {
     private var didStopUnityForBargeIn = false
 
     // MARK: - State
+    private var ttsStartedAt: Date = .distantPast
+    
     private var userMutedListening = false
 
     private var hasDetectedSpeech = false
@@ -96,6 +98,10 @@ final class SpeechManager {
     func getUserMuted() -> Bool { userMutedListening }
     func getIsListening() -> Bool { isListening }
 
+    func notifyTTSStarted() {
+        ttsStartedAt = Date()
+    }
+    
     func autoStartListeningIfPermitted() {
         if userMutedListening {
             setMicUI?(false)
@@ -309,6 +315,9 @@ final class SpeechManager {
                !self.didStopUnityForBargeIn,
                Date() > self.vadCooldownUntil
             {
+                let ttsAge = Date().timeIntervalSince(self.ttsStartedAt)
+                if ttsAge < 1.0 { return } // ilk 1sn asla barge-in yapma
+                
                 // "vadHotFrames" 3-6 arası iyi başlar (1024 buffer ile ~0.1-0.2sn)
                 if self.vadHotFrames >= 4 && text.count >= 2 {
                     self.didStopUnityForBargeIn = true
@@ -318,7 +327,7 @@ final class SpeechManager {
                     self.stopUnityTTSForBargeIn?()
 
                     // küçük cooldown: Unity’nin kalan ses kuyrukları false trigger yapmasın
-                    self.vadCooldownUntil = Date().addingTimeInterval(0.35)
+                    self.vadCooldownUntil = Date().addingTimeInterval(0.8)
                     self.vadHotFrames = 0
 
                     // artık awaiting değiliz (Unity duruyor)
