@@ -208,6 +208,21 @@ final class SpeechManager {
             // print("⚠️ voiceProcessing not enabled:", error)
         }
 
+        // ✅ VPIO output'u kapat (element 0 = output)
+        if let au = audioEngine.inputNode.audioUnit {
+            var zero: UInt32 = 0
+            let status = AudioUnitSetProperty(
+                au,
+                kAudioOutputUnitProperty_EnableIO,
+                kAudioUnitScope_Output,
+                0, // output bus/element
+                &zero,
+                UInt32(MemoryLayout.size(ofValue: zero))
+            )
+            // İstersen debug:
+            // print("Disable VPIO output status:", status)
+        }
+        
         startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
@@ -217,21 +232,7 @@ final class SpeechManager {
         let inputNode = audioEngine.inputNode
         let format = inputNode.inputFormat(forBus: 0)
         
-        // ✅ Force a stable output graph when VPIO/voiceProcessing is enabled
-        let outputNode = audioEngine.outputNode
-        let mainMixer = audioEngine.mainMixerNode
 
-        // (İsteğe bağlı) daha önce farklı bağlantı kaldıysa temizle
-        audioEngine.disconnectNodeOutput(mainMixer)
-
-        // Output formatını output node’dan al
-        let outFormat = outputNode.outputFormat(forBus: 0)
-
-        // Mixer -> Output bağlantısını explicit kur
-        audioEngine.connect(mainMixer, to: outputNode, format: outFormat)
-
-        // Output'u tamamen kıs (mic monitoring / feedback olmasın ama render "pull" devam etsin)
-        mainMixer.outputVolume = 0.0
 
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
             guard let self, let request else { return }
