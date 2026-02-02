@@ -218,7 +218,6 @@ struct VideoCommandClassifier {
 
         if s.isEmpty { return .nothing }
 
-        // Close keywords
         let closeKeywords = [
             "kapat", "kapa", "videoyu kapat", "sayfayı kapat", "webview kapat", "close", "dismiss"
         ]
@@ -226,22 +225,18 @@ struct VideoCommandClassifier {
             return .close
         }
 
-        // Open keywords
         let openKeywords = [
             "aç", "ac", "open", "play", "başlat", "baslat", "izle", "watch"
         ]
 
-        // If user just wrote "1" / "2" / "3"
         if let n = Int(s), (1...3).contains(n) {
             return .openIndex(n - 1)
         }
 
-        // Look for "1/2/3" anywhere (e.g. "2 yi aç", "open 3")
         if s.contains("1") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(0) }
         if s.contains("2") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(1) }
         if s.contains("3") && openKeywords.contains(where: { s.contains($0) }) { return .openIndex(2) }
 
-        // Turkish ordinals / words
         let open1 = ["birinci", "ilk", "1.", "1inci", "1'inci", "one", "first"]
         let open2 = ["ikinci", "2.", "2inci", "2'inci", "two", "second"]
         let open3 = ["üçüncü", "ucuncu", "3.", "3uncu", "3'üncü", "three", "third"]
@@ -256,7 +251,6 @@ struct VideoCommandClassifier {
             return .openIndex(2)
         }
 
-        // Generic "open" without number => default (1) or random (sen karar verirsin)
         if openKeywords.contains(where: { s.contains($0) }) {
             return .openDefault
         }
@@ -279,7 +273,7 @@ final class UnityBridge: NSObject {
     private weak var closeButton: UIButton?
 
     private weak var newChatButton: UIButton?
-   
+
     private var isInitialized: Bool { ufw != nil }
 
     private weak var chatBarContainer: UIView?
@@ -300,8 +294,8 @@ final class UnityBridge: NSObject {
     // ✅ SearchVideo state
     private var pendingVideoFollowup: YunaResponse? = nil
     private var isFetchingVideoFollowup: Bool = false
-    private var lastVideoLinks: [YunaVideoLink] = []          // last found videos
-    private var isVideoPickerActive: Bool = false             // expecting user open command
+    private var lastVideoLinks: [YunaVideoLink] = []
+    private var isVideoPickerActive: Bool = false
 
     // ✅ WebView
     private weak var currentWebVC: YouTubeWebViewController?
@@ -320,35 +314,24 @@ final class UnityBridge: NSObject {
         AvatarConfigRepo.shared.setSelectedAvatarId(avatarId)
     }
 
-    // ✅ Speech manager
+    // ✅ Speech manager (BARGE-IN enabled)
     private lazy var speechManager: SpeechManager = {
-        let sm = SpeechManager(
-            locale: Locale(identifier: "tr-TR")
-        )
+        let sm = SpeechManager(locale: Locale(identifier: "tr-TR"))
 
-        sm.isAwaitingUnityTTS = { [weak self] in
-            return self?.isAwaitingUnityTTS ?? false
-        }
-        sm.setAwaitingUnityTTS = { [weak self] v in
-            self?.isAwaitingUnityTTS = v
-        }
+        sm.isAwaitingUnityTTS = { [weak self] in self?.isAwaitingUnityTTS ?? false }
+        sm.setAwaitingUnityTTS = { [weak self] v in self?.isAwaitingUnityTTS = v }
 
-        sm.setMicUI = { [weak self] listening in
-            self?.setMicUI(listening: listening)
-        }
-        sm.showHeardOverlay = { [weak self] text in
-            self?.showHeardOverlay(text)
-        }
-        sm.hideHeardOverlay = { [weak self] in
-            self?.hideHeardOverlay()
-        }
+        sm.setMicUI = { [weak self] listening in self?.setMicUI(listening: listening) }
+        sm.showHeardOverlay = { [weak self] text in self?.showHeardOverlay(text) }
+        sm.hideHeardOverlay = { [weak self] in self?.hideHeardOverlay() }
 
-        sm.prepareForPlayback = { [weak self] in
-            self?.prepareForPlayback()
-        }
+        sm.prepareForPlayback = { [weak self] in self?.prepareForPlayback() }
+        sm.sendChatToBackend = { [weak self] text in self?.handleUserText(text) }
 
-        sm.sendChatToBackend = { [weak self] text in
-            self?.handleUserText(text)
+        // ✅ BARGE-IN hook: user konuşmaya başlayınca Unity TTS stop
+        sm.onBargeIn = { [weak self] in
+            guard let self else { return }
+            self.handleBargeInStopTTS()
         }
 
         return sm
@@ -395,6 +378,7 @@ final class UnityBridge: NSObject {
 
         print("✅ UnityBridge: rootViewController -> Unity")
 
+        // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
     }
 
@@ -402,9 +386,7 @@ final class UnityBridge: NSObject {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
 
-        // close web if open
         closeVideoIfOpen()
-
         speechManager.stop()
 
         chatBarContainer?.removeFromSuperview()
@@ -415,7 +397,6 @@ final class UnityBridge: NSObject {
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
-
 
         newChatButton?.removeFromSuperview()
         newChatButton = nil
@@ -491,23 +472,35 @@ final class UnityBridge: NSObject {
         return principalClass.getInstance()
     }
 
-    // MARK: - Close Button
+    // MARK: - BARGE-IN
+
+    private func handleBargeInStopTTS() {
+        // Unity TTS konuşuyorsa: stop et
+        if isAwaitingUnityTTS {
+            stopUnityTTSForBargeIn()
+
+            // iOS state’i de indir (Unity "finished" eventini atmayabilir)
+            isAwaitingUnityTTS = false
+            speechManager.setAwaitingUnityTTS?(false)
+        }
+    }
+
     private func stopUnityTTSForBargeIn() {
-            // iOS -> Unity: YunaUnityBridge.StopTTSForBargeIn("")
-            "".withCString { msg in
-                "YunaUnityBridge".withCString { obj in
-                    "StopTTSForBargeIn".withCString { method in
-                        UnitySendMessage(obj, method, msg)
-                    }
+        "".withCString { msg in
+            "YunaUnityBridge".withCString { obj in
+                "StopTTSForBargeIn".withCString { method in
+                    UnitySendMessage(obj, method, msg)
                 }
             }
-
-            // UI feedback istersen:
-            showHeardOverlayPinned("⏭️")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                self?.hideHeardOverlay()
-            }
         }
+
+        showHeardOverlayPinned("⏭️")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.hideHeardOverlay()
+        }
+    }
+
+    // MARK: - Close Button
 
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
@@ -663,9 +656,6 @@ final class UnityBridge: NSObject {
         }.resume()
     }
 
-    // MARK: - Test Button
-
-   
     // MARK: - Chat Bar
 
     private func installChatBar(on unityVC: UIViewController) {
@@ -777,7 +767,10 @@ final class UnityBridge: NSObject {
     }
 
     @objc private func newChatTapped() {
-        if isAwaitingUnityTTS { return }
+        // ✅ TTS sürerken de izin verelim; gerekirse barge-in ile stop edelim
+        if isAwaitingUnityTTS {
+            handleBargeInStopTTS()
+        }
 
         guard let topVC = topMostViewController() else { return }
 
@@ -803,7 +796,8 @@ final class UnityBridge: NSObject {
     }
 
     @objc private func micTapped() {
-        if isAwaitingUnityTTS { return }
+        // ✅ TTS sırasında mic toggle: user isterse mute edebilsin.
+        // Konuşursa zaten STT barge-in ile TTS stop edecektir.
         speechManager.toggleMic()
     }
 
@@ -935,13 +929,18 @@ final class UnityBridge: NSObject {
             return
         }
 
-        // Normal
+        // ✅ Barge-in sisteminde STT zaten açık; burada sadece state'i indiriyoruz.
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
 
     // MARK: - Text input
 
     @objc private func textTapped() {
+        // TTS sırasında text göndermek istenirse: önce stop et (opsiyonel ama doğru)
+        if isAwaitingUnityTTS {
+            handleBargeInStopTTS()
+        }
+
         guard let topVC = topMostViewController() else { return }
 
         let alert = UIAlertController(title: "Message", message: nil, preferredStyle: .alert)
@@ -956,7 +955,7 @@ final class UnityBridge: NSObject {
             let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
 
-            handleUserText(text)
+            self.handleUserText(text)
         })
 
         topVC.present(alert, animated: true)
@@ -975,33 +974,32 @@ final class UnityBridge: NSObject {
         }
 
         currentWebVC = web
-
-        // ✅ seçim modunu kapat
         isVideoPickerActive = false
 
         topVC.present(web, animated: true)
     }
-    
-    private func forwardToChat(_ message: String) {
-        // STT cleanup (senin önceki akışın)
-        speechManager.stopSTTMonitorTimer()
-        speechManager.finishListeningCleanup(cancelTask: false)
 
+    private func forwardToChat(_ message: String) {
+        // ✅ Turn-based STT cleanup kaldırıldı.
+        // SpeechManager finalization sırasında zaten kısa stop/restart yapıyor.
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speechManager.lastFinalTextAt = Date()
-
         sendChatToBackend(message)
     }
-    
+
     fileprivate func handleUserText(_ message: String) {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return }
 
+        // ✅ Eğer Unity konuşuyorsa ve kullanıcı text gönderiyorsa, önce stop et
+        if isAwaitingUnityTTS {
+            handleBargeInStopTTS()
+        }
+
         // ✅ Video seçim modundayken: komutu backend classifier’dan al
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
 
-            // UI: kullanıcı cevap verdi, küçük feedback
             showHeardOverlayPinned("✅ Anladım…")
 
             Task { [weak self] in
@@ -1012,8 +1010,6 @@ final class UnityBridge: NSObject {
                         conversationId: YunaIdentity.getConversationId(),
                         candidates: self.lastVideoLinks
                     )
-                    
-                    print("✅ COMMAND RESPONSE:", r)
 
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
@@ -1034,15 +1030,14 @@ final class UnityBridge: NSObject {
 
                         case "Open_3":
                             self.openVideoAtIndex(2)
-                            
+
                         case "Open_4":
                             self.openVideoAtIndex(3)
-                            
+
                         case "Open_5":
                             self.openVideoAtIndex(4)
 
                         case "Nothing":
-                            // ❗️Seçim değil; normal sohbet olarak backend'e yolla
                             self.forwardToChat(trimmed)
 
                         default:
@@ -1051,19 +1046,17 @@ final class UnityBridge: NSObject {
                     }
 
                 } catch {
-                    print("⚠️ commandVideo error:", error)
                     DispatchQueue.main.async { [weak self] in
                         self?.hideHeardOverlay()
-                        // hata olursa normal chat'e düş
                         self?.forwardToChat(trimmed)
                     }
+                    print("⚠️ commandVideo error:", error)
                 }
             }
 
             return
         }
 
-        // ✅ Video açıkken kapatma komutu (opsiyonel: yine /commandVideo'ya da sorabilirsin ama şart değil)
         if currentWebVC != nil {
             let s = trimmed.lowercased()
             if s.contains("kapat") || s.contains("close") || s.contains("çık") || s.contains("exit") {
@@ -1074,7 +1067,6 @@ final class UnityBridge: NSObject {
             }
         }
 
-        // Normal sohbet
         forwardToChat(trimmed)
     }
 
@@ -1100,7 +1092,6 @@ final class UnityBridge: NSObject {
 
     // MARK: - WebView open/close
 
-  
     private func closeVideoIfOpen() {
         DispatchQueue.main.async {
             if let web = self.currentWebVC {
@@ -1161,7 +1152,6 @@ final class UnityBridge: NSObject {
     }
 
     private func callBackendSearchVideo(userMessage: String, conversationId: String?) async throws -> SearchVideoResponse {
-        // ✅ backend endpoint (düzeltmen gerekirse düzelt)
         let endpoint = "https://yuna-api.coreapps.co/searchVideo"
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad searchVideo endpoint URL"])
@@ -1269,10 +1259,9 @@ final class UnityBridge: NSObject {
             YunaIdentity.setConversationId(newCid)
         }
 
-        // async memory write
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
-        // Speak initial response in Unity
+        // ✅ Unity konuşmaya başlıyor: isAwaitingUnityTTS true ama STT çalışmaya devam edecek.
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speakInUnity(from: decoded)
@@ -1294,7 +1283,7 @@ final class UnityBridge: NSObject {
                             userMessage: message,
                             conversationId: decoded.conversationId
                         )
-                        print("✅ S.INTERNET RESPONSE:", follow)
+
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
 
@@ -1330,7 +1319,6 @@ final class UnityBridge: NSObject {
                                 self.pendingFollowup = fallback
                             }
                         }
-                        print("⚠️ Search follow-up error:", error)
                     }
                 }
             }
@@ -1351,14 +1339,10 @@ final class UnityBridge: NSObject {
                             conversationId: decoded.conversationId
                         )
 
-                        print("✅ S.VIDEO RESPONSE:", out)
-                        
-                      
                         let links = Array(out.links.prefix(5))
                         self.lastVideoLinks = links
                         self.isVideoPickerActive = !links.isEmpty
 
-                        // Convert to Unity speech response
                         let follow = YunaResponse(
                             text: out.message,
                             action: YunaAction.onlyTalk,
@@ -1406,7 +1390,6 @@ final class UnityBridge: NSObject {
                                 self.pendingVideoFollowup = fallback
                             }
                         }
-                        print("⚠️ SearchVideo follow-up error:", error)
                     }
                 }
             }
@@ -1417,7 +1400,7 @@ final class UnityBridge: NSObject {
 
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
-    
+
     private func callBackendCommandVideo(
         userMessage: String,
         conversationId: String?,

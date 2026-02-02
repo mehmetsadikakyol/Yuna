@@ -1,23 +1,15 @@
 import Foundation
 import Speech
 import AVFoundation
+import Accelerate
 
 final class SpeechManager {
 
     // MARK: - Config (tunable)
-    /// UI text update throttle (partial results). 0 = update every change.
     private let uiUpdateDebounce: TimeInterval
-
-    /// Soft silence window: user may pause briefly; DO NOT finalize here.
     private let softSilenceWindow: TimeInterval
-
-    /// Hard silence window: finalize + send after this much silence since last speech activity.
     private let hardSilenceWindow: TimeInterval
-
-    /// Max time to keep one utterance open.
     private let maxUtterance: TimeInterval
-
-    /// Prevent back-to-back sends too frequently (your existing guard).
     private let minSecondsBetweenFinalSends: TimeInterval
 
     // MARK: - Dependencies (UnityBridge’e bağlanmak için)
@@ -25,11 +17,13 @@ final class SpeechManager {
     var setAwaitingUnityTTS: ((Bool) -> Void)?
 
     var setMicUI: ((Bool) -> Void)?
-    /// UI overlay: in this version it's used BOTH for live partial updates and final.
     var showHeardOverlay: ((String) -> Void)?
     var hideHeardOverlay: (() -> Void)?
     var prepareForPlayback: (() -> Void)?
     var sendChatToBackend: ((String) -> Void)?
+
+    // ✅ BARGE-IN callback (Unity TTS stop)
+    var onBargeIn: (() -> Void)?
 
     // MARK: - State
     private var userMutedListening = false
@@ -40,8 +34,6 @@ final class SpeechManager {
 
     private var lastSpeechActivityAt: Date = .distantPast
     private var lastPartialText: String = ""
-
-    /// Last time we actually updated the UI overlay (for debounce).
     private var lastUIUpdateAt: Date = .distantPast
 
     private var isStoppingGracefully = false
@@ -55,13 +47,20 @@ final class SpeechManager {
     private var isListening = false
     public var lastFinalTextAt: Date = .distantPast
 
+    // ✅ Barge-in per-utterance guard
+    private var didTriggerBargeInForThisUtterance = false
+
+    // ✅ Simple input level tracking for “TTS leak suppression”
+    // (AEC iyi çalışınca Unity TTS mic’te düşük kalır; user konuşunca yükselir)
+    private var smoothedDb: Float = -80.0
+    private let suppressionDbThreshold: Float = -45.0   // TTS konuşurken bu altındaysa buffer’ı recognizer’a vermeyiz
+    private let bargeInDbThreshold: Float = -38.0       // bu üstüne çıkınca “user konuşuyor” varsay
+
     init(
         locale: Locale = Locale(identifier: "en-US"),
-
-        // ✅ Tunables you asked for:
-        uiUpdateDebounce: TimeInterval = 0.05,      // UI Update Time (very fast)
-        softSilenceWindow: TimeInterval = 1.1,      // Soft Silence Window (do NOT send)
-        hardSilenceWindow: TimeInterval = 2.2,      // Hard Silence Window (send)
+        uiUpdateDebounce: TimeInterval = 0.05,
+        softSilenceWindow: TimeInterval = 1.1,
+        hardSilenceWindow: TimeInterval = 2.2,
         maxUtterance: TimeInterval = 15.0,
         minSecondsBetweenFinalSends: TimeInterval = 1.2
     ) {
@@ -77,6 +76,7 @@ final class SpeechManager {
 
     func setUserMuted(_ muted: Bool) {
         userMutedListening = muted
+        if muted { stopListening() }
     }
 
     func getUserMuted() -> Bool { userMutedListening }
@@ -87,12 +87,6 @@ final class SpeechManager {
             setMicUI?(false)
             return
         }
-
-        if isAwaitingUnityTTS?() == true {
-            setMicUI?(false)
-            return
-        }
-
         if isListening { return }
 
         if SFSpeechRecognizer.authorizationStatus() == .authorized {
@@ -103,8 +97,6 @@ final class SpeechManager {
     }
 
     func toggleMic() {
-        if isAwaitingUnityTTS?() == true { return }
-
         if isListening {
             userMutedListening = true
             stopListening()
@@ -122,39 +114,41 @@ final class SpeechManager {
     func onUnityTTSFinished(autoRestart: Bool) {
         setAwaitingUnityTTS?(false)
 
+        // ✅ STT always-on mantığında: user mute değilse dinleme devam etsin
         if autoRestart && !userMutedListening {
-            Task { await startListeningFlow() }
+            if !isListening {
+                Task { await startListeningFlow() }
+            }
         } else {
-            setMicUI?(false)
+            setMicUI?(isListening)
         }
     }
 
-    // MARK: - Audio session
-    // ❗ DO NOT CHANGE these (per your request)
-    var sessionInited = false
+    // MARK: - Audio session (AEC/Voice Processing)
+
+    private var sessionInited = false
+
     func configureAudioSessionForRecording() throws {
-        if (sessionInited)
-        {
-            return
-        }
+        if sessionInited { return }
         sessionInited = true
+
         let s = AVAudioSession.sharedInstance()
-        
-        //try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .mixWithOthers])
-        //try s.overrideOutputAudioPort(.speaker)
-        // CLEAN AFTER CAR TEST
-        
-        try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker])
-        //try s.overrideOutputAudioPort(.speaker)
+
+        // ✅ AEC için: playAndRecord + voiceChat
+        // defaultToSpeaker: Unity TTS speaker’dan gelsin
+        // allowBluetooth: kulaklık/mik kullanımına izin
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+
+        // Not: istersen speaker'a force edebilirsin:
+        // try s.overrideOutputAudioPort(.speaker)
+
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
 
     func configureAudioSessionForPlayback() throws {
+        // Bu projede Unity audio zaten playAndRecord altında çalışıyor.
+        // Barge-in için session’ı sürekli aynı tutmak daha stabil.
         return
-        /*let s = AVAudioSession.sharedInstance()
-        try s.overrideOutputAudioPort(.speaker)
-        try s.setCategory(.playback, mode: .default, options: [.duckOthers])
-        try s.setActive(true)*/
     }
 
     // MARK: - Listening
@@ -191,29 +185,53 @@ final class SpeechManager {
         recognitionTask?.cancel()
         recognitionTask = nil
 
-        // reset state
+        // reset utterance state
         hasDetectedSpeech = false
         didFinalizeCurrentUtterance = false
+        didTriggerBargeInForThisUtterance = false
         speechStartedAt = nil
         lastSpeechActivityAt = .distantPast
         lastPartialText = ""
         lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
+        smoothedDb = -80.0
+
+        // ✅ Enable Voice Processing (AEC) if available
+        // iOS 13+ : inputNode.setVoiceProcessingEnabled(true)
+        do {
+            if audioEngine.inputNode.responds(to: Selector(("setVoiceProcessingEnabled:error:"))) {
+                // private selector check is unreliable; just call public API in do/catch
+            }
+            try audioEngine.inputNode.setVoiceProcessingEnabled(true)
+        } catch {
+            // Bazı cihaz/konfig’de desteklenmeyebilir.
+            // print("⚠️ voiceProcessing not enabled:", error)
+        }
 
         startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let request = recognitionRequest else { return }
-
         request.shouldReportPartialResults = true
 
         let inputNode = audioEngine.inputNode
-
-           // ✅ IMPORTANT FIX: use INPUT format, not outputFormat
         let format = inputNode.inputFormat(forBus: 0)
 
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
-            request?.append(buffer)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
+            guard let self, let request else { return }
+
+            // update input level
+            self.updateLevel(with: buffer)
+
+            // ✅ TTS leak suppression:
+            // Unity konuşurken ve henüz barge-in yokken, input seviyesi düşükse buffer’ı recognizer’a hiç verme.
+            if (self.isAwaitingUnityTTS?() == true) && !self.didTriggerBargeInForThisUtterance {
+                if self.smoothedDb < self.suppressionDbThreshold {
+                    return
+                }
+            }
+
+            request.append(buffer)
         }
 
         audioEngine.prepare()
@@ -231,7 +249,6 @@ final class SpeechManager {
             guard let self else { return }
 
             if let error {
-                // If we already finalized (hard silence) we don't want random STT errors to cause extra actions.
                 if !self.didFinalizeCurrentUtterance {
                     print("❌ STT error:", error)
                     self.stopListening()
@@ -244,7 +261,7 @@ final class SpeechManager {
             let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
             if text.isEmpty { return }
 
-            // Update "speech activity" only when text actually changes.
+            // Only when text changes
             if text != self.lastPartialText {
                 self.lastPartialText = text
 
@@ -252,18 +269,36 @@ final class SpeechManager {
                 if !self.hasDetectedSpeech {
                     self.hasDetectedSpeech = true
                     self.speechStartedAt = now
-                }
-                self.lastSpeechActivityAt = now
 
-                // ✅ UI updates fast, but optionally debounced
+                    // ✅ BARGE-IN trigger: Unity konuşurken user voice başladığını düşünürsek TTS stop
+                    if (self.isAwaitingUnityTTS?() == true) && !self.didTriggerBargeInForThisUtterance {
+                        if self.smoothedDb >= self.bargeInDbThreshold {
+                            self.didTriggerBargeInForThisUtterance = true
+                            self.onBargeIn?()
+                        }
+                    }
+                }
+
+                self.lastSpeechActivityAt = now
                 self.maybeUpdateHeardOverlay(now: now, text: text)
             }
-
-            // ✅ IMPORTANT:
-            // Do NOT immediately send on result.isFinal.
-            // We finalize based on our silence windows to allow natural pauses.
-            // (STT "final" often arrives early/late depending on endAudio.)
         }
+    }
+
+    private func updateLevel(with buffer: AVAudioPCMBuffer) {
+        guard let channelData = buffer.floatChannelData?[0] else { return }
+        let frameLength = Int(buffer.frameLength)
+        if frameLength <= 0 { return }
+
+        var rms: Float = 0
+        vDSP_rmsqv(channelData, 1, &rms, vDSP_Length(frameLength))
+
+        // Convert to dBFS-ish
+        var db = 20.0 * log10f(max(rms, 0.000_000_1))
+        if db.isNaN || db.isInfinite { db = -80.0 }
+
+        // Smooth
+        smoothedDb = (0.85 * smoothedDb) + (0.15 * db)
     }
 
     private func maybeUpdateHeardOverlay(now: Date, text: String) {
@@ -272,7 +307,6 @@ final class SpeechManager {
             lastUIUpdateAt = now
             return
         }
-
         if now.timeIntervalSince(lastUIUpdateAt) >= uiUpdateDebounce {
             showHeardOverlay?(text)
             lastUIUpdateAt = now
@@ -293,7 +327,6 @@ final class SpeechManager {
             guard self.hasDetectedSpeech else { return }
             guard !self.didFinalizeCurrentUtterance else { return }
 
-            // Hard cap
             if let start = self.speechStartedAt, now.timeIntervalSince(start) >= self.maxUtterance {
                 self.finalizeAndSend(reason: "maxUtterance")
                 return
@@ -301,13 +334,10 @@ final class SpeechManager {
 
             let silence = now.timeIntervalSince(self.lastSpeechActivityAt)
 
-            // Soft silence: do nothing (just keep listening)
-            // This is where user can pause and continue naturally.
             if silence >= self.softSilenceWindow && silence < self.hardSilenceWindow {
                 return
             }
 
-            // Hard silence: finalize + send
             if silence >= self.hardSilenceWindow {
                 self.finalizeAndSend(reason: "hardSilence")
                 return
@@ -331,7 +361,6 @@ final class SpeechManager {
         didFinalizeCurrentUtterance = true
         stopSTTMonitorTimer()
 
-        // capture best available text
         let textToSend = lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !textToSend.isEmpty else {
             stopListeningGracefully()
@@ -339,24 +368,22 @@ final class SpeechManager {
             return
         }
 
-        // Stop listening now; we already have the final aggregated transcript.
+        // Stop STT briefly to avoid double-send / glitches, then restart (always-on)
         stopListeningGracefully()
-
-        // UI already shows aggregated text; keep it visible until we send.
         showHeardOverlay?(textToSend)
 
-        // Now trigger playback pipeline
-        setAwaitingUnityTTS?(true)
-        prepareForPlayback?()
-
-        // Send (rate-guard)
         let now = Date()
         if now.timeIntervalSince(lastFinalTextAt) >= minSecondsBetweenFinalSends {
             lastFinalTextAt = now
             sendChatToBackend?(textToSend)
-        } else {
-            // If throttled, you can choose to keep overlay or hide; I'll keep it.
-            // print("⚠️ throttled send (\(reason))")
+        }
+
+        // ✅ Restart listening quickly (barge-in ready even during next TTS)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            if !self.userMutedListening {
+                Task { await self.startListeningFlow() }
+            }
         }
     }
 
@@ -376,7 +403,7 @@ final class SpeechManager {
 
         stopSTTMonitorTimer()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self else { return }
             if self.recognitionTask != nil {
                 self.finishListeningCleanup(cancelTask: true)
@@ -405,7 +432,7 @@ final class SpeechManager {
         lastPartialText = ""
         lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
-        // NOTE: didFinalizeCurrentUtterance stays as-is until next startListening().
+        // didFinalizeCurrentUtterance will reset on next startListening()
     }
 
     private func stopListening() {
