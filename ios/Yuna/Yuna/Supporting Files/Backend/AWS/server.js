@@ -1352,7 +1352,6 @@ function normalize(obj) {
 
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
-function fallbackText(userMessage) {
 
 // ---------------- ElevenLabs helpers ----------------
 function emotionToStability(emotion) {
