@@ -852,6 +852,11 @@ app.post("/searchVideo", async (req, res) => {
   const userId = typeof input.userId === "string" ? input.userId.trim() : "";
   const message = typeof input.message === "string" ? input.message.trim() : "";
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+    const region = String(
+      input.region ||
+      regionFromTimezone(input.timezone) ||
+      ""
+    ).trim().toUpperCase(); // yoksa bos olsun ignore edilsin
 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
@@ -874,7 +879,7 @@ app.post("/searchVideo", async (req, res) => {
 
   try {
     const max = YOUTUBE_MAX_RESULTS;
-    const retrieved = await youtubeSearch({ query, maxResults: max });
+    const retrieved = await youtubeSearch({ query, maxResults: max , region });
     const picked = pickNewestN(retrieved, YOUTUBE_MAX_RESULTS);
 
       // ✅ Fetch durations via videos.list
@@ -1791,7 +1796,8 @@ function pickNewestN(items, n) {
 }
 
 
-async function youtubeSearch({ query, maxResults }) {
+async function youtubeSearch({ query, maxResults,
+    region }) {
   const q = String(query || "").trim();
   const n = Number.isFinite(Number(maxResults)) ? Number(maxResults) : 3;
   if (!q) return [];
@@ -1804,6 +1810,8 @@ async function youtubeSearch({ query, maxResults }) {
   url.searchParams.set("maxResults", String(Math.max(1, Math.min(15, n))));
   url.searchParams.set("order", "relevance");
   //url.searchParams.set("safeSearch", "moderate");
+  if (region) url.searchParams.set("regionCode", region);
+    
   url.searchParams.set("key", YOUTUBE_API_KEY);
 
   // Timeout (8s)

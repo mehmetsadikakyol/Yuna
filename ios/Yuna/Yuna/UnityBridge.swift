@@ -1155,6 +1155,7 @@ final class UnityBridge: NSObject {
             "userId": userId,
             "message": userMessage,
             "timezone": TimeZone.current.identifier,
+            "region": Locale.current.region?.identifier ?? "US"
         ]
         if let cid = conversationId, !cid.isEmpty {
             body["conversationId"] = cid
@@ -1197,7 +1198,8 @@ final class UnityBridge: NSObject {
         var body: [String: Any] = [
             "userId": userId,
             "message": userMessage,
-            "timezone": TimeZone.current.identifier
+            "timezone": TimeZone.current.identifier,
+            "region": Locale.current.region?.identifier ?? "US"
         ]
         if let cid = conversationId, !cid.isEmpty {
             body["conversationId"] = cid
