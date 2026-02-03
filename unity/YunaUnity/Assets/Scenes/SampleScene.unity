@@ -122,456 +122,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1001 &82676029
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1694388683}
-    m_Modifications:
-    - target: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_Controller
-      value: 
-      objectReference: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
-    - target: {fileID: 1083676638271340288, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_ApplyRootMotion
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2114888557060432003, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0.00062992075
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.size
-      value: 165
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.data[139]
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.data[140]
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.data[141]
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.data[142]
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_BlendShapeWeights.Array.data[143]
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_Name
-      value: Inori_MagicaCloth2_Costume2
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 82676033}
-    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 82676034}
-    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 82676036}
-    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-        type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 82676037}
-  m_SourcePrefab: {fileID: 100100000, guid: c37e33c0fb2df724da74250a01b40660, type: 3}
---- !u!4 &82676030 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
-    type: 3}
-  m_PrefabInstance: {fileID: 82676029}
-  m_PrefabAsset: {fileID: 0}
---- !u!137 &82676031 stripped
-SkinnedMeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 5242986991506366403, guid: c37e33c0fb2df724da74250a01b40660,
-    type: 3}
-  m_PrefabInstance: {fileID: 82676029}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &82676032 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
-    type: 3}
-  m_PrefabInstance: {fileID: 82676029}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &82676033
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 82676032}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2163de355e8fd8e4b83b631e07455323, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  updateMethod: 0
-  skinnedMeshRenderer: {fileID: 82676031}
-  blendShapes:
-  - phoneme: A
-    index: 150
-    maxWeight: 1
-  - phoneme: I
-    index: 155
-    maxWeight: 1
-  - phoneme: U
-    index: 159
-    maxWeight: 1
-  - phoneme: E
-    index: 153
-    maxWeight: 1
-  - phoneme: O
-    index: 158
-    maxWeight: 1
-  - phoneme: '-'
-    index: -1
-    maxWeight: 1
-  - phoneme: CH
-    index: 151
-    maxWeight: 1
-  - phoneme: DD
-    index: 152
-    maxWeight: 1
-  - phoneme: FF
-    index: 154
-    maxWeight: 1
-  - phoneme: KK
-    index: 156
-    maxWeight: 1
-  - phoneme: NN
-    index: 157
-    maxWeight: 1
-  - phoneme: PP
-    index: 160
-    maxWeight: 1
-  - phoneme: RR
-    index: 161
-    maxWeight: 1
-  - phoneme: SS
-    index: 163
-    maxWeight: 1
-  - phoneme: TH
-    index: 164
-    maxWeight: 1
-  maxBlendShapeValue: 100
-  minVolume: -2.5
-  maxVolume: -1.5
-  smoothness: 0.05
-  usePhonemeBlend: 0
---- !u!114 &82676034
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 82676032}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 28a4c84396bc0480e88a17c501e5ced4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  animator: {fileID: 0}
-  faceRenderer: {fileID: 82676031}
-  gazeAmount: 1.5
-  blendInSpeed: 10
-  blendOutSpeed: 7
-  masterIntensity: 1
-  autoEyeIdleEnabled: 1
-  blinkInterval: {x: 2.8, y: 5}
-  blinkDuration: {x: 0.14, y: 0.22}
-  blinkMaxWeight: 65
-  gazeChangeInterval: {x: 2, y: 4.5}
-  gazeLerpSpeed: 2
-  gazeMaxWeight: 50
-  debugLogs: 0
-  debugWatchShape: eyeBlinkLeft
-  SmilePreset:
-    name: Smile
-    shapes:
-    - shapeName: mouthSmileLeft
-      weight: 90
-    - shapeName: mouthSmileRight
-      weight: 90
-    - shapeName: mouthDimpleRight
-      weight: 30
-    - shapeName: mouthStretchLeft
-      weight: 30
-    - shapeName: eyeBlinkLeft
-      weight: 10
-    - shapeName: eyeBlinkRight
-      weight: 10
-  SadPreset:
-    name: Sad
-    shapes:
-    - shapeName: mouthPucker
-      weight: 70
-    - shapeName: mouthFrownRight
-      weight: 100
-    - shapeName: mouthFrownLeft
-      weight: 100
-    - shapeName: browInnerUp
-      weight: 100
-    - shapeName: Inori_Blink_R
-      weight: 10
-    - shapeName: Inori_Blink_L
-      weight: 10
-  StarEyePreset:
-    name: StarEye
-    shapes:
-    - shapeName: "\u661F\u76EE"
-      weight: 100
-  JoyPreset:
-    name: Joy
-    shapes:
-    - shapeName: mouthSmileLeft
-      weight: 60
-    - shapeName: mouthSmileRight
-      weight: 60
-    - shapeName: cheekSquintLeft
-      weight: 80
-    - shapeName: cheekSquintRight
-      weight: 80
-    - shapeName: eyeBlinkLeft
-      weight: 100
-    - shapeName: eyeBlinkRight
-      weight: 100
-  AngryPreset:
-    name: Angry
-    shapes:
-    - shapeName: mouthFrownRight
-      weight: 100
-    - shapeName: mouthFrownLeft
-      weight: 100
-    - shapeName: browDownLeft
-      weight: 100
-    - shapeName: browDownRight
-      weight: 100
-    - shapeName: noseSneerLeft
-      weight: 30
-    - shapeName: noseSneerRight
-      weight: 30
-  ConfusedPreset:
-    name: Confused
-    shapes:
-    - shapeName: browInnerUpSurprised
-      weight: 25
-    - shapeName: vrc.v_ou
-      weight: 90
-    - shapeName: "\u306F\u3061\u3085\u76EE"
-      weight: 100
-  SurprisedPreset:
-    name: Surprised
-    shapes:
-    - shapeName: browInnerUpSurprised
-      weight: 100
-    - shapeName: eyeWideLeft
-      weight: 100
-    - shapeName: eyeWideRight
-      weight: 100
-    - shapeName: jawOpen
-      weight: 20
-    - shapeName: mouthStretchLeft
-      weight: 30
-    - shapeName: mouthStretchRight
-      weight: 30
-    - shapeName: vrc.v_oh
-      weight: 100
-  HeartEyePreset:
-    name: HeartEye
-    shapes:
-    - shapeName: "\u306F\u3041\u3068"
-      weight: 100
-  BlushPreset:
-    name: Blush
-    shapes:
-    - shapeName: "\u7167\u308C1"
-      weight: 100
-  PoutPreset:
-    name: Pout
-    shapes:
-    - shapeName: browDownLeft
-      weight: 30
-    - shapeName: browDownRight
-      weight: 30
-    - shapeName: cheekPuff
-      weight: 70
-    - shapeName: eyeBlinkLeft
-      weight: 15
-    - shapeName: eyeBlinkRight
-      weight: 15
-    - shapeName: mouthFrownRight
-      weight: 100
-    - shapeName: mouthFrownLeft
-      weight: 100
-    - shapeName: mouthPucker
-      weight: 100
-    - shapeName: noseSneerLeft
-      weight: 50
-    - shapeName: noseSneerRight
-      weight: 50
---- !u!114 &82676036
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 82676032}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6b4abfa8ac97a495a8a3223c5f559edd, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  animator: {fileID: 82676037}
-  fallbackController: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
-  idleStateNames:
-  - Idle_5
-  - Idle_7
-  - Idle_8
-  - Idle_12
-  - Idle_13
-  - Idle_16
-  - Idle_24
-  - Idle_66
-  talkStateNames:
-  - Talking_6
-  - Talking_9
-  - Talking_11
-  - Talking_12
-  - Talking_13
-  - Talking_17
-  danceStateNames:
-  - Dance
-  - Dance_2
-  waveStateNames:
-  - Wave
-  - Wave_2
-  kissStateNames:
-  - Kiss
-  crossFadeDuration: 0.12
-  resetPosition: 1
-  resetRotation: 1
-  resetDuration: 1
-  resetCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
---- !u!95 &82676037
-Animator:
-  serializedVersion: 5
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 82676032}
-  m_Enabled: 1
-  m_Avatar: {fileID: 9000000, guid: 85c9293c3f21b1548bfd0f1e85ecbd45, type: 3}
-  m_Controller: {fileID: 9100000, guid: 7a3ecbc4fb34f4fef9b4e0cbf28e56f3, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 1
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &159639087
 GameObject:
   m_ObjectHideFlags: 0
@@ -1385,7 +935,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   tts: {fileID: 2104353461}
-  faceAnimator: {fileID: 82676034}
+  faceAnimator: {fileID: 0}
 --- !u!4 &615886313
 Transform:
   m_ObjectHideFlags: 0
@@ -1674,7 +1224,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 17b69122723e0423aa72b9a7d618f792, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  avatar: {fileID: 82676030}
+  avatar: {fileID: 0}
   followX: 1
   followZ: 1
 --- !u!1 &1149251954
@@ -2077,7 +1627,7 @@ MonoBehaviour:
   onLipSyncUpdate:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 82676033}
+      - m_Target: {fileID: 0}
         m_TargetAssemblyTypeName: uLipSync.uLipSyncBlendShape, uLipSync.Runtime
         m_MethodName: OnLipSyncUpdate
         m_Mode: 0
@@ -2107,6 +1657,37 @@ MonoBehaviour:
   start: 0.09259462
   end: 0.5336619
   crossFadeDuration: 0.05
+--- !u!1 &1602068687
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1602068688}
+  m_Layer: 0
+  m_Name: AvatarSpawnPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1602068688
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1602068687}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 3, y: 3, z: 3}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1 &1694388682
 GameObject:
   m_ObjectHideFlags: 0
@@ -2137,9 +1718,53 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1265494235}
-  - {fileID: 82676030}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
+--- !u!1 &1812051264
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1812051265}
+  - component: {fileID: 1812051266}
+  m_Layer: 0
+  m_Name: AvatarManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1812051265
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1812051264}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1812051266
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1812051264}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1a5e46b2d211464e87a0d05a1d6e6b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  spawnPoint: {fileID: 1602068688}
 --- !u!1 &1871031134
 GameObject:
   m_ObjectHideFlags: 0
@@ -2271,3 +1896,5 @@ SceneRoots:
   - {fileID: 1694388683}
   - {fileID: 628908376}
   - {fileID: 1871031137}
+  - {fileID: 1812051265}
+  - {fileID: 1602068688}
