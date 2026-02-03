@@ -1203,7 +1203,7 @@ No markdown. No code fences. No extra keys. No commentary.
 Return EXACTLY this JSON shape:
 {
   "text": string (min 1 character),
-  "action": one of ["Dance","Turn","Wave","Jump","Clap","Kiss","OnlyTalk","SearchInternet", "SearchVideo"],
+  "action": one of ["Dance","Wave","Kiss","OnlyTalk","SearchInternet", "SearchVideo"],
   "emotion": one of ["Neutral","Happy","Joy","Excited","Calm","Sad","Angry","Confused","Surprised","Flirty","Cute","Pouty"],
   "speed": number between 0.9 and 1.1
 }
@@ -1232,7 +1232,7 @@ function buildYunaSchema() {
     type: "OBJECT",
     properties: {
       text: { type: "STRING", minLength: 1 },
-      action: { type: "STRING", enum: ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"] },
+      action: { type: "STRING", enum: ["Dance", "Wave", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"] },
       emotion: {
         type: "STRING",
         enum: ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"],
@@ -1292,7 +1292,7 @@ function safeParseJson(text) {
 }
 
 function isValidYunaResponse(obj) {
-  const actions = ["Dance", "Turn", "Wave", "Jump", "Clap", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"];
+  const actions = ["Dance", "Wave", "Kiss", "OnlyTalk", "SearchInternet", "SearchVideo"];
   const emotions = ["Neutral", "Happy", "Joy", "Excited", "Calm", "Sad", "Angry", "Confused", "Surprised", "Flirty", "Cute", "Pouty"];
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
   if (typeof obj.text !== "string" || obj.text.trim().length < 1) return false;
