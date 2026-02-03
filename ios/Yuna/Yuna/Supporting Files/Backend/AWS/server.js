@@ -342,31 +342,36 @@ app.post("/chat", async (req, res) => {
     if (obj && isValidYunaResponse(obj)) parsed = normalize(obj);
 
     if (!parsed) {
-      parsed = { text: fallbackText(message), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+        parsed = fallbackResponse(FALLBACK.CHAT_GENERIC);
     }
   } catch (e) {
-    console.warn("[gemini] error:", errText(e));
-    parsed = { text: fallbackText(message), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+      console.warn("[gemini] error:", errText(e));
+      parsed = fallbackResponse(FALLBACK.CHAT_GENERIC);
   }
 
   const geminiMs = Date.now() - geminiStart;
 
   // 7) Store assistant message (write)
-  try {
-    await doc.send(
-      new PutCommand({
-        TableName: T_MSG,
-        Item: {
-          conversation_id: conversationId,
-          created_at: Date.now(),
-          role: "assistant",
-          content: parsed.text,
-        },
-      })
-    );
-  } catch (e) {
-    console.warn("[messages] assistant write failed:", errText(e));
-  }
+    try {
+      const storedText =
+        (typeof parsed?.text === "string" && parsed.text.trim().length > 0)
+          ? parsed.text
+          : (parsed?.fallbackCode ? `[${String(parsed.fallbackCode).trim()}]` : "[FALLBACK]");
+
+      await doc.send(
+        new PutCommand({
+          TableName: T_MSG,
+          Item: {
+            conversation_id: conversationId,
+            created_at: Date.now(),
+            role: "assistant",
+            content: storedText,
+          },
+        })
+      );
+    } catch (e) {
+      console.warn("[messages] assistant write failed:", errText(e));
+    }
 
   const totalMs = Date.now() - startAll;
 
@@ -906,19 +911,26 @@ app.post("/searchVideo", async (req, res) => {
       const header = await geminiBuildVideoHeader({ userMessage: query });
       const outMessage = buildVideoChoiceMessage({ header, videos: pickedWithDur });
 
+      const headerOk = typeof header === "string" && header.trim().length > 0;
+
       return res.json({
         message: outMessage,
-        links: pickedWithDur,   // ✅ now includes duration
+        links: pickedWithDur,
         conversationId,
-        debugQuery: query
+        debugQuery: query,
+
+        // ✅ if header translation came back empty, let client show localized “I found some videos…”
+        fallbackCode: headerOk ? undefined : FALLBACK.SEARCH_VIDEO_HEADER_FALLBACK,
       });
       
   } catch (e) {
     return res.json({
-      message: "YouTube’da arama yaparken bir sorun oldu. Tekrar deneyebiliriz.",
+      message: " ",
       links: [],
       conversationId,
-      debugQuery: query + " | " + errText(e).slice(0, 160)
+      debugQuery: query + " | " + errText(e).slice(0, 160),
+
+      fallbackCode: FALLBACK.SEARCH_VIDEO_FAILED,
     });
   }
 });
@@ -984,12 +996,9 @@ app.post("/search", async (req, res) => {
     });
   } catch (e) {
     console.warn("[/search] grounded error:", errText(e));
+    const fb = fallbackResponse(FALLBACK.SEARCH_INTERNET_FAILED);
     return res.json({
-      //text: errText(e),
-      text: "I tried to look it up online, but something went wrong.",
-      action: "OnlyTalk",
-      emotion: "Neutral",
-      speed: 1.0,
+      ...fb,
       conversationId,
       assistantName: "Yuna",
     });
@@ -1005,6 +1014,29 @@ app.listen(PORT, "0.0.0.0", () => {
 });
 
 // ==================== Helpers ====================
+
+// ==================== Fallback codes (client-localized) ====================
+
+const FALLBACK = Object.freeze({
+  CHAT_GENERIC: "CHAT_GENERIC",
+  SEARCH_INTERNET_FAILED: "SEARCH_INTERNET_FAILED",
+  SEARCH_INTERNET_EMPTY: "SEARCH_INTERNET_EMPTY",
+  SEARCH_VIDEO_FAILED: "SEARCH_VIDEO_FAILED",
+  SEARCH_VIDEO_HEADER_FALLBACK: "SEARCH_VIDEO_HEADER_FALLBACK",
+});
+
+function fallbackResponse(code, extra = {}) {
+  // NOTE: text must be min 1 char for current schema checks
+  return {
+    text: " ",
+    action: "OnlyTalk",
+    emotion: "Neutral",
+    speed: 1.0,
+    fallbackCode: code,
+    ...extra,
+  };
+}
+
 
 function makeConversationId(userId) {
   // crypto yok: userId + time + random-ish
@@ -1321,9 +1353,6 @@ function normalize(obj) {
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
 function fallbackText(userMessage) {
-  if (userMessage && userMessage.length > 0) return "I’m here with you. Tell me more.";
-  return "I’m here with you.";
-}
 
 // ---------------- ElevenLabs helpers ----------------
 function emotionToStability(emotion) {
@@ -1694,8 +1723,12 @@ async function vertexGroundedAnswer({ message, timezone }) {
     const parts = data?.candidates?.[0]?.content?.parts;
     const text = Array.isArray(parts) ? String(parts.map(p => p?.text || "").join("")).trim() : "";
 
+    if (!text) {
+      return fallbackResponse(FALLBACK.SEARCH_INTERNET_EMPTY);
+    }
+
     return {
-      text: text || "I searched online but couldn’t extract a reliable answer.",
+      text,
       action: "OnlyTalk",
       emotion: "Neutral",
       speed: 1.0,
@@ -1941,7 +1974,7 @@ Rules (strict):
     .trim();
 
   // son emniyet: boş dönerse default EN cümleyi kullan
-  return text || "I found some videos. Do you want me to open one of them?";
+  return text || "";
 }
 
 async function geminiClassifyVideoCommand({ userMessage, candidates }) {

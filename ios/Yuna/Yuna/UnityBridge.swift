@@ -18,6 +18,10 @@ struct YunaResponse: Codable {
 
     let conversationId: String?
     let assistantName: String?
+    
+    // ✅ NEW
+    let fallbackCode: String?
+    let fallbackArgs: [String: String]?
 }
 
 struct CommandVideoResponse: Codable {
@@ -50,6 +54,10 @@ struct SearchVideoResponse: Codable {
     let links: [YunaVideoLink]
     let conversationId: String?
     let debugQuery: String?
+    
+    // ✅ NEW
+    let fallbackCode: String?
+    let fallbackArgs: [String: String]?
 }
 
 func speakInUnity(from decoded: YunaResponse) {
@@ -465,6 +473,39 @@ final class UnityBridge: NSObject {
         }
     }
 
+    // MARK: - Backend fallback localization
+
+    private func localizedFallback(code: String?) -> String {
+        switch code ?? "" {
+        case "CHAT_GENERIC":
+            return NSLocalizedString("I’m here with you. Tell me more.", comment: "")
+        case "SEARCH_INTERNET_FAILED":
+            return NSLocalizedString("I tried to look it up online, but something went wrong.", comment: "")
+        case "SEARCH_INTERNET_EMPTY":
+            return NSLocalizedString("I searched online but couldn’t extract a reliable answer.", comment: "")
+        case "SEARCH_VIDEO_FAILED":
+            return NSLocalizedString("There was a problem searching on YouTube. We can try again.", comment: "")
+        case "SEARCH_VIDEO_HEADER_FALLBACK":
+            return NSLocalizedString("I found some videos. Do you want me to open one of them?", comment: "")
+        default:
+            // last resort
+            return NSLocalizedString("I’m here with you. Tell me more.", comment: "")
+        }
+    }
+
+    private func resolveText(_ r: YunaResponse) -> String {
+        let t = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { return r.text }
+        return localizedFallback(code: r.fallbackCode)
+    }
+
+    private func resolveSearchVideoMessage(_ r: SearchVideoResponse) -> String {
+        let t = r.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { return r.message }
+        return localizedFallback(code: r.fallbackCode)
+    }
+    
+    
     // MARK: - Close Button
 
     private func installCloseButton(on unityVC: UIViewController) {
@@ -1293,6 +1334,21 @@ final class UnityBridge: NSObject {
         // ✅ Unity konuşmaya başlıyor: isAwaitingUnityTTS true ama STT çalışmaya devam edecek.
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
+        
+        let resolved = YunaResponse(
+            text: resolveText(decoded),
+            action: decoded.action,
+            emotion: decoded.emotion,
+            speed: decoded.speed,
+            conversationId: decoded.conversationId,
+            assistantName: decoded.assistantName,
+            fallbackCode: decoded.fallbackCode,
+            fallbackArgs: decoded.fallbackArgs
+        )
+
+        speakInUnity(from: resolved)
+        
+        
         speakInUnity(from: decoded)
 
         // --- Handle actions ---
@@ -1331,12 +1387,14 @@ final class UnityBridge: NSObject {
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
                             let fallback = YunaResponse(
-                                text: NSLocalizedString("I tried to look it up online, but something went wrong. We can try again in a moment.", comment: ""),
+                                text: NSLocalizedString("I tried to look it up online, but something went wrong.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
                                 conversationId: decoded.conversationId,
-                                assistantName: decoded.assistantName
+                                assistantName: decoded.assistantName,
+                                fallbackCode: "SEARCH_INTERNET_FAILED",
+                                fallbackArgs: nil
                             )
 
                             if self.isAwaitingUnityTTS == false {
@@ -1373,13 +1431,17 @@ final class UnityBridge: NSObject {
                         self.lastVideoLinks = links
                         self.isVideoPickerActive = !links.isEmpty
 
+                        let msg = resolveSearchVideoMessage(out)
+
                         let follow = YunaResponse(
-                            text: out.message,
+                            text: msg,
                             action: YunaAction.onlyTalk,
                             emotion: "Neutral",
                             speed: 1.0,
                             conversationId: out.conversationId ?? decoded.conversationId,
-                            assistantName: decoded.assistantName
+                            assistantName: decoded.assistantName,
+                            fallbackCode: out.fallbackCode,
+                            fallbackArgs: out.fallbackArgs
                         )
 
                         DispatchQueue.main.async { [weak self] in
@@ -1403,12 +1465,14 @@ final class UnityBridge: NSObject {
                             self.isVideoPickerActive = false
 
                             let fallback = YunaResponse(
-                                text: NSLocalizedString("There was a problem searching on YouTube. We can try again in a moment.", comment: ""),
+                                text: NSLocalizedString("There was a problem searching on YouTube. We can try again.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
                                 conversationId: decoded.conversationId,
-                                assistantName: decoded.assistantName
+                                assistantName: decoded.assistantName,
+                                fallbackCode: "SEARCH_INTERNET_FAILED",
+                                fallbackArgs: nil
                             )
 
                             if self.isAwaitingUnityTTS == false {
