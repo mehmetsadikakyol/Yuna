@@ -429,10 +429,12 @@ final class UnityBridge: NSObject {
         // Unity TTS konuşuyorsa: stop et
         if isAwaitingUnityTTS {
             stopUnityTTSForBargeIn()
+            
 
             // iOS state’i de indir (Unity "finished" eventini atmayabilir)
             isAwaitingUnityTTS = false
             speechManager.setAwaitingUnityTTS?(false)
+            speechManager.setAllowShortCommandBargeIn(false)
         }
     }
 
@@ -446,7 +448,7 @@ final class UnityBridge: NSObject {
         }
 
         showHeardOverlayPinned("⏭️")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.hideHeardOverlay()
         }
     }
@@ -877,6 +879,7 @@ final class UnityBridge: NSObject {
             delayedHideHeardOverlay(for: follow.text)
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
+            speechManager.setAllowShortCommandBargeIn(true)
             return
         }
 
@@ -951,7 +954,9 @@ final class UnityBridge: NSObject {
         // ✅ Video seçim modundayken: komutu backend classifier’dan al
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
 
-            showHeardOverlayPinned("✅ Anladım…")
+            showHeardOverlayPinned("✅")
+            
+            speechManager.setAllowShortCommandBargeIn(false)
 
             Task { [weak self] in
                 guard let self else { return }
@@ -1014,6 +1019,7 @@ final class UnityBridge: NSObject {
     }
 
     fileprivate func sendChatToBackend(_ message: String) {
+        print("✅ SENDING TO BACKEND:", message)
         Task {
             do {
                 let response = try await callBackendChat(message: message, history: [])
@@ -1304,6 +1310,7 @@ final class UnityBridge: NSObject {
                                 self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
+                                speechManager.setAllowShortCommandBargeIn(true)
                             } else {
                                 self.pendingVideoFollowup = follow
                             }

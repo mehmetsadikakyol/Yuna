@@ -54,7 +54,12 @@ final class SpeechManager {
     // ✅ Simple input level tracking for “TTS leak suppression”
     private var smoothedDb: Float = -80.0
     private let suppressionDbThreshold: Float = -45.0   // (drop yok; sadece referans)
-    private let bargeInDbThreshold: Float = -42.0       // erken yakalasın
+    private let bargeInDbThreshold: Float = -42.0       // normal sohbet eşiği
+
+    // ✅ Short command barge-in (toggleable)
+    // Komut beklediğin case'de true yapacaksın.
+    private var allowShortCommandBargeIn: Bool = false
+    private let shortCommandDbBoost: Float = 8.0        // eşiği 6 dB daha "kolay" yapar
 
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
     private var preRoll: [AVAudioPCMBuffer] = []
@@ -92,6 +97,15 @@ final class SpeechManager {
 
     func getUserMuted() -> Bool { userMutedListening }
     func getIsListening() -> Bool { isListening }
+
+    // ✅ Short-command barge-in toggle setter (başka dosyadan set edeceksin)
+    func setAllowShortCommandBargeIn(_ enabled: Bool) {
+        allowShortCommandBargeIn = enabled
+    }
+
+    func getAllowShortCommandBargeIn() -> Bool {
+        allowShortCommandBargeIn
+    }
 
     func autoStartListeningIfPermitted() {
         if userMutedListening {
@@ -244,12 +258,18 @@ final class SpeechManager {
             let awaitingTTS = (self.isAwaitingUnityTTS?() == true)
             let bargeAlready = self.didTriggerBargeInForThisUtterance
 
+            // ✅ Dynamic threshold: short command modunda eşiği düşür
+            // (dbThreshold daha negatif oldukça tetiklemek zorlaşır; biz "boost" ile kolaylaştırıyoruz)
+            let effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
+                ? (self.bargeInDbThreshold - self.shortCommandDbBoost) // örn: -42 -> -48
+                : self.bargeInDbThreshold
+
             // ✅ TTS sırasında: drop yok, pre-roll'a sakla
             if awaitingTTS && !bargeAlready {
                 self.pushPreRoll(buffer)
 
-                // ✅ barge-in erken tetik
-                if self.smoothedDb >= self.bargeInDbThreshold {
+                // ✅ barge-in tetik
+                if self.smoothedDb >= effectiveBargeThreshold {
                     self.didTriggerBargeInForThisUtterance = true
 
                     // pre-roll + current buffer -> recognizer
@@ -259,6 +279,7 @@ final class SpeechManager {
                     self.onBargeIn?()
                     return
                 }
+                
 
                 return
             }
@@ -323,7 +344,8 @@ final class SpeechManager {
         var db = 20.0 * log10f(max(rms, 0.000_000_1))
         if db.isNaN || db.isInfinite { db = -80.0 }
 
-        smoothedDb = (0.85 * smoothedDb) + (0.15 * db)
+        let alpha: Float = allowShortCommandBargeIn ? 0.25 : 0.15
+        smoothedDb = ((1.0 - alpha) * smoothedDb) + (alpha * db)
     }
 
     private func cloneBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
@@ -444,7 +466,6 @@ final class SpeechManager {
             sendChatToBackend?(textToSend)
         }
 
-        // ✅ restart a bit later to avoid overlap
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self else { return }
             if !self.userMutedListening {
@@ -499,7 +520,6 @@ final class SpeechManager {
         lastUIUpdateAt = .distantPast
         isStoppingGracefully = false
 
-        // ✅ cleanup pre-roll
         preRoll.removeAll()
         preRollDuration = 0
     }
