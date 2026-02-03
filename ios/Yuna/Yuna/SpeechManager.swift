@@ -157,7 +157,7 @@ final class SpeechManager {
         sessionInited = true
 
         let s = AVAudioSession.sharedInstance()
-        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
         try s.overrideOutputAudioPort(.speaker)
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
