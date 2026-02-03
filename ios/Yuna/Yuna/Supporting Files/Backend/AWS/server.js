@@ -57,10 +57,10 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const GEMINI_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_THINKING_BUDGET))
   ? Number(process.env.GEMINI_THINKING_BUDGET)
-  : 16;
+  : 32;
 const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_OUTPUT_TOKENS))
   ? Number(process.env.GEMINI_MAX_OUTPUT_TOKENS)
-  : 160;
+  : 240;
 
 // ---- ElevenLabs env (şimdilik endpoint yok, sadece env hazır) ----
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
@@ -1612,7 +1612,7 @@ Return ONLY JSON matching the schema.
 
 // =============== Search helpers (DDG + Readability) ===============
 
-function buildGroundedSearchSystem({ timezone }) {
+function buildGroundedSearchSystem() {
   // Türkçe prompt kuralını hatırla: sistem promptlarına Türkçe bir şey yazmayalım demiştin.
   // O yüzden sistem İngilizce, ama model "user message" dilinde cevap verir.
   return `
@@ -1655,7 +1655,7 @@ async function vertexGroundedAnswer({ message, timezone }) {
     `/locations/${encodeURIComponent(GCP_LOCATION)}` +
     `/publishers/google/models/${encodeURIComponent(VERTEX_MODEL)}:generateContent`;
 
-  const system = buildGroundedSearchSystem({ timezone });
+  const system = buildGroundedSearchSystem();
   const schema = buildGroundedResponseSchema();
 
     const payload = {
@@ -1666,7 +1666,7 @@ async function vertexGroundedAnswer({ message, timezone }) {
       generationConfig: {
         temperature: 0.2,
         topP: 0.9,
-        maxOutputTokens: 240,
+        maxOutputTokens: 480,
       },
 
       // ✅ tool ismi googleSearch
