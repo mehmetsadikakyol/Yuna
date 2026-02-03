@@ -152,14 +152,23 @@ final class SpeechManager {
 
     private var sessionInited = false
 
-    func configureAudioSessionForRecording() throws {
-        if sessionInited { return }
+    func configureAudioSessionForRecording(force: Bool = false) throws {
+        if sessionInited && !force { return }
         sessionInited = true
 
         let s = AVAudioSession.sharedInstance()
         try s.setCategory(.playAndRecord,
                           mode: .voiceChat,
                           options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+        try s.setActive(true, options: .notifyOthersOnDeactivation)
+    }
+    
+    func configureAudioSessionForOthers() throws {
+     
+        let s = AVAudioSession.sharedInstance()
+        try s.setCategory(.playback,
+                          mode: .moviePlayback,
+                          options: [.mixWithOthers, .defaultToSpeaker])
         try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
 

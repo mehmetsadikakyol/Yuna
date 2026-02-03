@@ -238,6 +238,8 @@ final class UnityBridge: NSObject {
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
     private var heardOverlayPinned: Bool = false
+    
+    private var wasMutedAtVideoStart: Bool = false
 
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
@@ -925,7 +927,31 @@ final class UnityBridge: NSObject {
         let web = YouTubeWebViewController(url: url, titleText: link.title)
         web.onClose = { [weak self] in
             self?.currentWebVC = nil
+            
+            if (self?.wasMutedAtVideoStart == false)
+            {
+                self?.speechManager.toggleMic()
+            }
+            do {
+                try self?.speechManager.configureAudioSessionForRecording(force: true)
+            } catch {
+                print("❌ AVAudioSession error:", error)
+            }
         }
+        
+        self.wasMutedAtVideoStart = speechManager.getUserMuted()
+        if (self.wasMutedAtVideoStart == false)
+        {
+            speechManager.toggleMic()
+        }
+        self.speechManager.setAwaitingUnityTTS?(false)
+        do {
+            try self.speechManager.configureAudioSessionForOthers()
+        } catch {
+            print("❌ AVAudioSession error:", error)
+        }
+        
+       
 
         currentWebVC = web
         isVideoPickerActive = false
@@ -1001,6 +1027,7 @@ final class UnityBridge: NSObject {
                         default:
                             self.forwardToChat(trimmed)
                         }
+                
                     }
 
                 } catch {
@@ -1019,6 +1046,9 @@ final class UnityBridge: NSObject {
     }
 
     fileprivate func sendChatToBackend(_ message: String) {
+        if let web = self.currentWebVC {
+            return
+        }
         print("✅ SENDING TO BACKEND:", message)
         Task {
             do {
