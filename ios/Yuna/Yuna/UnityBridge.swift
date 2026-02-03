@@ -38,6 +38,10 @@ struct YunaVideoLink: Codable {
     let title: String
     let url: String
     let videoId: String?
+
+    // ✅ NEW (backend optional / fallback)
+    let durationSec: Int?
+    let durationIso: String?
 }
 
 /// /searchVideo endpoint response’u (client tarafı)
@@ -252,6 +256,10 @@ final class UnityBridge: NSObject {
 
     // ✅ WebView
     private weak var currentWebVC: YouTubeWebViewController?
+    
+    // ✅ Auto-close timer for WebView
+    private var videoAutoCloseTimer: Timer?
+    
 
     private let numberOfAvatars = 2
 
@@ -917,15 +925,50 @@ final class UnityBridge: NSObject {
         topVC.present(alert, animated: true)
     }
 
+    private func cancelVideoAutoCloseTimer() {
+        DispatchQueue.main.async {
+            self.videoAutoCloseTimer?.invalidate()
+            self.videoAutoCloseTimer = nil
+        }
+    }
+
+    private func scheduleVideoAutoClose(durationSec: Int) {
+        guard durationSec > 0 else { return }
+
+        let buffer: TimeInterval = 2.0
+        let total = TimeInterval(durationSec) + buffer
+
+        DispatchQueue.main.async {
+            self.cancelVideoAutoCloseTimer()
+            let t = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                if self.currentWebVC != nil {
+                    self.closeVideoIfOpen()
+                }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            self.videoAutoCloseTimer = t
+        }
+    }
+    
     private func openVideoAtIndex(_ idx: Int) {
         guard idx >= 0, idx < lastVideoLinks.count else { return }
         guard let topVC = topMostViewController() else { return }
 
+        cancelVideoAutoCloseTimer()
+        
         let link = lastVideoLinks[idx]
         guard let url = URL(string: link.url) else { return }
+        
+        let duration = link.durationSec ?? 0
+        if duration > 0 {
+            scheduleVideoAutoClose(durationSec: duration)
+            print("WILL AUTO CLOSE AFTER: ", duration)
+        }
 
         let web = YouTubeWebViewController(url: url, titleText: link.title)
         web.onClose = { [weak self] in
+            self?.cancelVideoAutoCloseTimer()
             self?.currentWebVC = nil
             
             if (self?.wasMutedAtVideoStart == false)
@@ -1073,6 +1116,7 @@ final class UnityBridge: NSObject {
 
     private func closeVideoIfOpen() {
         DispatchQueue.main.async {
+            self.cancelVideoAutoCloseTimer()
             if let web = self.currentWebVC {
                 web.dismiss(animated: true)
                 self.currentWebVC = nil

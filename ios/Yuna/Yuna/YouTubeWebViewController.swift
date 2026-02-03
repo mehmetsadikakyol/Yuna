@@ -11,6 +11,8 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
 
     /// Dismiss sonrası UnityBridge state temizliği için callback
     var onClose: (() -> Void)?
+    
+    private var didFireOnClose = false
 
     init(url: URL, titleText: String) {
         self.initialURL = url
@@ -21,6 +23,12 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
   
     }
 
+    private func fireOnCloseOnce() {
+        guard !didFireOnClose else { return }
+        didFireOnClose = true
+        onClose?()
+    }
+    
     func performTouchInView(view: UIView) {
         let pointOnTheScreen = CGPointMake(50, 50)
        
@@ -115,10 +123,9 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
     }
 
     override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-            self!.performTouchInView(view: self!.webView)
+            guard let self else { return }
+            self.performTouchInView(view: self.webView)
         }
        
     }
@@ -126,9 +133,9 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
 
-        // Eğer kullanıcı swipe-to-dismiss vs yaptıysa callback’i yine çalıştır
-        if presentingViewController == nil {
-            onClose?()
+        // Dismiss ile kapanınca (interactive/pop vs.) garanti tek sefer tetikle
+        if isBeingDismissed || isMovingFromParent {
+            fireOnCloseOnce()
         }
     }
 
@@ -191,7 +198,7 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
 
     @objc private func closeTapped() {
         dismiss(animated: true) { [weak self] in
-            self?.onClose?()
+            self?.fireOnCloseOnce()
         }
     }
 

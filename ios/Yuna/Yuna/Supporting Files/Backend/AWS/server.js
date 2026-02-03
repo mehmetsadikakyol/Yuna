@@ -875,25 +875,39 @@ app.post("/searchVideo", async (req, res) => {
   try {
     const max = YOUTUBE_MAX_RESULTS;
     const retrieved = await youtubeSearch({ query, maxResults: max });
-
-    // sonra: newest sort + pick 5 (senin kararın)
     const picked = pickNewestN(retrieved, YOUTUBE_MAX_RESULTS);
 
-      const header = await geminiBuildVideoHeader({
-        userMessage: query
-      });
-  
-      const outMessage = buildVideoChoiceMessage({
-        header,
-        videos: picked
+      // ✅ Fetch durations via videos.list
+      const ids = picked.map(v => String(v?.videoId || "").trim()).filter(Boolean);
+      let durMap = new Map();
+      try {
+        durMap = await youtubeFetchDurations({ videoIds: ids });
+      } catch (e) {
+        console.warn("[/searchVideo] durations fetch failed:", errText(e));
+        durMap = new Map();
+      }
+
+      // ✅ Attach duration fields
+      const pickedWithDur = picked.map(v => {
+        const vid = String(v?.videoId || "").trim();
+        const d = durMap.get(vid);
+        return {
+          ...v,
+          durationIso: d?.durationIso || "",
+          durationSec: Number.isFinite(Number(d?.durationSec)) ? Number(d.durationSec) : 0,
+        };
       });
 
-    return res.json({
-      message: outMessage,
-      links: picked,
-      conversationId,
-      debugQuery: query
-    });
+      const header = await geminiBuildVideoHeader({ userMessage: query });
+      const outMessage = buildVideoChoiceMessage({ header, videos: pickedWithDur });
+
+      return res.json({
+        message: outMessage,
+        links: pickedWithDur,   // ✅ now includes duration
+        conversationId,
+        debugQuery: query
+      });
+      
   } catch (e) {
     return res.json({
       message: "YouTube’da arama yaparken bir sorun oldu. Tekrar deneyebiliriz.",
@@ -2004,3 +2018,71 @@ ${listText || "(none)"}
 
   return cmd;
 }
+
+async function youtubeFetchDurations({ videoIds }) {
+  const ids = Array.isArray(videoIds)
+    ? videoIds.map(x => String(x || "").trim()).filter(Boolean)
+    : [];
+
+  if (ids.length === 0) return new Map();
+
+  // YouTube Data API v3 - Videos: https://www.googleapis.com/youtube/v3/videos
+  const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+  url.searchParams.set("part", "contentDetails");
+  url.searchParams.set("id", ids.join(","));
+  url.searchParams.set("key", YOUTUBE_API_KEY);
+
+  // Timeout (8s)
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 8000);
+
+  let r, data;
+  try {
+    r = await fetch(url.toString(), {
+      method: "GET",
+      headers: { "Accept": "application/json" },
+      signal: controller.signal,
+    });
+    data = await r.json().catch(() => null);
+  } finally {
+    clearTimeout(t);
+  }
+
+  if (!r || !r.ok) {
+    const msg = data ? JSON.stringify(data).slice(0, 700) : "(no body)";
+    throw new Error(`YouTube videos.list HTTP ${r ? r.status : "NO_RESP"}: ${msg}`);
+  }
+
+  const items = Array.isArray(data?.items) ? data.items : [];
+
+  // Map videoId -> { durationIso, durationSec }
+  const map = new Map();
+  for (const it of items) {
+    const id = String(it?.id || "").trim();
+    const durIso = String(it?.contentDetails?.duration || "").trim();
+    if (!id || !durIso) continue;
+    map.set(id, { durationIso: durIso, durationSec: iso8601DurationToSeconds(durIso) });
+  }
+
+  return map;
+}
+
+// ISO 8601 duration like "PT1H2M3S" -> seconds (number)
+function iso8601DurationToSeconds(iso) {
+  const s = String(iso || "").trim();
+  if (!s) return 0;
+
+  // Match: PT#H#M#S (each optional)
+  // Examples:
+  // PT3M12S, PT45S, PT1H02M, PT1H
+  const m = s.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!m) return 0;
+
+  const h = Number(m[1] || 0);
+  const min = Number(m[2] || 0);
+  const sec = Number(m[3] || 0);
+
+  if (!Number.isFinite(h) || !Number.isFinite(min) || !Number.isFinite(sec)) return 0;
+  return h * 3600 + min * 60 + sec;
+}
+
