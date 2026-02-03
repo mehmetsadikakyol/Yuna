@@ -457,7 +457,9 @@ final class UnityBridge: NSObject {
             }
         }
 
-        showHeardOverlayPinned("⏭️")
+        showHeardOverlayPinned("⏭️ " + NSLocalizedString("Listening...", comment: ""))
+        
+        
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.hideHeardOverlay()
         }
@@ -749,7 +751,10 @@ final class UnityBridge: NSObject {
             self.resetConversation()
             self.lastVideoLinks = []
             self.isVideoPickerActive = false
-            self.showHeardOverlay("✅ New chat started")
+            
+            self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
+            
+            
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.hideHeardOverlay()
             }
@@ -1026,8 +1031,8 @@ final class UnityBridge: NSObject {
 
         // ✅ Video seçim modundayken: komutu backend classifier’dan al
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
-
-            showHeardOverlayPinned("✅")
+          
+            showHeardOverlayPinned("✅ " + NSLocalizedString("Understood", comment: ""))
             
             speechManager.setAllowShortCommandBargeIn(false)
 
@@ -1047,12 +1052,7 @@ final class UnityBridge: NSObject {
                         self.hideHeardOverlay()
 
                         switch r.command {
-                        case "Close":
-                            self.closeVideoIfOpen()
-                            self.isVideoPickerActive = false
-                            self.showHeardOverlay("✅ Kapatıldı")
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hideHeardOverlay() }
-
+                        
                         case "Open", "Open_1":
                             self.openVideoAtIndex(0)
 
@@ -1299,7 +1299,8 @@ final class UnityBridge: NSObject {
 
         if decoded.action == YunaAction.searchInternet {
             autoRestartListeningAfterUnity = false
-            showHeardOverlayPinned("🔎 Searching…")
+            showHeardOverlayPinned("🔎 " + NSLocalizedString("Searching...", comment: ""))
+            
 
             if !isFetchingSearchFollowup {
                 isFetchingSearchFollowup = true
@@ -1330,7 +1331,7 @@ final class UnityBridge: NSObject {
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
                             let fallback = YunaResponse(
-                                text: "I tried to look it up online, but something went wrong. We can try again in a moment.",
+                                text: NSLocalizedString("I tried to look it up online, but something went wrong. We can try again in a moment.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
@@ -1354,7 +1355,7 @@ final class UnityBridge: NSObject {
 
         } else if decoded.action == YunaAction.searchVideo {
             autoRestartListeningAfterUnity = false
-            showHeardOverlayPinned("▶️ YouTube’da arıyorum…")
+            showHeardOverlayPinned("▶️ " + NSLocalizedString("I'm searching on YouTube...", comment: ""))
 
             if !isFetchingVideoFollowup {
                 isFetchingVideoFollowup = true
@@ -1402,7 +1403,7 @@ final class UnityBridge: NSObject {
                             self.isVideoPickerActive = false
 
                             let fallback = YunaResponse(
-                                text: "YouTube’da arama yaparken bir sorun oldu. Birazdan tekrar deneyebiliriz.",
+                                text: NSLocalizedString("There was a problem searching on YouTube. We can try again in a moment.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
