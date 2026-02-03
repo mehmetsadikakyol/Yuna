@@ -30,13 +30,6 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
     }
     
     func performTouchInView(view: UIView) {
-        let pointOnTheScreen = CGPointMake(50, 50)
-       
-        
-        view.hitTest(pointOnTheScreen, with: nil)
-        
-        view.touchesBegan(.init(), with: nil)
-        view.touchesEnded(.init(), with: nil)
         
         let js = """
         (function () {
