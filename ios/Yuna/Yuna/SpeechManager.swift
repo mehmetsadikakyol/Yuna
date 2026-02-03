@@ -157,17 +157,17 @@ final class SpeechManager {
         sessionInited = true
 
         let s = AVAudioSession.sharedInstance()
-               try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
-               try s.overrideOutputAudioPort(.speaker)
-               try s.setActive(true, options: .notifyOthersOnDeactivation)
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+        try s.overrideOutputAudioPort(.speaker)
+        try s.setActive(true, options: .notifyOthersOnDeactivation)
     }
     
     func configureAudioSessionForOthers() throws {
      
         let s = AVAudioSession.sharedInstance()
-               try s.overrideOutputAudioPort(.speaker)
-               try s.setCategory(.playback, mode: .default, options: [.duckOthers])
-               try s.setActive(true)
+        try s.overrideOutputAudioPort(.speaker)
+        try s.setCategory(.playback, mode: .default, options: [.duckOthers])
+        try s.setActive(true)
     }
 
     func configureAudioSessionForPlayback() throws {
