@@ -935,11 +935,11 @@ final class UnityBridge: NSObject {
     private func scheduleVideoAutoClose(durationSec: Int) {
         guard durationSec > 0 else { return }
 
-        let buffer: TimeInterval = 2.0
+        let buffer: TimeInterval = 3.0
         let total = TimeInterval(durationSec) + buffer
 
         DispatchQueue.main.async {
-            self.cancelVideoAutoCloseTimer()
+            
             let t = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
                 guard let self else { return }
                 if self.currentWebVC != nil {
@@ -954,9 +954,7 @@ final class UnityBridge: NSObject {
     private func openVideoAtIndex(_ idx: Int) {
         guard idx >= 0, idx < lastVideoLinks.count else { return }
         guard let topVC = topMostViewController() else { return }
-
-        cancelVideoAutoCloseTimer()
-        
+  
         let link = lastVideoLinks[idx]
         guard let url = URL(string: link.url) else { return }
         
@@ -980,6 +978,11 @@ final class UnityBridge: NSObject {
             } catch {
                 print("❌ AVAudioSession error:", error)
             }
+        }
+        
+        web.onUserInteraction = { [weak self] in
+            // ✅ user touched the webview => disable auto-close
+            self?.cancelVideoAutoCloseTimer()
         }
         
         self.wasMutedAtVideoStart = speechManager.getUserMuted()
