@@ -1,7 +1,21 @@
 import UIKit
 import WebKit
 
-final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
+// ✅ Retain-cycle olmasın diye message handler'ı weak proxy ile geçiriyoruz
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+        super.init()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+final class YouTubeWebViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
 
     private let initialURL: URL
     private let titleText: String
@@ -11,8 +25,52 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
 
     /// Dismiss sonrası UnityBridge state temizliği için callback
     var onClose: (() -> Void)?
-    
     private var didFireOnClose = false
+
+    /// ✅ Kullanıcı web sayfasında herhangi bir etkileşime girerse 1 kere çağrılır
+    var onUserInteraction: (() -> Void)?
+    private var didFireUserInteraction = false
+
+    private static let interactionBridgeName = "yunaUserInteract"
+    private var weakBridge: WeakScriptMessageHandler?
+
+    // ✅ YouTube SPA/redirect sebebiyle bazen tekrar enjekte edeceğiz
+    private let interactionJS = """
+    (function () {
+      // idempotent
+      if (window.__yuna_interact_hooked) return;
+      window.__yuna_interact_hooked = true;
+
+      function ping() {
+        try { window.webkit.messageHandlers.yunaUserInteract.postMessage("1"); } catch(e) {}
+        // one-shot
+        remove();
+      }
+
+      function add() {
+        // capture=true: iframe/overlay katmanlarında daha başarılı
+        window.addEventListener('touchstart', ping, true);
+        window.addEventListener('pointerdown', ping, true);
+        window.addEventListener('mousedown', ping, true);
+        //window.addEventListener('click', ping, true);
+        window.addEventListener('keydown', ping, true);
+        window.addEventListener('wheel', ping, true);
+        window.addEventListener('scroll', ping, true);
+      }
+
+      function remove() {
+        window.removeEventListener('touchstart', ping, true);
+        window.removeEventListener('pointerdown', ping, true);
+        window.removeEventListener('mousedown', ping, true);
+        //window.removeEventListener('click', ping, true);
+        window.removeEventListener('keydown', ping, true);
+        window.removeEventListener('wheel', ping, true);
+        window.removeEventListener('scroll', ping, true);
+      }
+
+      add();
+    })();
+    """
 
     init(url: URL, titleText: String) {
         self.initialURL = url
@@ -20,7 +78,10 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         modalTransitionStyle = .coverVertical
-  
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     private func fireOnCloseOnce() {
@@ -28,31 +89,33 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         didFireOnClose = true
         onClose?()
     }
-    
+
+    private func fireUserInteractionOnce() {
+        guard !didFireUserInteraction else { return }
+        didFireUserInteraction = true
+        onUserInteraction?()
+    }
+
     func performTouchInView(view: UIView) {
-        
         let js = """
         (function () {
             var x = 100;
             var y = 100;
-
             var el = document.elementFromPoint(x, y);
-            if (el) {
-                el.click();
-            }
+            if (el) { el.click(); }
         })();
         """
-        webView.evaluateJavaScript(js)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     deinit {
         // KVO cleanup
-        webView?.removeObserver(self, forKeyPath: "estimatedProgress", context: nil)
-        webView?.navigationDelegate = nil
+        if webView != nil {
+            webView.removeObserver(self, forKeyPath: "estimatedProgress", context: nil)
+            webView.navigationDelegate = nil
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.interactionBridgeName)
+        }
+        weakBridge = nil
     }
 
     override func viewDidLoad() {
@@ -63,8 +126,22 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         // --- WKWebView config ---
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
-        // iOS 16+ YouTube genelde user interaction ister; inline izin vermek yeterli.
-        // JavaScript, default açık; 16.4+ toggle da var ama şart değil.
+
+        // ✅ JS -> Native interaction hook
+        let ucc = WKUserContentController()
+
+        let script = WKUserScript(
+            source: interactionJS,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false // ✅ iframe için kritik
+        )
+        ucc.addUserScript(script)
+
+        let weak = WeakScriptMessageHandler(self)
+        self.weakBridge = weak
+        ucc.add(weak, name: Self.interactionBridgeName)
+
+        cfg.userContentController = ucc
 
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.translatesAutoresizingMaskIntoConstraints = false
@@ -112,24 +189,31 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
         var req = URLRequest(url: initialURL)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         webView.load(req)
-       
     }
 
     override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
             guard let self else { return }
             self.performTouchInView(view: self.webView)
         }
-       
     }
-    
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
 
-        // Dismiss ile kapanınca (interactive/pop vs.) garanti tek sefer tetikle
         if isBeingDismissed || isMovingFromParent {
             fireOnCloseOnce()
         }
+    }
+
+    // MARK: - WKScriptMessageHandler
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == Self.interactionBridgeName else { return }
+        // ✅ herhangi bir touch/scroll/click/keydown geldi -> timer iptal et
+        fireUserInteractionOnce()
     }
 
     // MARK: - Top Bar
@@ -228,12 +312,13 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        // loading başladı -> progress görünür
         UIView.animate(withDuration: 0.15) { self.progressView.alpha = 1 }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // bitince progress kapanıyor (KVO da yapıyor ama garanti)
+        // ✅ YouTube SPA/redirect: listener'ların kaçmaması için tekrar enjekte
+        webView.evaluateJavaScript(interactionJS, completionHandler: nil)
+
         if webView.estimatedProgress >= 1.0 {
             UIView.animate(withDuration: 0.2, animations: {
                 self.progressView.alpha = 0
@@ -244,7 +329,6 @@ final class YouTubeWebViewController: UIViewController, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        // basit hata UI’si: progress kapat
         UIView.animate(withDuration: 0.2, animations: {
             self.progressView.alpha = 0
         }) { _ in

@@ -935,7 +935,7 @@ final class UnityBridge: NSObject {
     private func scheduleVideoAutoClose(durationSec: Int) {
         guard durationSec > 0 else { return }
 
-        let buffer: TimeInterval = 3.0
+        let buffer: TimeInterval = 5.0
         let total = TimeInterval(durationSec) + buffer
 
         DispatchQueue.main.async {
@@ -983,6 +983,7 @@ final class UnityBridge: NSObject {
         web.onUserInteraction = { [weak self] in
             // ✅ user touched the webview => disable auto-close
             self?.cancelVideoAutoCloseTimer()
+            print("AUTO CLOSE TIMER DISABLED")
         }
         
         self.wasMutedAtVideoStart = speechManager.getUserMuted()
