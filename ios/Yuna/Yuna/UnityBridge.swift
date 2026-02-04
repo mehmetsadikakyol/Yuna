@@ -359,6 +359,9 @@ final class UnityBridge: NSObject {
         speechManager.autoStartListeningIfPermitted()
         
         loadAvatar("kevin_c1"); // default avatar
+        //kevin_c2
+        //yuna_c1
+        //yuna_c2
     }
 
     func hideUnity() {
