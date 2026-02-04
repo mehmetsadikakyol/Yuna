@@ -55,6 +55,9 @@ final class SpeechManager {
     private var smoothedDb: Float = -80.0
     private let suppressionDbThreshold: Float = -45.0   // (drop yok; sadece referans)
     private let bargeInDbThreshold: Float = -42.0       // normal sohbet eşiği
+    
+    private var smoothedZcr: Float = 0.0
+    private let bargeInZcrMin: Float = 0.06   // başlangıç önerisi (0.04–0.09 arası ayarlanır)
 
     // ✅ Short command barge-in (toggleable)
     // Komut beklediğin case'de true yapacaksın.
@@ -268,15 +271,18 @@ final class SpeechManager {
             // ✅ Dynamic threshold: short command modunda eşiği düşür
             // (dbThreshold daha negatif oldukça tetiklemek zorlaşır; biz "boost" ile kolaylaştırıyoruz)
             let effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
-                ? (self.bargeInDbThreshold - self.shortCommandDbBoost) // örn: -42 -> -48
+                ? (self.bargeInDbThreshold - self.shortCommandDbBoost) // örn: -42 -> -50
                 : self.bargeInDbThreshold
+         
 
             // ✅ TTS sırasında: drop yok, pre-roll'a sakla
             if awaitingTTS && !bargeAlready {
                 self.pushPreRoll(buffer)
 
                 // ✅ barge-in tetik
-                if self.smoothedDb >= effectiveBargeThreshold {
+                let zcrOk = self.smoothedZcr >= self.bargeInZcrMin
+
+                if self.smoothedDb >= effectiveBargeThreshold && zcrOk {
                     self.didTriggerBargeInForThisUtterance = true
 
                     // pre-roll + current buffer -> recognizer
@@ -342,17 +348,28 @@ final class SpeechManager {
 
     private func updateLevel(with buffer: AVAudioPCMBuffer) {
         guard let channelData = buffer.floatChannelData?[0] else { return }
-        let frameLength = Int(buffer.frameLength)
-        if frameLength <= 0 { return }
+        let n = Int(buffer.frameLength)
+        if n <= 1 { return }
 
         var rms: Float = 0
-        vDSP_rmsqv(channelData, 1, &rms, vDSP_Length(frameLength))
+        vDSP_rmsqv(channelData, 1, &rms, vDSP_Length(n))
 
         var db = 20.0 * log10f(max(rms, 0.000_000_1))
         if db.isNaN || db.isInfinite { db = -80.0 }
 
+        // ZCR: sign change oranı
+        var zc: Int = 0
+        var prev = channelData[0]
+        for i in 1..<n {
+            let x = channelData[i]
+            if (prev >= 0 && x < 0) || (prev < 0 && x >= 0) { zc += 1 }
+            prev = x
+        }
+        let zcr = Float(zc) / Float(n - 1)
+
         let alpha: Float = allowShortCommandBargeIn ? 0.25 : 0.15
         smoothedDb = ((1.0 - alpha) * smoothedDb) + (alpha * db)
+        smoothedZcr = ((1.0 - alpha) * smoothedZcr) + (alpha * zcr)
     }
 
     private func cloneBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {

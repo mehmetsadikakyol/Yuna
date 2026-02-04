@@ -358,7 +358,8 @@ final class UnityBridge: NSObject {
         // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
         
-        loadAvatar("kevin_c1"); // default avatar
+        loadAvatar("yuna_c1"); // default avatar
+        //kevin_c1
         //kevin_c2
         //yuna_c1
         //yuna_c2
@@ -948,7 +949,10 @@ final class UnityBridge: NSObject {
             delayedHideHeardOverlay(for: follow.text)
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
-            speechManager.setAllowShortCommandBargeIn(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self else { return }
+                speechManager.setAllowShortCommandBargeIn(true)
+            }
             return
         }
 
@@ -1466,7 +1470,11 @@ final class UnityBridge: NSObject {
                                 self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
-                                speechManager.setAllowShortCommandBargeIn(true)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                                    guard let self else { return }
+                                    speechManager.setAllowShortCommandBargeIn(true)
+                                }
+                                
                             } else {
                                 self.pendingVideoFollowup = follow
                             }
