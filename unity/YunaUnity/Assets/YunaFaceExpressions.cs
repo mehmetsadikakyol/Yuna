@@ -535,7 +535,7 @@ public class YunaFaceExpressions : MonoBehaviour
         }
 
         // Animator'ın controller’ı Playables’a taşınacak (çift çalışmayı engelle)
-        animator.runtimeAnimatorController = null;
+        //animator.runtimeAnimatorController = null;
 
         var mesh = faceRenderer.sharedMesh;
 

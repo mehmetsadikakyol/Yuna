@@ -2,9 +2,16 @@ using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using System.Collections;
+using System.Runtime.InteropServices;
 
 public class AvatarManager : MonoBehaviour
 {
+#if UNITY_IOS && !UNITY_EDITOR
+    [DllImport("__Internal")]
+    private static extern void YunaUnityReady();
+#endif
+
+
     [SerializeField] private Transform spawnPoint;
 
     private GameObject currentAvatar;
@@ -68,6 +75,25 @@ public class AvatarManager : MonoBehaviour
         {
             Debug.LogError("YunaUnityBridge not found in scene!");
         }
+
+        var camPivot = FindObjectOfType<CameraPivotFollowXZ>();
+        if (camPivot != null)
+        {
+            camPivot.BindAvatar(currentAvatar);
+        }
+        else
+        {
+            Debug.LogError("CameraPivotFollowXZ not found in scene!");
+        }
+
+
+
+
+        // İlk frame'de çalışır -> sahne yüklenmiş olur.
+#if UNITY_IOS && !UNITY_EDITOR
+        YunaUnityReady();
+#endif
+        
 
 
     }

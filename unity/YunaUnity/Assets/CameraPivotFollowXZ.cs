@@ -17,6 +17,13 @@ public class CameraPivotFollowXZ : MonoBehaviour
         initialY = transform.position.y;
     }
 
+    public void BindAvatar(GameObject avatarRoot)
+    {
+        if (avatarRoot == null) return;
+
+        avatar = avatarRoot.transform;
+    }
+
     void LateUpdate()
     {
         if (!avatar) return;
