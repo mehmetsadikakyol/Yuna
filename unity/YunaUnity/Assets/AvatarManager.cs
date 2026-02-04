@@ -19,7 +19,7 @@ public class AvatarManager : MonoBehaviour
 
     private void Start()
     {
-        LoadAvatar("yuna_c1"); // default avatar
+        
     }
 
     // iOS'tan UnitySendMessage ile çağrılacak

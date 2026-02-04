@@ -18,6 +18,9 @@ public class YunaTTSPlayer : MonoBehaviour
     public string workerTtsUrl = "https://yuna-api.coreapps.co/tts";
     public string appAuthToken = "<APP_AUTH_TOKEN>";
 
+    [Header("Voice")]
+    public string voiceId = "tnSpp4vdxKPjI9w0GnoV"; // Inspector'dan değiştirilecek
+
     [Header("Audio")]
     public AudioSource audioSource;
 
@@ -105,7 +108,9 @@ public class YunaTTSPlayer : MonoBehaviour
         var payload =
             "{\"text\":" + JsonEscape(text) +
             ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
-            ",\"speed\":" + speed.ToString("0.###") + "}";
+            ",\"speed\":" + speed.ToString("0.###") +
+            ",\"voiceId\":\"" + EscapePlain(voiceId) + "\"" +
+            "}";
 
         using (var req = new UnityWebRequest(workerTtsUrl, "POST"))
         {

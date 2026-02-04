@@ -307,7 +307,15 @@ final class UnityBridge: NSObject {
     }()
 
     // MARK: - Public
+    func loadAvatar(_ avatarId: String) {
+        
+        avatarId.withCString { cStr in
+            UnitySendMessage("AvatarManager", "LoadAvatar", cStr)
+        }
 
+        print("✅ iOS -> Unity LoadAvatar(\(avatarId))")
+    }
+    
     func showUnity() {
         if !isInitialized {
             initUnity()
@@ -349,6 +357,8 @@ final class UnityBridge: NSObject {
 
         // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
+        
+        loadAvatar("kevin_c1"); // default avatar
     }
 
     func hideUnity() {

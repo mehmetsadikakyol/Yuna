@@ -64,7 +64,6 @@ const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_O
 
 // ---- ElevenLabs env (şimdilik endpoint yok, sadece env hazır) ----
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
-const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "";
 const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
 
 // ---- Auth ----
@@ -612,14 +611,14 @@ app.post("/tts", async (req, res) => {
     return res.status(500).json({ error: "Missing ELEVENLABS_API_KEY env var" });
   }
 
-  const voiceId = (input.voiceId && String(input.voiceId).trim()) || ELEVENLABS_VOICE_ID;
+  const voiceId = input.voiceId;
   const modelId =
     (input.modelId && String(input.modelId).trim()) ||
     ELEVENLABS_MODEL_ID ||
     "eleven_multilingual_v2";
 
   if (!voiceId) {
-    return res.status(500).json({ error: "Missing ELEVENLABS_VOICE_ID env var (or pass voiceId)" });
+    return res.status(500).json({ error: "Missing ELEVENLABS_VOICE_ID" });
   }
 
   const text = input.text.trim();

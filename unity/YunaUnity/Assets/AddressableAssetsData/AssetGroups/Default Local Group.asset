@@ -17,6 +17,16 @@ MonoBehaviour:
     m_SerializedData: []
   m_GUID: dbf07b84b87714d928c22e3ec78144a4
   m_SerializeEntries:
+  - m_GUID: 14154a1d3264f284f8313d1dc58337cd
+    m_Address: avatar_kevin_c1
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 57737957e95f63e4aa123a5d64a9f62e
+    m_Address: avatar_yuna_c2
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: c37e33c0fb2df724da74250a01b40660
     m_Address: avatar_yuna_c1
     m_ReadOnly: 0
