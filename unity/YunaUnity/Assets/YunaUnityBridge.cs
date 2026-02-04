@@ -20,6 +20,16 @@ public class YunaUnityBridge : MonoBehaviour
         Instance = this;
     }
 
+    public void BindAvatar(GameObject avatarRoot)
+    {
+        if (avatarRoot == null) return;
+
+        tts = avatarRoot.GetComponentInChildren<YunaTTSPlayer>(true);
+        faceAnimator = avatarRoot.GetComponentInChildren<YunaFaceExpressions>(true);
+                    
+        Debug.Log($"[YunaUnityBridge] Bound avatar. tts={(tts ? tts.name : "NULL")} face={(faceAnimator ? faceAnimator.name : "NULL")}");
+    }
+
     public void StopTTSForBargeIn(string _)
     {
         if (!tts)

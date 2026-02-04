@@ -1,6 +1,10 @@
 <linker>
   <assembly fullname="Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="AnimationPlayer" preserve="all" />
+    <type fullname="YunaFaceExpressions" preserve="all" />
+    <type fullname="YunaTTSPlayer" preserve="all" />
+    <type fullname="YunaFaceExpressions/ExpressionPreset" preserve="nothing" serialized="true" />
+    <type fullname="YunaFaceExpressions/ShapeWeight" preserve="nothing" serialized="true" />
   </assembly>
   <assembly fullname="MagicaClothV2, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="MagicaCloth2.MagicaCapsuleCollider" preserve="all" />
@@ -37,6 +41,15 @@
     <type fullname="MagicaCloth2.VirtualMesh/UniqueSerializationData" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.WindSettings" preserve="nothing" serialized="true" />
   </assembly>
+  <assembly fullname="uLipSync.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="uLipSync.Profile" preserve="all" />
+    <type fullname="uLipSync.uLipSync" preserve="all" />
+    <type fullname="uLipSync.uLipSyncBlendShape" preserve="all" />
+    <type fullname="uLipSync.LipSyncUpdateEvent" preserve="nothing" serialized="true" />
+    <type fullname="uLipSync.MfccCalibrationData" preserve="nothing" serialized="true" />
+    <type fullname="uLipSync.MfccData" preserve="nothing" serialized="true" />
+    <type fullname="uLipSync.uLipSyncBlendShape/BlendShapeInfo" preserve="nothing" serialized="true" />
+  </assembly>
   <assembly fullname="Unity.Addressables, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" preserve="all">
     <type fullname="UnityEngine.AddressableAssets.Addressables" preserve="all" />
   </assembly>
@@ -54,6 +67,9 @@
     <type fullname="UnityEngine.Avatar" preserve="all" />
     <type fullname="UnityEngine.RuntimeAnimatorController" preserve="all" />
   </assembly>
+  <assembly fullname="UnityEngine.AudioModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.AudioSource" preserve="all" />
+  </assembly>
   <assembly fullname="UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="UnityEngine.GameObject" preserve="all" />
     <type fullname="UnityEngine.Material" preserve="all" />
@@ -63,6 +79,9 @@
     <type fullname="UnityEngine.SkinnedMeshRenderer" preserve="all" />
     <type fullname="UnityEngine.Texture2D" preserve="all" />
     <type fullname="UnityEngine.Transform" preserve="all" />
+    <type fullname="UnityEngine.Events.ArgumentCache" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Events.PersistentCallGroup" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Events.PersistentListenerMode" preserve="nothing" serialized="true" />
   </assembly>
   <assembly fullname="Unity.Mathematics">
     <type fullname="Unity.Mathematics.float3" preserve="nothing" serialized="true" />

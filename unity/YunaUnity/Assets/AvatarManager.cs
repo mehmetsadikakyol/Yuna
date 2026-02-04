@@ -57,5 +57,18 @@ public class AvatarManager : MonoBehaviour
 
         // 5) Spawn et
         currentAvatar = Instantiate(handle.Result, spawnPoint.position, spawnPoint.rotation, spawnPoint);
+
+        // Bridge'e bildir
+        var bridge = FindObjectOfType<YunaUnityBridge>();
+        if (bridge != null)
+        {
+            bridge.BindAvatar(currentAvatar);
+        }
+        else
+        {
+            Debug.LogError("YunaUnityBridge not found in scene!");
+        }
+
+
     }
 }
