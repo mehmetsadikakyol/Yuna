@@ -594,8 +594,10 @@ app.post("/user/forget", async (req, res) => {
 // --------------------
 // TTS (OpenAI) — STREAM THROUGH (no buffering)
 // --------------------
+// --------------------
+// TTS (OpenAI) — STREAM THROUGH (no buffering)
+// --------------------
 app.post("/tts", async (req, res) => {
-  // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
   if (!APP_AUTH_TOKEN || auth !== expected) {
@@ -615,29 +617,40 @@ app.post("/tts", async (req, res) => {
 
   const text = input.text.trim();
   const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
-  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
 
-  // OpenAI TTS: voice = built-in voice name (not ElevenLabs voiceId)
-  // Sen Unity'den voiceId yolluyorsun; istersen aynı alanı voice olarak kullan.
-  // Örn: voiceId = "alloy" / "verse" / ... (OpenAI dokümandaki seslerden biri)
+  // ✅ OpenAI'nin native speed paramı var (0.25..4.0). Unity'deki pitch'e mecbur değilsin.
+  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+  const clampedSpeed = Math.max(0.25, Math.min(4.0, speed));
+
+  // voiceId'yi OpenAI voice olarak kullanıyoruz (Unity drop-in kalsın)
   const voice =
     (input.voiceId && String(input.voiceId).trim()) ||
     process.env.OPENAI_TTS_VOICE ||
-    "alloy";
+    "coral"; // ✅ daha "kadın" hissiyatlı başlangıç önerisi (aşağıda açıklıyorum)
 
-  // Model seçimi:
-  // - gpt-4o-mini-tts (yeni)
-  // - tts-1 (hız odaklı) / tts-1-hd (kalite)
   const model =
     (input.modelId && String(input.modelId).trim()) ||
     process.env.OPENAI_TTS_MODEL ||
     "gpt-4o-mini-tts";
 
-  // NOT: OpenAI Audio TTS’de "emotion/speed" ElevenLabs’teki gibi birebir parametre olmayabilir.
-  // "gpt-4o-mini-tts" için konuşma stilini metinle yönlendirebilirsin.
-  // Speed’i (eğer illa aynı kalsın istiyorsan) iOS/Unity tarafında pitch ile zaten uyguluyorsun.
-  // Burada da küçük bir style hint ekleyelim:
-  const styleHint = `Speak in a ${emotion.toLowerCase()} tone.`;
+  // ✅ En iyi pratik: metne ekleme yapma, instructions kullan
+  const instructionByEmotion = {
+    Neutral: "Speak naturally, clear and friendly.",
+    Happy: "Speak in a cheerful, upbeat tone with a warm smile.",
+    Joy: "Sound joyful and excited, but still natural.",
+    Excited: "Speak with energetic enthusiasm and quicker cadence.",
+    Calm: "Speak calmly and softly, with relaxed pacing.",
+    Sad: "Speak gently with a slightly somber tone, not dramatic.",
+    Angry: "Speak firmly and assertively, controlled—no shouting.",
+    Confused: "Speak with mild uncertainty and curious intonation.",
+    Surprised: "Sound pleasantly surprised with rising intonation.",
+    Flirty: "Speak playfully and lightly, subtle and charming.",
+    Cute: "Speak sweetly with a slightly playful tone.",
+    Pouty: "Speak with a mild pout, slightly reluctant but cute.",
+  };
+
+  const instructions =
+    instructionByEmotion[emotion] || instructionByEmotion.Neutral;
 
   const endpoint = "https://api.openai.com/v1/audio/speech";
 
@@ -653,9 +666,11 @@ app.post("/tts", async (req, res) => {
       body: JSON.stringify({
         model,
         voice,
-        // input limiti dokümana göre değişebilir; uzun metinlerde chunk önerilir
-        input: `${styleHint}\n\n${text}`,
-        format: "mp3",
+        input: text,
+        instructions,          // ✅ doğru yer
+        response_format: "mp3",
+       // speed: clampedSpeed,   // ✅ native speed
+        // stream_format: "audio" // default zaten audio; SSE istemiyorsan gerek yok
       }),
     });
   } catch (e) {
@@ -665,7 +680,6 @@ app.post("/tts", async (req, res) => {
   if (!upstream.ok) {
     let errBody = "";
     try { errBody = await upstream.text(); } catch {}
-    console.warn(`⚠️ OpenAI HTTP ${upstream.status}: ${String(errBody).slice(0, 300)}`);
     return res.status(502).json({
       error: "OpenAI TTS error",
       status: upstream.status,
@@ -673,25 +687,18 @@ app.post("/tts", async (req, res) => {
     });
   }
 
-  // ---- Response headers ----
   res.status(200);
   res.setHeader("Content-Type", "audio/mpeg");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Yuna-Emotion", String(emotion));
-  res.setHeader("X-Yuna-Speed", String(speed));
+  res.setHeader("X-Yuna-Speed", String(clampedSpeed));
   res.setHeader("X-Yuna-Voice", String(voice));
   res.setHeader("X-Yuna-Model", String(model));
-
-  // Proxy/NGINX varsa buffering’i kapatmak için faydalı
   res.setHeader("X-Accel-Buffering", "no");
 
-  // ---- STREAM THROUGH ----
   try {
     const nodeStream = Readable.fromWeb(upstream.body);
-    nodeStream.on("error", (e) => {
-      console.warn("[tts] stream error:", errText(e));
-      try { res.end(); } catch {}
-    });
+    nodeStream.on("error", () => { try { res.end(); } catch {} });
     nodeStream.pipe(res);
   } catch (e) {
     return res.status(500).json({ error: "TTS stream setup failed", details: errText(e) });
