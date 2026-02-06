@@ -589,15 +589,124 @@ app.post("/user/forget", async (req, res) => {
   }
 });
 
+// --------------------
+// TTS (Gemini 2.5 TTS) — PCM(base64) -> WAV
+// --------------------
+app.post("/tts_gemini", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+    return res.status(400).json({
+      error:
+        "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number, voiceId?: string, modelId?: string }",
+    });
+  }
+
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(500).json({ error: "Missing GEMINI_API_KEY env var" });
+  }
+
+  const text = input.text.trim();
+  const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
+  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+
+  // Gemini TTS model
+  const model =
+    (input.modelId && String(input.modelId).trim()) ||
+    process.env.GEMINI_TTS_MODEL ||
+    "gemini-2.5-flash-preview-tts";
+
+  // Gemini voiceName (prebuilt voice)
+  const voiceName =
+    (input.voiceId && String(input.voiceId).trim()) ||
+    process.env.GEMINI_TTS_VOICE ||
+    "Kore";
+
+  // Style control Gemini’de prompt ile olur (parametre yok).
+  // Basit ve etkili: “Say cheerfully: …” gibi.
+  const stylePrefix = emotionToGeminiStylePrefix(emotion);
+  const prompt = `${stylePrefix}${text}`;
+
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent` +
+    `?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+
+  let r, data;
+  try {
+    r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+        model,
+      }),
+    });
+
+    data = await r.json().catch(() => null);
+  } catch (e) {
+    return res.status(502).json({ error: "Gemini fetch failed", details: errText(e) });
+  }
+
+  if (!r || !r.ok) {
+    const details = data ? JSON.stringify(data).slice(0, 1200) : "(no body)";
+    console.warn(`⚠️ Gemini TTS HTTP ${r ? r.status : "NO_RESP"}: ${details}`);
+    return res.status(502).json({
+      error: "Gemini TTS error",
+      status: r ? r.status : 0,
+      details,
+    });
+  }
+
+  const b64 = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  if (!b64 || typeof b64 !== "string") {
+    return res.status(502).json({
+      error: "Gemini TTS returned no audio data",
+      details: JSON.stringify(data || {}).slice(0, 1200),
+    });
+  }
+
+  // PCM (s16le) bytes
+  const pcm = Buffer.from(b64, "base64");
+
+  // Doc örneği 24kHz / 16-bit / mono kabulüyle WAV paketle
+  const sampleRate = 24000;
+  const channels = 1;
+  const bitsPerSample = 16;
+
+  const wav = pcmToWav(pcm, sampleRate, channels, bitsPerSample);
+
+  // ---- Response headers ----
+  res.status(200);
+  res.setHeader("Content-Type", "audio/wav");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Yuna-Emotion", String(emotion));
+  res.setHeader("X-Yuna-Speed", String(speed));
+  res.setHeader("X-Yuna-Voice", String(voiceName));
+  res.setHeader("X-Yuna-Model", String(model));
+
+  // Unity DownloadHandlerAudioClip WAV’ı tek seferde alacak; chunked olsa bile clip’i sona kadar bekler.
+  return res.end(wav);
+});
 
 
 // --------------------
 // TTS (OpenAI) — STREAM THROUGH (no buffering)
 // --------------------
-// --------------------
-// TTS (OpenAI) — STREAM THROUGH (no buffering)
-// --------------------
-app.post("/tts", async (req, res) => {
+app.post("/tts-openai", async (req, res) => {
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
   if (!APP_AUTH_TOKEN || auth !== expected) {
@@ -708,7 +817,7 @@ app.post("/tts", async (req, res) => {
 // --------------------
 // TTS (ElevenLabs) — STREAM THROUGH (no buffering)
 // --------------------
-app.post("/ttselevelabs", async (req, res) => {
+app.post("/tts-elevenlabs", async (req, res) => {
   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
@@ -2241,3 +2350,65 @@ function iso8601DurationToSeconds(iso) {
   return h * 3600 + min * 60 + sec;
 }
 
+// --------------------
+// Helpers
+// --------------------
+function emotionToGeminiStylePrefix(emotion) {
+  // Gemini TTS style yönlendirmesi prompt ile olur.
+  // Çok uzatmadan “Say X:” formatı iyi çalışır.
+  switch (String(emotion || "Neutral")) {
+    case "Happy":
+    case "Joy":
+    case "Excited":
+      return "Say cheerfully: ";
+    case "Calm":
+      return "Say calmly: ";
+    case "Sad":
+      return "Say softly and sadly: ";
+    case "Angry":
+      return "Say firmly, slightly angry: ";
+    case "Flirty":
+      return "Say playfully and flirty: ";
+    case "Cute":
+      return "Say in a cute, playful tone: ";
+    case "Pouty":
+      return "Say with a slightly pouty tone: ";
+    case "Confused":
+      return "Say with a slightly confused tone: ";
+    case "Surprised":
+      return "Say with surprised excitement: ";
+    case "Neutral":
+    default:
+      return ""; // en doğal: hiç prefix yok
+  }
+}
+
+function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBuffer.length;
+
+  // WAV header 44 bytes
+  const header = Buffer.alloc(44);
+
+  // RIFF chunk descriptor
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write("WAVE", 8);
+
+  // fmt subchunk
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16); // PCM
+  header.writeUInt16LE(1, 20); // AudioFormat = 1 (PCM)
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+
+  // data subchunk
+  header.write("data", 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}

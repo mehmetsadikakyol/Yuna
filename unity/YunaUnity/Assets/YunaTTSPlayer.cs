@@ -15,7 +15,7 @@ public class YunaTTSPlayer : MonoBehaviour
     // cloudflare
     //public string workerTtsUrl = "https://yuna-api.example.workers.dev/tts";
     // AWS
-    public string workerTtsUrl = "https://yuna-api.coreapps.co/tts";
+    public string workerTtsUrl = "https://yuna-api.coreapps.co/tts_gemini";
     public string appAuthToken = "<APP_AUTH_TOKEN>";
 
     [Header("Voice")]
@@ -121,7 +121,8 @@ public class YunaTTSPlayer : MonoBehaviour
             // Streaming worker yaptık ama Unity tarafında DownloadHandlerAudioClip yine
             // "tam dosyayı" aldıktan sonra clip üretir (Unity native streaming decode yok).
             // Yine de worker tarafındaki streaming: edge buffering azalır, TTFB düşebilir.
-            req.downloadHandler = new DownloadHandlerAudioClip(workerTtsUrl, AudioType.MPEG);
+            //req.downloadHandler = new DownloadHandlerAudioClip(workerTtsUrl, AudioType.MPEG);
+            req.downloadHandler = new DownloadHandlerAudioClip(workerTtsUrl, AudioType.WAV);
 
             // ✅ Perf flags (küçük ama ücretsiz kazanımlar)
             req.disposeUploadHandlerOnDispose = true;
@@ -130,7 +131,8 @@ public class YunaTTSPlayer : MonoBehaviour
             // ✅ HTTP keep-alive default (Unity) ama header set edebiliriz.
             req.SetRequestHeader("Content-Type", "application/json");
             req.SetRequestHeader("Authorization", "Bearer " + appAuthToken);
-            req.SetRequestHeader("Accept", "audio/mpeg");
+            //req.SetRequestHeader("Accept", "audio/mpeg");
+            req.SetRequestHeader("Accept", "audio/wav");
            
             // (Opsiyonel) Unity 2021+ destekliyorsa: chunked/streaming transferlerde daha stabil
             // req.chunkedTransfer = true; // bazı platformlarda etkisiz / deprecated olabilir.
