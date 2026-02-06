@@ -589,10 +589,119 @@ app.post("/user/forget", async (req, res) => {
   }
 });
 
+
+
+// --------------------
+// TTS (OpenAI) — STREAM THROUGH (no buffering)
+// --------------------
+app.post("/tts", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+    return res.status(400).json({
+      error: "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number, voiceId?: string, modelId?: string }",
+    });
+  }
+
+  if (!process.env.OPENAI_API_KEY) {
+    return res.status(500).json({ error: "Missing OPENAI_API_KEY env var" });
+  }
+
+  const text = input.text.trim();
+  const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
+  const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+
+  // OpenAI TTS: voice = built-in voice name (not ElevenLabs voiceId)
+  // Sen Unity'den voiceId yolluyorsun; istersen aynı alanı voice olarak kullan.
+  // Örn: voiceId = "alloy" / "verse" / ... (OpenAI dokümandaki seslerden biri)
+  const voice =
+    (input.voiceId && String(input.voiceId).trim()) ||
+    process.env.OPENAI_TTS_VOICE ||
+    "alloy";
+
+  // Model seçimi:
+  // - gpt-4o-mini-tts (yeni)
+  // - tts-1 (hız odaklı) / tts-1-hd (kalite)
+  const model =
+    (input.modelId && String(input.modelId).trim()) ||
+    process.env.OPENAI_TTS_MODEL ||
+    "gpt-4o-mini-tts";
+
+  // NOT: OpenAI Audio TTS’de "emotion/speed" ElevenLabs’teki gibi birebir parametre olmayabilir.
+  // "gpt-4o-mini-tts" için konuşma stilini metinle yönlendirebilirsin.
+  // Speed’i (eğer illa aynı kalsın istiyorsan) iOS/Unity tarafında pitch ile zaten uyguluyorsun.
+  // Burada da küçük bir style hint ekleyelim:
+  const styleHint = `Speak in a ${emotion.toLowerCase()} tone.`;
+
+  const endpoint = "https://api.openai.com/v1/audio/speech";
+
+  let upstream;
+  try {
+    upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json",
+        Accept: "audio/mpeg",
+      },
+      body: JSON.stringify({
+        model,
+        voice,
+        // input limiti dokümana göre değişebilir; uzun metinlerde chunk önerilir
+        input: `${styleHint}\n\n${text}`,
+        format: "mp3",
+      }),
+    });
+  } catch (e) {
+    return res.status(502).json({ error: "OpenAI fetch failed", details: errText(e) });
+  }
+
+  if (!upstream.ok) {
+    let errBody = "";
+    try { errBody = await upstream.text(); } catch {}
+    console.warn(`⚠️ OpenAI HTTP ${upstream.status}: ${String(errBody).slice(0, 300)}`);
+    return res.status(502).json({
+      error: "OpenAI TTS error",
+      status: upstream.status,
+      details: errBody || "(no body)",
+    });
+  }
+
+  // ---- Response headers ----
+  res.status(200);
+  res.setHeader("Content-Type", "audio/mpeg");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Yuna-Emotion", String(emotion));
+  res.setHeader("X-Yuna-Speed", String(speed));
+  res.setHeader("X-Yuna-Voice", String(voice));
+  res.setHeader("X-Yuna-Model", String(model));
+
+  // Proxy/NGINX varsa buffering’i kapatmak için faydalı
+  res.setHeader("X-Accel-Buffering", "no");
+
+  // ---- STREAM THROUGH ----
+  try {
+    const nodeStream = Readable.fromWeb(upstream.body);
+    nodeStream.on("error", (e) => {
+      console.warn("[tts] stream error:", errText(e));
+      try { res.end(); } catch {}
+    });
+    nodeStream.pipe(res);
+  } catch (e) {
+    return res.status(500).json({ error: "TTS stream setup failed", details: errText(e) });
+  }
+});
+
 // --------------------
 // TTS (ElevenLabs) — STREAM THROUGH (no buffering)
 // --------------------
-app.post("/tts", async (req, res) => {
+app.post("/ttselevelabs", async (req, res) => {
   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
