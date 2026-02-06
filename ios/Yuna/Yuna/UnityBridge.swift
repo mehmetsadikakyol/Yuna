@@ -358,7 +358,7 @@ final class UnityBridge: NSObject {
         // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
         
-        loadAvatar("yuna_c2"); // default avatar
+        loadAvatar("yuna_c1"); // default avatar
         //kevin_c1
         //kevin_c2
         //yuna_c1
