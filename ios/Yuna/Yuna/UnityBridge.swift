@@ -213,309 +213,6 @@ extension YunaIdentity {
     static func newEventId() -> String { UUID().uuidString }
 }
 
-// MARK: - Chat UI models
-
-private struct ChatMessage: Identifiable, Equatable {
-    enum Role { case user, assistant }
-    let id: String
-    let role: Role
-    let text: String
-    let createdAt: Date
-
-    init(role: Role, text: String) {
-        self.id = UUID().uuidString
-        self.role = role
-        self.text = text
-        self.createdAt = Date()
-    }
-}
-
-// MARK: - Chat overlay VC (text-only chat history)
-
-private final class ChatOverlayViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate {
-
-    // UI
-    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-    private let dimView = UIView()
-
-    private let header = UIView()
-    private let titleLabel = UILabel()
-    private let closeButton = UIButton(type: .system)
-
-    private let tableView = UITableView(frame: .zero, style: .plain)
-
-    private let inputBar = UIView()
-    private let inputField = UITextField()
-    private let sendButton = UIButton(type: .system)
-
-    // Data
-    private var messages: [ChatMessage] = []
-
-    // Callbacks
-    var onClose: (() -> Void)?
-    var onSend: ((String) -> Void)?
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-
-        modalPresentationStyle = .overFullScreen
-        modalTransitionStyle = .crossDissolve
-
-        view.backgroundColor = .clear
-
-        dimView.translatesAutoresizingMaskIntoConstraints = false
-        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.25)
-        view.addSubview(dimView)
-
-        blurView.translatesAutoresizingMaskIntoConstraints = false
-        blurView.layer.cornerRadius = 22
-        blurView.clipsToBounds = true
-        view.addSubview(blurView)
-
-        // Header
-        header.translatesAutoresizingMaskIntoConstraints = false
-        header.backgroundColor = UIColor.white.withAlphaComponent(0.06)
-        blurView.contentView.addSubview(header)
-
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "Chat"
-        titleLabel.textColor = .white
-        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
-        header.addSubview(titleLabel)
-
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
-        closeButton.tintColor = .white
-        closeButton.setImage(UIImage(systemName: "xmark"), for: .normal)
-        closeButton.backgroundColor = UIColor.black.withAlphaComponent(0.25)
-        closeButton.layer.cornerRadius = 16
-        closeButton.clipsToBounds = true
-        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        header.addSubview(closeButton)
-
-        // Table
-        tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = .clear
-        tableView.separatorStyle = .none
-        tableView.showsVerticalScrollIndicator = false
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.keyboardDismissMode = .interactive
-        tableView.register(ChatBubbleCell.self, forCellReuseIdentifier: "cell")
-        blurView.contentView.addSubview(tableView)
-
-        // Input bar
-        inputBar.translatesAutoresizingMaskIntoConstraints = false
-        inputBar.backgroundColor = UIColor.black.withAlphaComponent(0.18)
-        inputBar.layer.cornerRadius = 18
-        inputBar.clipsToBounds = true
-        blurView.contentView.addSubview(inputBar)
-
-        inputField.translatesAutoresizingMaskIntoConstraints = false
-        inputField.placeholder = "Message…"
-        inputField.textColor = .white
-        inputField.autocapitalizationType = .sentences
-        inputField.returnKeyType = .send
-        inputField.delegate = self
-        inputField.backgroundColor = .clear
-        inputBar.addSubview(inputField)
-
-        sendButton.translatesAutoresizingMaskIntoConstraints = false
-        sendButton.setTitle("Send", for: .normal)
-        sendButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        sendButton.tintColor = .white
-        sendButton.backgroundColor = UIColor.white.withAlphaComponent(0.12)
-        sendButton.layer.cornerRadius = 14
-        sendButton.clipsToBounds = true
-        sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
-        inputBar.addSubview(sendButton)
-
-        NSLayoutConstraint.activate([
-            dimView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            dimView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            dimView.topAnchor.constraint(equalTo: view.topAnchor),
-            dimView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            blurView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            blurView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            blurView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            blurView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
-
-            header.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor),
-            header.topAnchor.constraint(equalTo: blurView.contentView.topAnchor),
-            header.heightAnchor.constraint(equalToConstant: 56),
-
-            closeButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
-            closeButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: 32),
-            closeButton.heightAnchor.constraint(equalToConstant: 32),
-
-            titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
-            titleLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -12),
-
-            inputBar.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor, constant: 12),
-            inputBar.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor, constant: -12),
-            inputBar.bottomAnchor.constraint(equalTo: blurView.contentView.bottomAnchor, constant: -12),
-            inputBar.heightAnchor.constraint(equalToConstant: 56),
-
-            sendButton.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -8),
-            sendButton.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
-            sendButton.widthAnchor.constraint(equalToConstant: 80),
-            sendButton.heightAnchor.constraint(equalToConstant: 40),
-
-            inputField.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor, constant: 14),
-            inputField.trailingAnchor.constraint(equalTo: sendButton.leadingAnchor, constant: -10),
-            inputField.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
-            inputField.heightAnchor.constraint(equalToConstant: 40),
-
-            tableView.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor),
-            tableView.topAnchor.constraint(equalTo: header.bottomAnchor),
-            tableView.bottomAnchor.constraint(equalTo: inputBar.topAnchor, constant: -10),
-        ])
-
-        // Keyboard follow
-        NotificationCenter.default.addObserver(self, selector: #selector(kbWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-
-        // Tap outside to dismiss keyboard
-        let tap = UITapGestureRecognizer(target: self, action: #selector(outsideTapped))
-        tap.cancelsTouchesInView = false
-        dimView.addGestureRecognizer(tap)
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    func append(_ msg: ChatMessage) {
-        messages.append(msg)
-        tableView.reloadData()
-        scrollToBottom(animated: true)
-    }
-
-    private func scrollToBottom(animated: Bool) {
-        guard !messages.isEmpty else { return }
-        let idx = IndexPath(row: messages.count - 1, section: 0)
-        tableView.scrollToRow(at: idx, at: .bottom, animated: animated)
-    }
-
-    @objc private func closeTapped() {
-        dismiss(animated: true) { [weak self] in
-            self?.onClose?()
-        }
-    }
-
-    @objc private func outsideTapped() {
-        view.endEditing(true)
-    }
-
-    @objc private func sendTapped() {
-        let text = (inputField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        inputField.text = nil
-        onSend?(text)
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        sendTapped()
-        return false
-    }
-
-    @objc private func kbWillChange(_ n: Notification) {
-        guard
-            let info = n.userInfo,
-            let frameEnd = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
-            let dur = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue,
-            let curveRaw = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue
-        else { return }
-
-        let converted = view.convert(frameEnd, from: nil)
-        let keyboardVisibleHeight = max(0, view.bounds.maxY - converted.minY)
-
-        // Move blurView up by keyboard height (keeping safe area padding)
-        UIView.animate(withDuration: dur, delay: 0, options: UIView.AnimationOptions(rawValue: UInt(curveRaw << 16)), animations: {
-            self.blurView.transform = CGAffineTransform(translationX: 0, y: -keyboardVisibleHeight * 0.60)
-        })
-    }
-
-    // MARK: UITableView
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        messages.count
-    }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let m = messages[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as! ChatBubbleCell
-        cell.configure(role: m.role, text: m.text)
-        return cell
-    }
-
-    private final class ChatBubbleCell: UITableViewCell {
-
-        private let bubble = UIView()
-        private let label = UILabel()
-        private var leading: NSLayoutConstraint!
-        private var trailing: NSLayoutConstraint!
-
-        override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-            super.init(style: style, reuseIdentifier: reuseIdentifier)
-
-            backgroundColor = .clear
-            contentView.backgroundColor = .clear
-            selectionStyle = .none
-
-            bubble.translatesAutoresizingMaskIntoConstraints = false
-            bubble.layer.cornerRadius = 18
-            bubble.clipsToBounds = true
-            contentView.addSubview(bubble)
-
-            label.translatesAutoresizingMaskIntoConstraints = false
-            label.textColor = .white
-            label.font = .systemFont(ofSize: 16, weight: .regular)
-            label.numberOfLines = 0
-            bubble.addSubview(label)
-
-            leading = bubble.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14)
-            trailing = bubble.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14)
-
-            NSLayoutConstraint.activate([
-                bubble.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-                bubble.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
-                bubble.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, multiplier: 0.82),
-
-                label.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 14),
-                label.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -14),
-                label.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 10),
-                label.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -10),
-            ])
-
-            // activate one side default
-            trailing.isActive = true
-        }
-
-        required init?(coder: NSCoder) { fatalError() }
-
-        func configure(role: ChatMessage.Role, text: String) {
-            label.text = text
-
-            // reset constraints
-            leading.isActive = false
-            trailing.isActive = false
-
-            switch role {
-            case .user:
-                bubble.backgroundColor = UIColor.white.withAlphaComponent(0.12)
-                trailing.isActive = true
-            case .assistant:
-                bubble.backgroundColor = UIColor.black.withAlphaComponent(0.22)
-                leading.isActive = true
-            }
-        }
-    }
-}
-
 // MARK: - Video command classifier (client-side, iOS16+)
 
 enum VideoCommand: Equatable {
@@ -525,7 +222,7 @@ enum VideoCommand: Equatable {
     case nothing
 }
 
-final class UnityBridge: NSObject {
+final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
 
     static let shared = UnityBridge()
 
@@ -545,12 +242,13 @@ final class UnityBridge: NSObject {
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
 
-    // ✅ Main bar “Ask Anything” UI
-    private weak var askContainer: UIView?
+    // ✅ Main screen "Ask anything" pill
+    private weak var askPillView: UIView?
     private weak var askTextField: UITextField?
+    private weak var askSendButton: UIButton?
 
-    // ✅ Main bar “Chat screen” button (3)
-    private weak var chatButton: UIButton?
+    // ✅ Main screen "Chat" button (opens chat overlay)
+    private weak var chatOpenButton: UIButton?
 
     fileprivate var isAwaitingUnityTTS = false
     fileprivate var autoRestartListeningAfterUnity = true
@@ -565,7 +263,7 @@ final class UnityBridge: NSObject {
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
 
-    // ✅ SearchVideo state (Unity voice mode)
+    // ✅ SearchVideo state
     private var pendingVideoFollowup: YunaResponse? = nil
     private var isFetchingVideoFollowup: Bool = false
     private var lastVideoLinks: [YunaVideoLink] = []
@@ -576,10 +274,6 @@ final class UnityBridge: NSObject {
 
     // ✅ Auto-close timer for WebView
     private var videoAutoCloseTimer: Timer?
-
-    // ✅ Chat overlay
-    private weak var chatOverlayVC: ChatOverlayViewController?
-    private var chatHistory: [ChatMessage] = []
 
     private let numberOfAvatars = 2
 
@@ -618,6 +312,28 @@ final class UnityBridge: NSObject {
         return sm
     }()
 
+    // MARK: - Chat Overlay (text-only)
+
+    public enum ChatRole { case user, assistant }
+
+    public struct ChatMessage {
+        let role: ChatRole
+        let text: String
+        let time: Date
+    }
+
+    private weak var chatOverlayDim: UIVisualEffectView?
+    private weak var chatOverlayCard: UIView?
+    private weak var chatCloseButton: UIButton?
+    private weak var chatTableView: UITableView?
+    private weak var chatInputBar: UIView?
+    private weak var chatTextField: UITextField?
+    private weak var chatSendButton: UIButton?
+
+    private var chatMessages: [ChatMessage] = []
+    private var isChatOverlayOpen: Bool = false
+    private var isChatSending: Bool = false
+
     // MARK: - Public
     func loadAvatar(_ avatarId: String) {
         avatarId.withCString { cStr in
@@ -654,7 +370,7 @@ final class UnityBridge: NSObject {
         unityVC.view.isMultipleTouchEnabled = true
 
         installCloseButton(on: unityVC)
-        installChatBar(on: unityVC)
+        installChatBar(on: unityVC)     // ✅ main screen bar (mic/newchat/ask/chat)
 
         if UnityBridge.unityReady {
             setCloseVisible(true)
@@ -668,7 +384,7 @@ final class UnityBridge: NSObject {
         // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
 
-        loadAvatar("yuna_c2"); // default avatar
+        loadAvatar("yuna_c2") // default avatar
     }
 
     func hideUnity() {
@@ -676,24 +392,22 @@ final class UnityBridge: NSObject {
         guard let hostRootVC = hostRootVC else { return }
 
         closeVideoIfOpen()
-        speechManager.stop()
+        closeChatOverlayIfOpen(animated: false)
 
-        chatOverlayVC?.dismiss(animated: false)
-        chatOverlayVC = nil
+        speechManager.stop()
 
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
         micButton = nil
-        askContainer = nil
+        newChatButton = nil
+        askPillView = nil
         askTextField = nil
-        chatButton = nil
+        askSendButton = nil
+        chatOpenButton = nil
 
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
-
-        newChatButton?.removeFromSuperview()
-        newChatButton = nil
 
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
@@ -981,7 +695,7 @@ final class UnityBridge: NSObject {
         }.resume()
     }
 
-    // MARK: - Chat Bar (Unity main screen)
+    // MARK: - Chat Bar (Main Unity Screen)
 
     private func installChatBar(on unityVC: UIViewController) {
         if chatBarContainer != nil { return }
@@ -993,6 +707,7 @@ final class UnityBridge: NSObject {
         container.clipsToBounds = true
         container.isUserInteractionEnabled = true
 
+        // 1) Mic (existing)
         let mic = UIButton(type: .system)
         mic.translatesAutoresizingMaskIntoConstraints = false
         mic.tintColor = .white
@@ -1002,6 +717,7 @@ final class UnityBridge: NSObject {
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
 
+        // 2) NewChat (existing, replaces camera)
         let newChat = UIButton(type: .system)
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.tintColor = .white
@@ -1011,43 +727,51 @@ final class UnityBridge: NSObject {
         newChat.clipsToBounds = true
         newChat.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
 
-        // ✅ Ask Anything pill (text input)
-        let ask = UIView()
-        ask.translatesAutoresizingMaskIntoConstraints = false
-        ask.backgroundColor = UIColor.black.withAlphaComponent(0.25)
-        ask.layer.cornerRadius = 18
-        ask.clipsToBounds = true
+        // 3) Ask Anything pill (NEW)
+        let pill = UIView()
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        pill.layer.cornerRadius = 18
+        pill.clipsToBounds = true
+        pill.isUserInteractionEnabled = true
 
         let tf = UITextField()
         tf.translatesAutoresizingMaskIntoConstraints = false
-        tf.placeholder = "Ask Anything"
         tf.textColor = .white
-        tf.autocapitalizationType = .sentences
+        tf.tintColor = .white
+        tf.placeholder = "Ask anything"
         tf.returnKeyType = .send
-        //tf.delegate = self
-        tf.backgroundColor = .clear
-
+        tf.autocapitalizationType = .sentences
+        tf.autocorrectionType = .yes
+        tf.delegate = self
         // placeholder color
         tf.attributedPlaceholder = NSAttributedString(
-            string: "Ask Anything",
+            string: "Ask anything",
             attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.55)]
         )
 
-        ask.addSubview(tf)
+        let send = UIButton(type: .system)
+        send.translatesAutoresizingMaskIntoConstraints = false
+        send.tintColor = .white
+        send.setImage(UIImage(systemName: "arrow.up.circle.fill"), for: .normal)
+        send.addTarget(self, action: #selector(askSendTapped), for: .touchUpInside)
 
-        // ✅ Chat screen button (3)
+        pill.addSubview(tf)
+        pill.addSubview(send)
+
+        // 4) Chat open button (NEW) => your "3"
         let chat = UIButton(type: .system)
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.tintColor = .white
-        chat.setImage(UIImage(systemName: "bubble.left.and.bubble.right.fill"), for: .normal)
+        chat.setImage(UIImage(systemName: "message.fill"), for: .normal)
         chat.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         chat.layer.cornerRadius = 18
         chat.clipsToBounds = true
-        chat.addTarget(self, action: #selector(chatTapped), for: .touchUpInside)
+        chat.addTarget(self, action: #selector(chatOpenTapped), for: .touchUpInside)
 
         container.addSubview(mic)
         container.addSubview(newChat)
-        container.addSubview(ask)
+        container.addSubview(pill)
         container.addSubview(chat)
 
         unityVC.view.addSubview(container)
@@ -1074,23 +798,29 @@ final class UnityBridge: NSObject {
             chat.widthAnchor.constraint(equalToConstant: 44),
             chat.heightAnchor.constraint(equalToConstant: 44),
 
-            ask.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10),
-            ask.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10),
-            ask.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            ask.heightAnchor.constraint(equalToConstant: 44),
+            pill.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10),
+            pill.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10),
+            pill.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            pill.heightAnchor.constraint(equalToConstant: 44),
 
-            tf.leadingAnchor.constraint(equalTo: ask.leadingAnchor, constant: 14),
-            tf.trailingAnchor.constraint(equalTo: ask.trailingAnchor, constant: -14),
-            tf.centerYAnchor.constraint(equalTo: ask.centerYAnchor),
-            tf.heightAnchor.constraint(equalToConstant: 40),
+            tf.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
+            tf.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            tf.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -8),
+            tf.heightAnchor.constraint(equalToConstant: 30),
+
+            send.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
+            send.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            send.widthAnchor.constraint(equalToConstant: 30),
+            send.heightAnchor.constraint(equalToConstant: 30),
         ])
 
         self.chatBarContainer = container
         self.micButton = mic
         self.newChatButton = newChat
-        self.askContainer = ask
+        self.askPillView = pill
         self.askTextField = tf
-        self.chatButton = chat
+        self.askSendButton = send
+        self.chatOpenButton = chat
 
         // Heard overlay
         let overlay = UIView()
@@ -1128,111 +858,6 @@ final class UnityBridge: NSObject {
         self.heardLabel = lbl
     }
 
-    // UITextFieldDelegate for main “Ask Anything”
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        // Only handle main bar askTextField here
-        if textField === askTextField {
-            let t = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !t.isEmpty else { return false }
-            textField.text = nil
-            textField.resignFirstResponder()
-            handleUserText(t) // ✅ same path as STT
-            return false
-        }
-        return true
-    }
-
-    @objc private func chatTapped() {
-        // open chat overlay
-        if isAwaitingUnityTTS {
-            handleBargeInStopTTS()
-        }
-        presentChatOverlay()
-    }
-
-    private func presentChatOverlay() {
-        guard chatOverlayVC == nil else { return }
-        guard let topVC = topMostViewController() else { return }
-
-        let chat = ChatOverlayViewController()
-        chat.onClose = { [weak self] in
-            self?.chatOverlayVC = nil
-        }
-        chat.onSend = { [weak self] text in
-            self?.chatSendTextOnly(text)
-        }
-
-        // preload existing history
-        for m in chatHistory {
-            chat.append(m)
-        }
-
-        chatOverlayVC = chat
-        topVC.present(chat, animated: true)
-    }
-
-    private func chatAppend(_ role: ChatMessage.Role, _ text: String) {
-        let msg = ChatMessage(role: role, text: text)
-        chatHistory.append(msg)
-        chatOverlayVC?.append(msg)
-    }
-
-    private func chatSendTextOnly(_ userText: String) {
-        chatAppend(.user, userText)
-
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let out = try await callBackendChatTextOnly(message: userText)
-                let assistantText = resolveText(out.parsed)
-
-                DispatchQueue.main.async { [weak self] in
-                    self?.chatAppend(.assistant, assistantText)
-                }
-
-                // Text-only action followups
-                if out.parsed.action == YunaAction.searchInternet {
-                    do {
-                        let follow = try await self.callBackendSearchInternet(userMessage: userText, conversationId: out.parsed.conversationId)
-                        let txt = self.resolveText(follow)
-                        DispatchQueue.main.async { [weak self] in
-                            self?.chatAppend(.assistant, txt)
-                        }
-                    } catch {
-                        DispatchQueue.main.async { [weak self] in
-                            self?.chatAppend(.assistant, self?.localizedFallback(code: "SEARCH_INTERNET_FAILED") ?? "Search failed.")
-                        }
-                    }
-                } else if out.parsed.action == YunaAction.searchVideo {
-                    do {
-                        let sv = try await self.callBackendSearchVideo(userMessage: userText, conversationId: out.parsed.conversationId)
-                        let header = self.resolveSearchVideoMessage(sv)
-                        var lines: [String] = [header]
-                        let links = Array(sv.links.prefix(5))
-                        if !links.isEmpty {
-                            lines.append("")
-                            for (i, l) in links.enumerated() {
-                                lines.append("\(i+1)) \(l.title)\n\(l.url)")
-                            }
-                        }
-                        DispatchQueue.main.async { [weak self] in
-                            self?.chatAppend(.assistant, lines.joined(separator: "\n"))
-                        }
-                    } catch {
-                        DispatchQueue.main.async { [weak self] in
-                            self?.chatAppend(.assistant, self?.localizedFallback(code: "SEARCH_VIDEO_FAILED") ?? "Search video failed.")
-                        }
-                    }
-                }
-
-            } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.chatAppend(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
-                }
-            }
-        }
-    }
-
     @objc private func newChatTapped() {
         if isAwaitingUnityTTS {
             handleBargeInStopTTS()
@@ -1253,10 +878,7 @@ final class UnityBridge: NSObject {
             self.lastVideoLinks = []
             self.isVideoPickerActive = false
 
-            // also reset text chat history
-            self.chatHistory = []
-            self.chatOverlayVC?.dismiss(animated: false)
-            self.chatOverlayVC = nil
+            self.chatMessages.removeAll() // also clear local text chat history
 
             self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
 
@@ -1270,6 +892,281 @@ final class UnityBridge: NSObject {
 
     @objc private func micTapped() {
         speechManager.toggleMic()
+    }
+
+    @objc private func askSendTapped() {
+        sendAskAnythingIfNeeded()
+    }
+
+    private func sendAskAnythingIfNeeded() {
+        let text = askTextField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else { return }
+
+        askTextField?.text = ""
+        askTextField?.resignFirstResponder()
+
+        // main screen typed message => SAME PATH as STT final (goes to backend + Unity TTS)
+        handleUserText(text)
+    }
+
+    // UITextFieldDelegate (main ask)
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if textField === askTextField {
+            sendAskAnythingIfNeeded()
+            return false
+        }
+        if textField === chatTextField {
+            sendChatOverlayIfNeeded()
+            return false
+        }
+        return true
+    }
+
+    @objc private func chatOpenTapped() {
+        // Chat overlay: text-only (no mic/call). Open as overlay within Unity VC.
+        openChatOverlay()
+    }
+
+    // MARK: - Chat Overlay UI
+
+    private func openChatOverlay() {
+        guard !isChatOverlayOpen else { return }
+        guard let topVC = topMostViewController() else { return }
+
+        // If a WebView is open, ignore (keeps your existing rule)
+        if currentWebVC != nil { return }
+
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        blur.translatesAutoresizingMaskIntoConstraints = false
+        blur.alpha = 0
+
+        let card = UIView()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        card.layer.cornerRadius = 22
+        card.clipsToBounds = true
+
+        let close = UIButton(type: .system)
+        close.translatesAutoresizingMaskIntoConstraints = false
+        close.tintColor = .white
+        close.setImage(UIImage(systemName: "xmark"), for: .normal)
+        close.backgroundColor = UIColor.black.withAlphaComponent(0.30)
+        close.layer.cornerRadius = 16
+        close.clipsToBounds = true
+        close.addTarget(self, action: #selector(chatOverlayCloseTapped), for: .touchUpInside)
+
+        let table = UITableView(frame: .zero, style: .plain)
+        table.translatesAutoresizingMaskIntoConstraints = false
+        table.backgroundColor = .clear
+        table.separatorStyle = .none
+        table.keyboardDismissMode = .interactive
+        table.dataSource = self
+        table.delegate = self
+        table.register(ChatBubbleCell.self, forCellReuseIdentifier: "ChatBubbleCell")
+
+        let inputBar = UIView()
+        inputBar.translatesAutoresizingMaskIntoConstraints = false
+        inputBar.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+
+        let inputPill = UIView()
+        inputPill.translatesAutoresizingMaskIntoConstraints = false
+        inputPill.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        inputPill.layer.cornerRadius = 18
+        inputPill.clipsToBounds = true
+
+        let tf = UITextField()
+        tf.translatesAutoresizingMaskIntoConstraints = false
+        tf.textColor = .white
+        tf.tintColor = .white
+        tf.placeholder = "Type a message"
+        tf.returnKeyType = .send
+        tf.autocapitalizationType = .sentences
+        tf.autocorrectionType = .yes
+        tf.delegate = self
+        tf.attributedPlaceholder = NSAttributedString(
+            string: "Type a message",
+            attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.55)]
+        )
+
+        let send = UIButton(type: .system)
+        send.translatesAutoresizingMaskIntoConstraints = false
+        send.tintColor = .white
+        send.setTitle("Send", for: .normal)
+        send.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        send.backgroundColor = UIColor.white.withAlphaComponent(0.18)
+        send.layer.cornerRadius = 16
+        send.clipsToBounds = true
+        send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
+
+        inputPill.addSubview(tf)
+        inputBar.addSubview(inputPill)
+        inputBar.addSubview(send)
+
+        card.addSubview(table)
+        card.addSubview(inputBar)
+        card.addSubview(close)
+
+        blur.contentView.addSubview(card)
+        topVC.view.addSubview(blur)
+        topVC.view.bringSubviewToFront(blur)
+
+        // Layout
+        NSLayoutConstraint.activate([
+            blur.leadingAnchor.constraint(equalTo: topVC.view.leadingAnchor),
+            blur.trailingAnchor.constraint(equalTo: topVC.view.trailingAnchor),
+            blur.topAnchor.constraint(equalTo: topVC.view.topAnchor),
+            blur.bottomAnchor.constraint(equalTo: topVC.view.bottomAnchor),
+
+            card.leadingAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            card.trailingAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            card.topAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.topAnchor, constant: 18),
+            card.bottomAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.bottomAnchor, constant: -18),
+
+            close.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            close.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            close.widthAnchor.constraint(equalToConstant: 44),
+            close.heightAnchor.constraint(equalToConstant: 44),
+
+            inputBar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            inputBar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            inputBar.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            inputBar.heightAnchor.constraint(equalToConstant: 74),
+
+            inputPill.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor, constant: 12),
+            inputPill.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
+            inputPill.heightAnchor.constraint(equalToConstant: 44),
+            inputPill.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -10),
+
+            tf.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 14),
+            tf.trailingAnchor.constraint(equalTo: inputPill.trailingAnchor, constant: -14),
+            tf.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
+            tf.heightAnchor.constraint(equalToConstant: 30),
+
+            send.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -12),
+            send.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
+            send.widthAnchor.constraint(equalToConstant: 88),
+            send.heightAnchor.constraint(equalToConstant: 44),
+
+            table.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            table.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            table.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
+            table.bottomAnchor.constraint(equalTo: inputBar.topAnchor),
+        ])
+
+        self.chatOverlayDim = blur
+        self.chatOverlayCard = card
+        self.chatCloseButton = close
+        self.chatTableView = table
+        self.chatInputBar = inputBar
+        self.chatTextField = tf
+        self.chatSendButton = send
+
+        self.isChatOverlayOpen = true
+
+        // initial content
+        DispatchQueue.main.async {
+            table.reloadData()
+            self.scrollChatToBottom(animated: false)
+
+            UIView.animate(withDuration: 0.20) {
+                blur.alpha = 1.0
+            }
+        }
+    }
+
+    @objc private func chatOverlayCloseTapped() {
+        closeChatOverlayIfOpen(animated: true)
+    }
+
+    private func closeChatOverlayIfOpen(animated: Bool) {
+        guard isChatOverlayOpen else { return }
+        isChatOverlayOpen = false
+
+        chatTextField?.resignFirstResponder()
+
+        let cleanup = { [weak self] in
+            self?.chatOverlayDim?.removeFromSuperview()
+            self?.chatOverlayDim = nil
+            self?.chatOverlayCard = nil
+            self?.chatCloseButton = nil
+            self?.chatTableView = nil
+            self?.chatInputBar = nil
+            self?.chatTextField = nil
+            self?.chatSendButton = nil
+        }
+
+        if animated, let v = chatOverlayDim {
+            UIView.animate(withDuration: 0.20, animations: {
+                v.alpha = 0
+            }, completion: { _ in
+                cleanup()
+            })
+        } else {
+            cleanup()
+        }
+    }
+
+    @objc private func chatOverlaySendTapped() {
+        sendChatOverlayIfNeeded()
+    }
+
+    private func sendChatOverlayIfNeeded() {
+        guard !isChatSending else { return }
+        let text = chatTextField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else { return }
+
+        chatTextField?.text = ""
+        chatTextField?.resignFirstResponder()
+
+        // ✅ Chat overlay: DO NOT send to Unity TTS. Show in UI + fetch backend + show assistant text.
+        appendChat(.user, text)
+        setChatSending(true)
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let out = try await self.callBackendChatTextOnly(message: text)
+                let assistantText = self.resolveText(out.parsed)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.appendChat(.assistant, assistantText)
+
+                    // actions follow-ups in chat overlay (text-only)
+                    self.handleTextChatActionsIfNeeded(userMessage: text, decoded: out.parsed)
+
+                    self.setChatSending(false)
+                }
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.appendChat(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
+                    self?.setChatSending(false)
+                }
+                print("❌ chatTextOnly error:", error)
+            }
+        }
+    }
+
+    private func setChatSending(_ sending: Bool) {
+        isChatSending = sending
+        DispatchQueue.main.async {
+            self.chatSendButton?.isEnabled = !sending
+            self.chatTextField?.isEnabled = !sending
+            self.chatSendButton?.alpha = sending ? 0.6 : 1.0
+        }
+    }
+
+    private func appendChat(_ role: ChatRole, _ text: String) {
+        chatMessages.append(ChatMessage(role: role, text: text, time: Date()))
+        chatTableView?.reloadData()
+        scrollChatToBottom(animated: true)
+    }
+
+    private func scrollChatToBottom(animated: Bool) {
+        guard let table = chatTableView else { return }
+        let n = chatMessages.count
+        guard n > 0 else { return }
+        let idx = IndexPath(row: n - 1, section: 0)
+        table.scrollToRow(at: idx, at: .bottom, animated: animated)
     }
 
     // MARK: - Heard overlay
@@ -1378,6 +1275,7 @@ final class UnityBridge: NSObject {
     public func onUnityTTSFinished() {
         isAwaitingUnityTTS = false
 
+        // 1) SearchInternet follow-up
         if let follow = pendingFollowup {
             pendingFollowup = nil
             speechManager.setAwaitingUnityTTS?(true)
@@ -1388,6 +1286,7 @@ final class UnityBridge: NSObject {
             return
         }
 
+        // 2) SearchVideo follow-up
         if let follow = pendingVideoFollowup {
             pendingVideoFollowup = nil
             speechManager.setAwaitingUnityTTS?(true)
@@ -1405,7 +1304,7 @@ final class UnityBridge: NSObject {
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
 
-    // MARK: - Video helpers (unchanged)
+    // MARK: - Video auto-close
 
     private func cancelVideoAutoCloseTimer() {
         DispatchQueue.main.async {
@@ -1482,6 +1381,8 @@ final class UnityBridge: NSObject {
         topVC.present(web, animated: true)
     }
 
+    // MARK: - Send pipeline (voice + main ask pill) => Unity TTS path
+
     private func forwardToChat(_ message: String) {
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
@@ -1497,6 +1398,7 @@ final class UnityBridge: NSObject {
             handleBargeInStopTTS()
         }
 
+        // Video picker command mode
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
             showHeardOverlayPinned("✅ " + NSLocalizedString("Understood", comment: ""))
             speechManager.setAllowShortCommandBargeIn(false)
@@ -1509,8 +1411,6 @@ final class UnityBridge: NSObject {
                         conversationId: YunaIdentity.getConversationId(),
                         candidates: self.lastVideoLinks
                     )
-
-                    print("✅ COMMAND RESPONSE:", r)
 
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
@@ -1550,7 +1450,6 @@ final class UnityBridge: NSObject {
 
     fileprivate func sendChatToBackend(_ message: String) {
         if self.currentWebVC != nil { return }
-
         print("✅ SENDING TO BACKEND:", message)
         Task {
             do {
@@ -1581,6 +1480,21 @@ final class UnityBridge: NSObject {
                 self.currentWebVC = nil
             }
         }
+    }
+
+    // MARK: - UITableViewDataSource / Delegate (Chat Overlay)
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return chatMessages.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        guard let cell = tableView.dequeueReusableCell(withIdentifier: "ChatBubbleCell", for: indexPath) as? ChatBubbleCell else {
+            return UITableViewCell()
+        }
+        let msg = chatMessages[indexPath.row]
+        cell.configure(role: msg.role, text: msg.text)
+        return cell
     }
 
     // MARK: - Networking
@@ -1678,7 +1592,6 @@ final class UnityBridge: NSObject {
         return try JSONDecoder().decode(SearchVideoResponse.self, from: data)
     }
 
-    // ✅ UNITY VOICE MODE: backend chat + Unity speak
     private func callBackendChat(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
 
         let endpoint = "https://yuna-api.coreapps.co/chat"
@@ -1746,7 +1659,7 @@ final class UnityBridge: NSObject {
 
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
-        // ✅ Unity talk
+        // ✅ Unity konuşmaya başlıyor (voice mode)
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
 
@@ -1761,10 +1674,10 @@ final class UnityBridge: NSObject {
             fallbackArgs: decoded.fallbackArgs
         )
 
-        // ✅ IMPORTANT: speak only once (was duplicated before)
+        // ✅ IMPORTANT: only speak ONCE
         speakInUnity(from: resolved)
 
-        // --- Handle actions (Unity voice flow) ---
+        // --- Handle actions ---
 
         if decoded.action == YunaAction.searchInternet {
             autoRestartListeningAfterUnity = false
@@ -1799,7 +1712,7 @@ final class UnityBridge: NSObject {
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
                             let fallback = YunaResponse(
-                                text: self.localizedFallback(code: "SEARCH_INTERNET_FAILED"),
+                                text: NSLocalizedString("I tried to look it up online, but something went wrong.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
@@ -1843,7 +1756,7 @@ final class UnityBridge: NSObject {
                         self.lastVideoLinks = links
                         self.isVideoPickerActive = !links.isEmpty
 
-                        let msg = self.resolveSearchVideoMessage(out)
+                        let msg = resolveSearchVideoMessage(out)
 
                         let follow = YunaResponse(
                             text: msg,
@@ -1869,7 +1782,6 @@ final class UnityBridge: NSObject {
                                     guard let self else { return }
                                     speechManager.setAllowShortCommandBargeIn(true)
                                 }
-
                             } else {
                                 self.pendingVideoFollowup = follow
                             }
@@ -1881,7 +1793,7 @@ final class UnityBridge: NSObject {
                             self.isVideoPickerActive = false
 
                             let fallback = YunaResponse(
-                                text: self.localizedFallback(code: "SEARCH_VIDEO_FAILED"),
+                                text: NSLocalizedString("There was a problem searching on YouTube. We can try again.", comment: ""),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
@@ -1912,10 +1824,10 @@ final class UnityBridge: NSObject {
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
 
-    // ✅ TEXT-ONLY MODE: backend chat, NO Unity speak
+    // ✅ Text-only variant for chat overlay (NO Unity TTS)
     private func callBackendChatTextOnly(message: String) async throws -> BackendDebugResult {
-
         let endpoint = "https://yuna-api.coreapps.co/chat"
+
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
         }
@@ -1936,7 +1848,9 @@ final class UnityBridge: NSObject {
             "assistantName": activeAvatarConfig.assistantName,
             "gender": "female"
         ]
-        for (k, v) in cfg.asPayload() { persona[k] = v }
+        for (k, v) in cfg.asPayload() {
+            persona[k] = v
+        }
 
         if let style = (UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines)),
            !style.isEmpty {
@@ -1978,6 +1892,50 @@ final class UnityBridge: NSObject {
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
+    }
+
+    // ✅ Chat overlay followups (text-only)
+    private func handleTextChatActionsIfNeeded(userMessage: String, decoded: YunaResponse) {
+        if decoded.action == YunaAction.searchInternet {
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let follow = try await self.callBackendSearchInternet(
+                        userMessage: userMessage,
+                        conversationId: decoded.conversationId
+                    )
+                    let t = self.resolveText(follow)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.appendChat(.assistant, t)
+                    }
+                } catch {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.appendChat(.assistant, NSLocalizedString("I tried to look it up online, but something went wrong.", comment: ""))
+                    }
+                }
+            }
+        } else if decoded.action == YunaAction.searchVideo {
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let out = try await self.callBackendSearchVideo(
+                        userMessage: userMessage,
+                        conversationId: decoded.conversationId
+                    )
+                    self.lastVideoLinks = Array(out.links.prefix(5))
+                    self.isVideoPickerActive = !self.lastVideoLinks.isEmpty
+
+                    let msg = self.resolveSearchVideoMessage(out)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.appendChat(.assistant, msg)
+                    }
+                } catch {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.appendChat(.assistant, NSLocalizedString("There was a problem searching on YouTube. We can try again.", comment: ""))
+                    }
+                }
+            }
+        }
     }
 
     private func callBackendCommandVideo(
@@ -2022,5 +1980,70 @@ final class UnityBridge: NSObject {
         }
 
         return try JSONDecoder().decode(CommandVideoResponse.self, from: data)
+    }
+}
+
+// MARK: - Chat Bubble Cell (simple, no extra files)
+
+final class ChatBubbleCell: UITableViewCell {
+
+    private let bubble = UIView()
+    private let label = UILabel()
+
+    private var leading: NSLayoutConstraint!
+    private var trailing: NSLayoutConstraint!
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+        selectionStyle = .none
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+
+        bubble.translatesAutoresizingMaskIntoConstraints = false
+        bubble.layer.cornerRadius = 16
+        bubble.clipsToBounds = true
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.numberOfLines = 0
+        label.font = .systemFont(ofSize: 16, weight: .regular)
+        label.textColor = .white
+
+        contentView.addSubview(bubble)
+        bubble.addSubview(label)
+
+        leading = bubble.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14)
+        trailing = bubble.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14)
+
+        NSLayoutConstraint.activate([
+            bubble.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            bubble.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+
+            bubble.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, multiplier: 0.82),
+
+            label.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -12),
+            label.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 10),
+            label.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -10),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(role: UnityBridge.ChatRole, text: String) {
+        label.text = text
+
+        // Align + color
+        if role == .user {
+            bubble.backgroundColor = UIColor.white.withAlphaComponent(0.18)
+            leading.isActive = false
+            trailing.isActive = true
+        } else {
+            bubble.backgroundColor = UIColor.black.withAlphaComponent(0.30)
+            trailing.isActive = false
+            leading.isActive = true
+        }
     }
 }
