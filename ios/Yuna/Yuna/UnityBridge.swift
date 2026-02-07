@@ -244,6 +244,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     // ✅ Main screen "Ask anything" pill
     private weak var chatInputPillView: UIView?
+    
+    private var chatTextViewHeightConstraint: NSLayoutConstraint?
   
     private var wasMutedAtChatOpen: Bool = false
     
@@ -1012,12 +1014,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         tv.textColor = .white
         tv.tintColor = .white
         tv.font = .systemFont(ofSize: 16)
-        tv.isScrollEnabled = true
+        tv.isScrollEnabled = false
         tv.keyboardAppearance = .dark
         tv.autocapitalizationType = .sentences
         tv.autocorrectionType = .yes
         tv.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
         tv.textContainer.lineFragmentPadding = 0
+        
+        let h = tv.heightAnchor.constraint(equalToConstant: 32) // başlangıç
+        h.priority = .defaultHigh
+        h.isActive = true
+        self.chatTextViewHeightConstraint = h
         
 
         let purple = UIColor(red: 0.62, green: 0.45, blue: 0.95, alpha: 1.0) // soft purple
@@ -1069,6 +1076,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         let inputBottom = inputBar.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: 0)
         self.chatInputBarBottomConstraint = inputBottom
         
+        // input bar: pill + send dikey padding ile büyüsün
+        let inputPillMinH = inputPill.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        inputPillMinH.priority = .required
+        
         // Layout
         NSLayoutConstraint.activate([
             blur.leadingAnchor.constraint(equalTo: topVC.view.leadingAnchor),
@@ -1089,23 +1100,25 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             inputBar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             inputBar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             inputBottom,
-            inputBar.heightAnchor.constraint(equalToConstant: 74),
+            inputBar.topAnchor.constraint(greaterThanOrEqualTo: inputPill.topAnchor, constant: -15),
 
             inputPill.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor, constant: 12),
-            inputPill.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
-            inputPill.heightAnchor.constraint(equalToConstant: 44),
+            inputPill.topAnchor.constraint(equalTo: inputBar.topAnchor, constant: 15),
+            inputPill.bottomAnchor.constraint(equalTo: inputBar.bottomAnchor, constant: -15),
+            inputPillMinH,
             inputPill.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -10),
 
             tv.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 14),
             tv.trailingAnchor.constraint(equalTo: inputPill.trailingAnchor, constant: -14),
-            tv.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
-            tv.heightAnchor.constraint(equalToConstant: 30),
-
+            tv.topAnchor.constraint(equalTo: inputPill.topAnchor, constant: 6),
+            tv.bottomAnchor.constraint(equalTo: inputPill.bottomAnchor, constant: -6),
+          
+            // Send dikey padding ile inputBar’ı “tanımlar”
             send.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -12),
-            send.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
             send.widthAnchor.constraint(equalToConstant: 88),
+            send.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
             send.heightAnchor.constraint(equalToConstant: 44),
-
+          
             table.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             table.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
@@ -1136,6 +1149,51 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
     }
 
+    func textViewDidChange(_ textView: UITextView) {
+        guard textView === chatTextView,
+              let h = chatTextViewHeightConstraint,
+              let card = chatOverlayCard
+        else { return }
+
+        // width 0 ise layout’tan sonra tekrar dene
+        if textView.bounds.width <= 1 {
+            DispatchQueue.main.async { [weak self] in
+                self?.textViewDidChange(textView)
+            }
+            return
+        }
+
+        let maxLines: CGFloat = 8
+        let lineH = textView.font?.lineHeight ?? 18
+        let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
+
+        let maxH = ceil(lineH * maxLines + insets)
+        let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
+
+        let newH = min(maxH, max(30, fitH))
+        h.constant = newH
+        
+        self.chatInputBar?.layoutIfNeeded()
+        self.chatInputPillView?.layoutIfNeeded()
+
+        // 8 satırı geçince scroll aç
+        textView.isScrollEnabled = fitH > maxH
+
+        UIView.animate(withDuration: 0.12) {
+            self.chatOverlayDim?.layoutIfNeeded()
+        }
+
+        // table inset'i inputBar yüksekliğine göre güncelle (opsiyonel ama iyi)
+        if let table = chatTableView, let inputBar = chatInputBar {
+            let extra: CGFloat = 10
+            table.contentInset.bottom = inputBar.bounds.height + extra
+            table.scrollIndicatorInsets.bottom = inputBar.bounds.height + extra
+        }
+
+        scrollChatToBottom(animated: false)
+    }
+    
+    
     private func startObservingKeyboardIfNeeded() {
         guard !isKeyboardObserving else { return }
         isKeyboardObserving = true
@@ -1189,7 +1247,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         // ✅ Also keep messages visible above input
         if let table = chatTableView {
-            let inputHeight: CGFloat = 74
+            let inputHeight: CGFloat = self.chatInputBar?.bounds.height ?? 74
             let extra: CGFloat = 10
             // ✅ Card zaten sabit, input bar yukarı kalkıyor; inset sadece input yüksekliği kadar olmalı
             table.contentInset.bottom = inputHeight + extra
