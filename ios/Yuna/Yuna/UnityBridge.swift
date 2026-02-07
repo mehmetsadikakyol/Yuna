@@ -244,6 +244,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     // ✅ Main screen "Ask anything" pill
     private weak var chatInputPillView: UIView?
+    private weak var chatTextPlaceholderLabel: UILabel?
     
     private var chatTextViewHeightConstraint: NSLayoutConstraint?
   
@@ -1026,6 +1027,30 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         h.isActive = true
         self.chatTextViewHeightConstraint = h
         
+        // ✅ Placeholder label (UITextView için)
+        
+        // ✅ Placeholder label (UITextView içine)
+        let ph = UILabel()
+        ph.translatesAutoresizingMaskIntoConstraints = false
+        ph.text = NSLocalizedString("Message", comment: "")
+        ph.textColor = UIColor.white.withAlphaComponent(0.45)
+        ph.font = tv.font
+        ph.numberOfLines = 1
+        ph.isUserInteractionEnabled = false
+
+        tv.addSubview(ph)
+
+        NSLayoutConstraint.activate([
+            ph.leadingAnchor.constraint(equalTo: tv.leadingAnchor, constant: tv.textContainerInset.left + 2),
+            ph.trailingAnchor.constraint(lessThanOrEqualTo: tv.trailingAnchor, constant: -(tv.textContainerInset.right + 2)),
+            ph.topAnchor.constraint(equalTo: tv.topAnchor, constant: tv.textContainerInset.top),
+        ])
+
+        self.chatTextPlaceholderLabel = ph
+        ph.isHidden = !(tv.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        
+        
+        
 
         let purple = UIColor(red: 0.62, green: 0.45, blue: 0.95, alpha: 1.0) // soft purple
 
@@ -1154,6 +1179,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
               let h = chatTextViewHeightConstraint,
               let card = chatOverlayCard
         else { return }
+        
+        chatTextPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         // width 0 ise layout’tan sonra tekrar dene
         if textView.bounds.width <= 1 {
@@ -1198,6 +1225,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         tv.isScrollEnabled = false
         tv.text = ""                   // zaten boşaltıyorsun ama burada garanti olsun
+        chatTextPlaceholderLabel?.isHidden = false
         tv.setContentOffset(.zero, animated: false)
 
         // 1 satır hedefi (senin başlangıç gibi)
@@ -1364,6 +1392,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard !text.isEmpty else { return }
 
         chatTextView?.text = ""
+        chatTextPlaceholderLabel?.isHidden = false
         resetChatInputToSingleLine(animated: true)
         
         
