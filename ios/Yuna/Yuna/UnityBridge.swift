@@ -327,7 +327,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
     private weak var chatCloseButton: UIButton?
     private weak var chatTableView: UITableView?
     private weak var chatInputBar: UIView?
-    private weak var chatTextField: UITextField?
+    private weak var chatTextView: UITextView?
     private weak var chatSendButton: UIButton?
     
     // ✅ Chat overlay keyboard handling
@@ -920,10 +920,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             sendAskAnythingIfNeeded()
             return false
         }
-        if textField === chatTextField {
-            sendChatOverlayIfNeeded()
-            return false
-        }
+       
         return true
     }
 
@@ -983,20 +980,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         inputPill.layer.cornerRadius = 18
         inputPill.clipsToBounds = true
 
-        let tf = UITextField()
-        tf.translatesAutoresizingMaskIntoConstraints = false
-        tf.textColor = .white
-        tf.tintColor = .white
-        tf.placeholder = "Type a message"
-        tf.returnKeyType = .default
-        tf.autocapitalizationType = .sentences
-        tf.autocorrectionType = .yes
-        tf.keyboardAppearance = .dark
-        tf.delegate = self
-        tf.attributedPlaceholder = NSAttributedString(
-            string: "Type a message",
-            attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.55)]
-        )
+        let tv = UITextView()
+        tv.translatesAutoresizingMaskIntoConstraints = false
+        tv.backgroundColor = .clear
+        tv.textColor = .white
+        tv.tintColor = .white
+        tv.font = .systemFont(ofSize: 16)
+        tv.isScrollEnabled = true
+        tv.keyboardAppearance = .dark
+        tv.autocapitalizationType = .sentences
+        tv.autocorrectionType = .yes
+        tv.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        tv.textContainer.lineFragmentPadding = 0
+        
 
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
@@ -1009,7 +1005,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         send.clipsToBounds = true
         send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
 
-        inputPill.addSubview(tf)
+        inputPill.addSubview(tv)
         inputBar.addSubview(inputPill)
         inputBar.addSubview(send)
 
@@ -1060,10 +1056,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             inputPill.heightAnchor.constraint(equalToConstant: 44),
             inputPill.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -10),
 
-            tf.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 14),
-            tf.trailingAnchor.constraint(equalTo: inputPill.trailingAnchor, constant: -14),
-            tf.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
-            tf.heightAnchor.constraint(equalToConstant: 30),
+            tv.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 14),
+            tv.trailingAnchor.constraint(equalTo: inputPill.trailingAnchor, constant: -14),
+            tv.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
+            tv.heightAnchor.constraint(equalToConstant: 30),
 
             send.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -12),
             send.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
@@ -1083,7 +1079,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         self.chatCloseButton = close
         self.chatTableView = table
         self.chatInputBar = inputBar
-        self.chatTextField = tf
+        self.chatTextView = tv
         self.chatSendButton = send
 
         self.isChatOverlayOpen = true
@@ -1169,7 +1165,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         guard isChatOverlayOpen else { return }
         isChatOverlayOpen = false
 
-        chatTextField?.resignFirstResponder()
+        chatTextView?.resignFirstResponder()
 
         let cleanup = { [weak self] in
             self?.chatOverlayDim?.removeFromSuperview()
@@ -1178,7 +1174,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             self?.chatCloseButton = nil
             self?.chatTableView = nil
             self?.chatInputBar = nil
-            self?.chatTextField = nil
+            self?.chatTextView = nil
             self?.chatSendButton = nil
         }
 
@@ -1199,10 +1195,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
     private func sendChatOverlayIfNeeded() {
         guard !isChatSending else { return }
-        let text = chatTextField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let raw = chatTextView?.text ?? ""
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
 
-        chatTextField?.text = ""
+        chatTextView?.text = ""
         
         // ✅ Chat overlay: DO NOT send to Unity TTS. Show in UI + fetch backend + show assistant text.
         appendChat(.user, text)
