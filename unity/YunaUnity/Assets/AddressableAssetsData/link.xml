@@ -28,6 +28,7 @@
     <type fullname="MagicaCloth2.NormalAlignmentSettings" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.PreBuildSerializeData" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.ReductionSettings" preserve="nothing" serialized="true" />
+    <type fullname="MagicaCloth2.RenderSetupSerializeData" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.ResultCode" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.SelectionData" preserve="nothing" serialized="true" />
     <type fullname="MagicaCloth2.SelfCollisionConstraint/SerializeData" preserve="nothing" serialized="true" />
@@ -85,5 +86,8 @@
   </assembly>
   <assembly fullname="Unity.Mathematics">
     <type fullname="Unity.Mathematics.float3" preserve="nothing" serialized="true" />
+    <type fullname="Unity.Mathematics.float4" preserve="nothing" serialized="true" />
+    <type fullname="Unity.Mathematics.float4x4" preserve="nothing" serialized="true" />
+    <type fullname="Unity.Mathematics.quaternion" preserve="nothing" serialized="true" />
   </assembly>
 </linker>
