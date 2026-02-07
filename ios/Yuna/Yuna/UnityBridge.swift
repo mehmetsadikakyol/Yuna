@@ -222,7 +222,7 @@ enum VideoCommand: Equatable {
     case nothing
 }
 
-final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
+final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
 
     static let shared = UnityBridge()
 
@@ -966,7 +966,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         table.translatesAutoresizingMaskIntoConstraints = false
         table.backgroundColor = .clear
         table.separatorStyle = .none
-        table.keyboardDismissMode = .interactive
+        table.keyboardDismissMode = .none
         table.dataSource = self
         table.delegate = self
         table.register(ChatBubbleCell.self, forCellReuseIdentifier: "ChatBubbleCell")
@@ -988,7 +988,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         tf.textColor = .white
         tf.tintColor = .white
         tf.placeholder = "Type a message"
-        tf.returnKeyType = .send
+        tf.returnKeyType = .default
         tf.autocapitalizationType = .sentences
         tf.autocorrectionType = .yes
         tf.keyboardAppearance = .dark
@@ -1019,10 +1019,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
         blur.contentView.addSubview(card)
         topVC.view.addSubview(blur)
+        
+        let tap = UITapGestureRecognizer(target: self, action: #selector(chatOverlayBackgroundTapped(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        blur.addGestureRecognizer(tap)
+        
         topVC.view.bringSubviewToFront(blur)
 
         let cardBottom = card.bottomAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.bottomAnchor, constant: -18)
         self.chatCardBottomConstraint = cardBottom
+        
+        let inputBottom = inputBar.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: 0)
+        self.chatInputBarBottomConstraint = inputBottom
         
         // Layout
         NSLayoutConstraint.activate([
@@ -1043,7 +1052,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
             inputBar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             inputBar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            inputBar.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            inputBottom,
             inputBar.heightAnchor.constraint(equalToConstant: 74),
 
             inputPill.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor, constant: 12),
@@ -1109,7 +1118,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
     @objc private func onKeyboardWillChangeFrame(_ n: Notification) {
         guard isChatOverlayOpen,
               let topVC = topMostViewController(),
-              let cardBottom = chatCardBottomConstraint
+              let inputBottom = chatInputBarBottomConstraint
         else { return }
 
         let userInfo = n.userInfo ?? [:]
@@ -1131,14 +1140,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         let lift = max(0, overlap - safeBottom)
 
         // default bottom is -18, we go further up when keyboard appears
-        cardBottom.constant = -(18 + lift)
+        // ✅ Card sabit kalsın, sadece input bar klavyenin üstüne çıksın
+        inputBottom.constant = -lift
 
         // ✅ Also keep messages visible above input
         if let table = chatTableView {
             let inputHeight: CGFloat = 74
             let extra: CGFloat = 10
-            table.contentInset.bottom = inputHeight + lift + extra
-            table.scrollIndicatorInsets.bottom = inputHeight + lift + extra
+            // ✅ Card zaten sabit, input bar yukarı kalkıyor; inset sadece input yüksekliği kadar olmalı
+            table.contentInset.bottom = inputHeight + extra
+            table.scrollIndicatorInsets.bottom = inputHeight + extra
         }
 
         UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
@@ -1192,8 +1203,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         guard !text.isEmpty else { return }
 
         chatTextField?.text = ""
-        chatTextField?.resignFirstResponder()
-
+        
         // ✅ Chat overlay: DO NOT send to Unity TTS. Show in UI + fetch backend + show assistant text.
         appendChat(.user, text)
         setChatSending(true)
@@ -1222,11 +1232,21 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         }
     }
 
+    @objc private func chatOverlayBackgroundTapped(_ gr: UITapGestureRecognizer) {
+        guard isChatOverlayOpen, let blur = chatOverlayDim, let card = chatOverlayCard else { return }
+
+        let p = gr.location(in: blur)
+        // Card’ın DIŞINA dokunulursa klavye kapansın
+        if !card.frame.contains(p) {
+            blur.endEditing(true)
+        }
+    }
+    
     private func setChatSending(_ sending: Bool) {
         isChatSending = sending
         DispatchQueue.main.async {
             self.chatSendButton?.isEnabled = !sending
-            self.chatTextField?.isEnabled = !sending
+            // ✅ textfield disable olmasın; focus kaybolmasın, klavye kapanmasın
             self.chatSendButton?.alpha = sending ? 0.6 : 1.0
         }
     }
