@@ -18,7 +18,7 @@ struct YunaResponse: Codable {
 
     let conversationId: String?
     let assistantName: String?
-    
+
     // ✅ NEW
     let fallbackCode: String?
     let fallbackArgs: [String: String]?
@@ -54,7 +54,7 @@ struct SearchVideoResponse: Codable {
     let links: [YunaVideoLink]
     let conversationId: String?
     let debugQuery: String?
-    
+
     // ✅ NEW
     let fallbackCode: String?
     let fallbackArgs: [String: String]?
@@ -213,6 +213,309 @@ extension YunaIdentity {
     static func newEventId() -> String { UUID().uuidString }
 }
 
+// MARK: - Chat UI models
+
+private struct ChatMessage: Identifiable, Equatable {
+    enum Role { case user, assistant }
+    let id: String
+    let role: Role
+    let text: String
+    let createdAt: Date
+
+    init(role: Role, text: String) {
+        self.id = UUID().uuidString
+        self.role = role
+        self.text = text
+        self.createdAt = Date()
+    }
+}
+
+// MARK: - Chat overlay VC (text-only chat history)
+
+private final class ChatOverlayViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate {
+
+    // UI
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    private let dimView = UIView()
+
+    private let header = UIView()
+    private let titleLabel = UILabel()
+    private let closeButton = UIButton(type: .system)
+
+    private let tableView = UITableView(frame: .zero, style: .plain)
+
+    private let inputBar = UIView()
+    private let inputField = UITextField()
+    private let sendButton = UIButton(type: .system)
+
+    // Data
+    private var messages: [ChatMessage] = []
+
+    // Callbacks
+    var onClose: (() -> Void)?
+    var onSend: ((String) -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+
+        view.backgroundColor = .clear
+
+        dimView.translatesAutoresizingMaskIntoConstraints = false
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        view.addSubview(dimView)
+
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+        blurView.layer.cornerRadius = 22
+        blurView.clipsToBounds = true
+        view.addSubview(blurView)
+
+        // Header
+        header.translatesAutoresizingMaskIntoConstraints = false
+        header.backgroundColor = UIColor.white.withAlphaComponent(0.06)
+        blurView.contentView.addSubview(header)
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.text = "Chat"
+        titleLabel.textColor = .white
+        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        header.addSubview(titleLabel)
+
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.tintColor = .white
+        closeButton.setImage(UIImage(systemName: "xmark"), for: .normal)
+        closeButton.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        closeButton.layer.cornerRadius = 16
+        closeButton.clipsToBounds = true
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        header.addSubview(closeButton)
+
+        // Table
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = .clear
+        tableView.separatorStyle = .none
+        tableView.showsVerticalScrollIndicator = false
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.keyboardDismissMode = .interactive
+        tableView.register(ChatBubbleCell.self, forCellReuseIdentifier: "cell")
+        blurView.contentView.addSubview(tableView)
+
+        // Input bar
+        inputBar.translatesAutoresizingMaskIntoConstraints = false
+        inputBar.backgroundColor = UIColor.black.withAlphaComponent(0.18)
+        inputBar.layer.cornerRadius = 18
+        inputBar.clipsToBounds = true
+        blurView.contentView.addSubview(inputBar)
+
+        inputField.translatesAutoresizingMaskIntoConstraints = false
+        inputField.placeholder = "Message…"
+        inputField.textColor = .white
+        inputField.autocapitalizationType = .sentences
+        inputField.returnKeyType = .send
+        inputField.delegate = self
+        inputField.backgroundColor = .clear
+        inputBar.addSubview(inputField)
+
+        sendButton.translatesAutoresizingMaskIntoConstraints = false
+        sendButton.setTitle("Send", for: .normal)
+        sendButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        sendButton.tintColor = .white
+        sendButton.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        sendButton.layer.cornerRadius = 14
+        sendButton.clipsToBounds = true
+        sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
+        inputBar.addSubview(sendButton)
+
+        NSLayoutConstraint.activate([
+            dimView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            dimView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            dimView.topAnchor.constraint(equalTo: view.topAnchor),
+            dimView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            blurView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            blurView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            blurView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            blurView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+
+            header.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor),
+            header.topAnchor.constraint(equalTo: blurView.contentView.topAnchor),
+            header.heightAnchor.constraint(equalToConstant: 56),
+
+            closeButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
+            closeButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 32),
+            closeButton.heightAnchor.constraint(equalToConstant: 32),
+
+            titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
+            titleLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -12),
+
+            inputBar.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor, constant: 12),
+            inputBar.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor, constant: -12),
+            inputBar.bottomAnchor.constraint(equalTo: blurView.contentView.bottomAnchor, constant: -12),
+            inputBar.heightAnchor.constraint(equalToConstant: 56),
+
+            sendButton.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -8),
+            sendButton.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
+            sendButton.widthAnchor.constraint(equalToConstant: 80),
+            sendButton.heightAnchor.constraint(equalToConstant: 40),
+
+            inputField.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor, constant: 14),
+            inputField.trailingAnchor.constraint(equalTo: sendButton.leadingAnchor, constant: -10),
+            inputField.centerYAnchor.constraint(equalTo: inputBar.centerYAnchor),
+            inputField.heightAnchor.constraint(equalToConstant: 40),
+
+            tableView.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor),
+            tableView.topAnchor.constraint(equalTo: header.bottomAnchor),
+            tableView.bottomAnchor.constraint(equalTo: inputBar.topAnchor, constant: -10),
+        ])
+
+        // Keyboard follow
+        NotificationCenter.default.addObserver(self, selector: #selector(kbWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+
+        // Tap outside to dismiss keyboard
+        let tap = UITapGestureRecognizer(target: self, action: #selector(outsideTapped))
+        tap.cancelsTouchesInView = false
+        dimView.addGestureRecognizer(tap)
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func append(_ msg: ChatMessage) {
+        messages.append(msg)
+        tableView.reloadData()
+        scrollToBottom(animated: true)
+    }
+
+    private func scrollToBottom(animated: Bool) {
+        guard !messages.isEmpty else { return }
+        let idx = IndexPath(row: messages.count - 1, section: 0)
+        tableView.scrollToRow(at: idx, at: .bottom, animated: animated)
+    }
+
+    @objc private func closeTapped() {
+        dismiss(animated: true) { [weak self] in
+            self?.onClose?()
+        }
+    }
+
+    @objc private func outsideTapped() {
+        view.endEditing(true)
+    }
+
+    @objc private func sendTapped() {
+        let text = (inputField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        inputField.text = nil
+        onSend?(text)
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        sendTapped()
+        return false
+    }
+
+    @objc private func kbWillChange(_ n: Notification) {
+        guard
+            let info = n.userInfo,
+            let frameEnd = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+            let dur = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue,
+            let curveRaw = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue
+        else { return }
+
+        let converted = view.convert(frameEnd, from: nil)
+        let keyboardVisibleHeight = max(0, view.bounds.maxY - converted.minY)
+
+        // Move blurView up by keyboard height (keeping safe area padding)
+        UIView.animate(withDuration: dur, delay: 0, options: UIView.AnimationOptions(rawValue: UInt(curveRaw << 16)), animations: {
+            self.blurView.transform = CGAffineTransform(translationX: 0, y: -keyboardVisibleHeight * 0.60)
+        })
+    }
+
+    // MARK: UITableView
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        messages.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let m = messages[indexPath.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as! ChatBubbleCell
+        cell.configure(role: m.role, text: m.text)
+        return cell
+    }
+
+    private final class ChatBubbleCell: UITableViewCell {
+
+        private let bubble = UIView()
+        private let label = UILabel()
+        private var leading: NSLayoutConstraint!
+        private var trailing: NSLayoutConstraint!
+
+        override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+            super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+            backgroundColor = .clear
+            contentView.backgroundColor = .clear
+            selectionStyle = .none
+
+            bubble.translatesAutoresizingMaskIntoConstraints = false
+            bubble.layer.cornerRadius = 18
+            bubble.clipsToBounds = true
+            contentView.addSubview(bubble)
+
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 16, weight: .regular)
+            label.numberOfLines = 0
+            bubble.addSubview(label)
+
+            leading = bubble.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14)
+            trailing = bubble.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14)
+
+            NSLayoutConstraint.activate([
+                bubble.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+                bubble.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+                bubble.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, multiplier: 0.82),
+
+                label.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 14),
+                label.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -14),
+                label.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 10),
+                label.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -10),
+            ])
+
+            // activate one side default
+            trailing.isActive = true
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        func configure(role: ChatMessage.Role, text: String) {
+            label.text = text
+
+            // reset constraints
+            leading.isActive = false
+            trailing.isActive = false
+
+            switch role {
+            case .user:
+                bubble.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+                trailing.isActive = true
+            case .assistant:
+                bubble.backgroundColor = UIColor.black.withAlphaComponent(0.22)
+                leading.isActive = true
+            }
+        }
+    }
+}
+
 // MARK: - Video command classifier (client-side, iOS16+)
 
 enum VideoCommand: Equatable {
@@ -241,7 +544,13 @@ final class UnityBridge: NSObject {
 
     private weak var chatBarContainer: UIView?
     private weak var micButton: UIButton?
-    private weak var textButton: UIButton?
+
+    // ✅ Main bar “Ask Anything” UI
+    private weak var askContainer: UIView?
+    private weak var askTextField: UITextField?
+
+    // ✅ Main bar “Chat screen” button (3)
+    private weak var chatButton: UIButton?
 
     fileprivate var isAwaitingUnityTTS = false
     fileprivate var autoRestartListeningAfterUnity = true
@@ -250,13 +559,13 @@ final class UnityBridge: NSObject {
     private weak var heardLabel: UILabel?
     private var heardHideTimer: Timer?
     private var heardOverlayPinned: Bool = false
-    
+
     private var wasMutedAtVideoStart: Bool = false
 
     private var pendingFollowup: YunaResponse? = nil
     private var isFetchingSearchFollowup: Bool = false
 
-    // ✅ SearchVideo state
+    // ✅ SearchVideo state (Unity voice mode)
     private var pendingVideoFollowup: YunaResponse? = nil
     private var isFetchingVideoFollowup: Bool = false
     private var lastVideoLinks: [YunaVideoLink] = []
@@ -264,10 +573,13 @@ final class UnityBridge: NSObject {
 
     // ✅ WebView
     private weak var currentWebVC: YouTubeWebViewController?
-    
+
     // ✅ Auto-close timer for WebView
     private var videoAutoCloseTimer: Timer?
-    
+
+    // ✅ Chat overlay
+    private weak var chatOverlayVC: ChatOverlayViewController?
+    private var chatHistory: [ChatMessage] = []
 
     private let numberOfAvatars = 2
 
@@ -308,14 +620,12 @@ final class UnityBridge: NSObject {
 
     // MARK: - Public
     func loadAvatar(_ avatarId: String) {
-        
         avatarId.withCString { cStr in
             UnitySendMessage("AvatarManager", "LoadAvatar", cStr)
         }
-
         print("✅ iOS -> Unity LoadAvatar(\(avatarId))")
     }
-    
+
     func showUnity() {
         if !isInitialized {
             initUnity()
@@ -357,12 +667,8 @@ final class UnityBridge: NSObject {
 
         // ✅ STT always-on (unless user muted)
         speechManager.autoStartListeningIfPermitted()
-        
+
         loadAvatar("yuna_c2"); // default avatar
-        //kevin_c1
-        //kevin_c2
-        //yuna_c1
-        //yuna_c2
     }
 
     func hideUnity() {
@@ -372,10 +678,15 @@ final class UnityBridge: NSObject {
         closeVideoIfOpen()
         speechManager.stop()
 
+        chatOverlayVC?.dismiss(animated: false)
+        chatOverlayVC = nil
+
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
         micButton = nil
-        textButton = nil
+        askContainer = nil
+        askTextField = nil
+        chatButton = nil
 
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
@@ -458,12 +769,9 @@ final class UnityBridge: NSObject {
     // MARK: - BARGE-IN
 
     private func handleBargeInStopTTS() {
-        // Unity TTS konuşuyorsa: stop et
         if isAwaitingUnityTTS {
             stopUnityTTSForBargeIn()
-            
 
-            // iOS state’i de indir (Unity "finished" eventini atmayabilir)
             isAwaitingUnityTTS = false
             speechManager.setAwaitingUnityTTS?(false)
             speechManager.setAllowShortCommandBargeIn(false)
@@ -480,8 +788,7 @@ final class UnityBridge: NSObject {
         }
 
         showHeardOverlayPinned("⏭️ " + NSLocalizedString("Listening...", comment: ""))
-        
-        
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.hideHeardOverlay()
         }
@@ -502,7 +809,6 @@ final class UnityBridge: NSObject {
         case "SEARCH_VIDEO_HEADER_FALLBACK":
             return NSLocalizedString("I found some videos. Do you want me to open one of them?", comment: "")
         default:
-            // last resort
             return NSLocalizedString("I’m here with you. Tell me more.", comment: "")
         }
     }
@@ -518,8 +824,7 @@ final class UnityBridge: NSObject {
         if !t.isEmpty { return r.message }
         return localizedFallback(code: r.fallbackCode)
     }
-    
-    
+
     // MARK: - Close Button
 
     private func installCloseButton(on unityVC: UIViewController) {
@@ -676,7 +981,7 @@ final class UnityBridge: NSObject {
         }.resume()
     }
 
-    // MARK: - Chat Bar
+    // MARK: - Chat Bar (Unity main screen)
 
     private func installChatBar(on unityVC: UIViewController) {
         if chatBarContainer != nil { return }
@@ -697,16 +1002,6 @@ final class UnityBridge: NSObject {
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
 
-        let text = UIButton(type: .system)
-        text.translatesAutoresizingMaskIntoConstraints = false
-        text.tintColor = .white
-        text.setTitle("Text", for: .normal)
-        text.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        text.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-        text.layer.cornerRadius = 18
-        text.clipsToBounds = true
-        text.addTarget(self, action: #selector(textTapped), for: .touchUpInside)
-
         let newChat = UIButton(type: .system)
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.tintColor = .white
@@ -716,9 +1011,44 @@ final class UnityBridge: NSObject {
         newChat.clipsToBounds = true
         newChat.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
 
+        // ✅ Ask Anything pill (text input)
+        let ask = UIView()
+        ask.translatesAutoresizingMaskIntoConstraints = false
+        ask.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        ask.layer.cornerRadius = 18
+        ask.clipsToBounds = true
+
+        let tf = UITextField()
+        tf.translatesAutoresizingMaskIntoConstraints = false
+        tf.placeholder = "Ask Anything"
+        tf.textColor = .white
+        tf.autocapitalizationType = .sentences
+        tf.returnKeyType = .send
+        //tf.delegate = self
+        tf.backgroundColor = .clear
+
+        // placeholder color
+        tf.attributedPlaceholder = NSAttributedString(
+            string: "Ask Anything",
+            attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.55)]
+        )
+
+        ask.addSubview(tf)
+
+        // ✅ Chat screen button (3)
+        let chat = UIButton(type: .system)
+        chat.translatesAutoresizingMaskIntoConstraints = false
+        chat.tintColor = .white
+        chat.setImage(UIImage(systemName: "bubble.left.and.bubble.right.fill"), for: .normal)
+        chat.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        chat.layer.cornerRadius = 18
+        chat.clipsToBounds = true
+        chat.addTarget(self, action: #selector(chatTapped), for: .touchUpInside)
+
         container.addSubview(mic)
         container.addSubview(newChat)
-        container.addSubview(text)
+        container.addSubview(ask)
+        container.addSubview(chat)
 
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
@@ -739,16 +1069,28 @@ final class UnityBridge: NSObject {
             newChat.widthAnchor.constraint(equalToConstant: 44),
             newChat.heightAnchor.constraint(equalToConstant: 44),
 
-            text.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
-            text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            text.widthAnchor.constraint(equalToConstant: 90),
-            text.heightAnchor.constraint(equalToConstant: 44),
+            chat.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
+            chat.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            chat.widthAnchor.constraint(equalToConstant: 44),
+            chat.heightAnchor.constraint(equalToConstant: 44),
+
+            ask.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10),
+            ask.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10),
+            ask.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            ask.heightAnchor.constraint(equalToConstant: 44),
+
+            tf.leadingAnchor.constraint(equalTo: ask.leadingAnchor, constant: 14),
+            tf.trailingAnchor.constraint(equalTo: ask.trailingAnchor, constant: -14),
+            tf.centerYAnchor.constraint(equalTo: ask.centerYAnchor),
+            tf.heightAnchor.constraint(equalToConstant: 40),
         ])
 
         self.chatBarContainer = container
         self.micButton = mic
-        self.textButton = text
         self.newChatButton = newChat
+        self.askContainer = ask
+        self.askTextField = tf
+        self.chatButton = chat
 
         // Heard overlay
         let overlay = UIView()
@@ -786,8 +1128,112 @@ final class UnityBridge: NSObject {
         self.heardLabel = lbl
     }
 
+    // UITextFieldDelegate for main “Ask Anything”
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        // Only handle main bar askTextField here
+        if textField === askTextField {
+            let t = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return false }
+            textField.text = nil
+            textField.resignFirstResponder()
+            handleUserText(t) // ✅ same path as STT
+            return false
+        }
+        return true
+    }
+
+    @objc private func chatTapped() {
+        // open chat overlay
+        if isAwaitingUnityTTS {
+            handleBargeInStopTTS()
+        }
+        presentChatOverlay()
+    }
+
+    private func presentChatOverlay() {
+        guard chatOverlayVC == nil else { return }
+        guard let topVC = topMostViewController() else { return }
+
+        let chat = ChatOverlayViewController()
+        chat.onClose = { [weak self] in
+            self?.chatOverlayVC = nil
+        }
+        chat.onSend = { [weak self] text in
+            self?.chatSendTextOnly(text)
+        }
+
+        // preload existing history
+        for m in chatHistory {
+            chat.append(m)
+        }
+
+        chatOverlayVC = chat
+        topVC.present(chat, animated: true)
+    }
+
+    private func chatAppend(_ role: ChatMessage.Role, _ text: String) {
+        let msg = ChatMessage(role: role, text: text)
+        chatHistory.append(msg)
+        chatOverlayVC?.append(msg)
+    }
+
+    private func chatSendTextOnly(_ userText: String) {
+        chatAppend(.user, userText)
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let out = try await callBackendChatTextOnly(message: userText)
+                let assistantText = resolveText(out.parsed)
+
+                DispatchQueue.main.async { [weak self] in
+                    self?.chatAppend(.assistant, assistantText)
+                }
+
+                // Text-only action followups
+                if out.parsed.action == YunaAction.searchInternet {
+                    do {
+                        let follow = try await self.callBackendSearchInternet(userMessage: userText, conversationId: out.parsed.conversationId)
+                        let txt = self.resolveText(follow)
+                        DispatchQueue.main.async { [weak self] in
+                            self?.chatAppend(.assistant, txt)
+                        }
+                    } catch {
+                        DispatchQueue.main.async { [weak self] in
+                            self?.chatAppend(.assistant, self?.localizedFallback(code: "SEARCH_INTERNET_FAILED") ?? "Search failed.")
+                        }
+                    }
+                } else if out.parsed.action == YunaAction.searchVideo {
+                    do {
+                        let sv = try await self.callBackendSearchVideo(userMessage: userText, conversationId: out.parsed.conversationId)
+                        let header = self.resolveSearchVideoMessage(sv)
+                        var lines: [String] = [header]
+                        let links = Array(sv.links.prefix(5))
+                        if !links.isEmpty {
+                            lines.append("")
+                            for (i, l) in links.enumerated() {
+                                lines.append("\(i+1)) \(l.title)\n\(l.url)")
+                            }
+                        }
+                        DispatchQueue.main.async { [weak self] in
+                            self?.chatAppend(.assistant, lines.joined(separator: "\n"))
+                        }
+                    } catch {
+                        DispatchQueue.main.async { [weak self] in
+                            self?.chatAppend(.assistant, self?.localizedFallback(code: "SEARCH_VIDEO_FAILED") ?? "Search video failed.")
+                        }
+                    }
+                }
+
+            } catch {
+                DispatchQueue.main.async { [weak self] in
+                    self?.chatAppend(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
+                }
+            }
+        }
+    }
+
     @objc private func newChatTapped() {
-        // ✅ TTS sürerken de izin verelim; gerekirse barge-in ile stop edelim
         if isAwaitingUnityTTS {
             handleBargeInStopTTS()
         }
@@ -806,10 +1252,14 @@ final class UnityBridge: NSObject {
             self.resetConversation()
             self.lastVideoLinks = []
             self.isVideoPickerActive = false
-            
+
+            // also reset text chat history
+            self.chatHistory = []
+            self.chatOverlayVC?.dismiss(animated: false)
+            self.chatOverlayVC = nil
+
             self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
-            
-            
+
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.hideHeardOverlay()
             }
@@ -819,8 +1269,6 @@ final class UnityBridge: NSObject {
     }
 
     @objc private func micTapped() {
-        // ✅ TTS sırasında mic toggle: user isterse mute edebilsin.
-        // Konuşursa zaten STT barge-in ile TTS stop edecektir.
         speechManager.toggleMic()
     }
 
@@ -930,7 +1378,6 @@ final class UnityBridge: NSObject {
     public func onUnityTTSFinished() {
         isAwaitingUnityTTS = false
 
-        // 1) SearchInternet follow-up
         if let follow = pendingFollowup {
             pendingFollowup = nil
             speechManager.setAwaitingUnityTTS?(true)
@@ -941,7 +1388,6 @@ final class UnityBridge: NSObject {
             return
         }
 
-        // 2) SearchVideo follow-up
         if let follow = pendingVideoFollowup {
             pendingVideoFollowup = nil
             speechManager.setAwaitingUnityTTS?(true)
@@ -956,37 +1402,10 @@ final class UnityBridge: NSObject {
             return
         }
 
-        // ✅ Barge-in sisteminde STT zaten açık; burada sadece state'i indiriyoruz.
         speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
 
-    // MARK: - Text input
-
-    @objc private func textTapped() {
-        // TTS sırasında text göndermek istenirse: önce stop et (opsiyonel ama doğru)
-        if isAwaitingUnityTTS {
-            handleBargeInStopTTS()
-        }
-
-        guard let topVC = topMostViewController() else { return }
-
-        let alert = UIAlertController(title: "Message", message: nil, preferredStyle: .alert)
-        alert.addTextField { tf in
-            tf.placeholder = "Type…"
-            tf.autocapitalizationType = .sentences
-        }
-
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak alert, weak self] _ in
-            guard let self else { return }
-            let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !text.isEmpty else { return }
-
-            self.handleUserText(text)
-        })
-
-        topVC.present(alert, animated: true)
-    }
+    // MARK: - Video helpers (unchanged)
 
     private func cancelVideoAutoCloseTimer() {
         DispatchQueue.main.async {
@@ -1002,7 +1421,6 @@ final class UnityBridge: NSObject {
         let total = TimeInterval(durationSec) + buffer
 
         DispatchQueue.main.async {
-            
             let t = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
                 guard let self else { return }
                 if self.currentWebVC != nil {
@@ -1013,14 +1431,14 @@ final class UnityBridge: NSObject {
             self.videoAutoCloseTimer = t
         }
     }
-    
+
     private func openVideoAtIndex(_ idx: Int) {
         guard idx >= 0, idx < lastVideoLinks.count else { return }
         guard let topVC = topMostViewController() else { return }
-  
+
         let link = lastVideoLinks[idx]
         guard let url = URL(string: link.url) else { return }
-        
+
         let duration = link.durationSec ?? 0
         if duration > 0 {
             scheduleVideoAutoClose(durationSec: duration)
@@ -1031,9 +1449,8 @@ final class UnityBridge: NSObject {
         web.onClose = { [weak self] in
             self?.cancelVideoAutoCloseTimer()
             self?.currentWebVC = nil
-            
-            if (self?.wasMutedAtVideoStart == false)
-            {
+
+            if (self?.wasMutedAtVideoStart == false) {
                 self?.speechManager.toggleMic()
             }
             do {
@@ -1042,16 +1459,14 @@ final class UnityBridge: NSObject {
                 print("❌ AVAudioSession error:", error)
             }
         }
-        
+
         web.onUserInteraction = { [weak self] in
-            // ✅ user touched the webview => disable auto-close
             self?.cancelVideoAutoCloseTimer()
             print("AUTO CLOSE TIMER DISABLED")
         }
-        
+
         self.wasMutedAtVideoStart = speechManager.getUserMuted()
-        if (self.wasMutedAtVideoStart == false)
-        {
+        if (self.wasMutedAtVideoStart == false) {
             speechManager.toggleMic()
         }
         self.speechManager.setAwaitingUnityTTS?(false)
@@ -1060,8 +1475,6 @@ final class UnityBridge: NSObject {
         } catch {
             print("❌ AVAudioSession error:", error)
         }
-        
-       
 
         currentWebVC = web
         isVideoPickerActive = false
@@ -1070,8 +1483,6 @@ final class UnityBridge: NSObject {
     }
 
     private func forwardToChat(_ message: String) {
-        // ✅ Turn-based STT cleanup kaldırıldı.
-        // SpeechManager finalization sırasında zaten kısa stop/restart yapıyor.
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
         speechManager.lastFinalTextAt = Date()
@@ -1082,16 +1493,12 @@ final class UnityBridge: NSObject {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return }
 
-        // ✅ Eğer Unity konuşuyorsa ve kullanıcı text gönderiyorsa, önce stop et
         if isAwaitingUnityTTS {
             handleBargeInStopTTS()
         }
 
-        // ✅ Video seçim modundayken: komutu backend classifier’dan al
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
-          
             showHeardOverlayPinned("✅ " + NSLocalizedString("Understood", comment: ""))
-            
             speechManager.setAllowShortCommandBargeIn(false)
 
             Task { [weak self] in
@@ -1104,35 +1511,27 @@ final class UnityBridge: NSObject {
                     )
 
                     print("✅ COMMAND RESPONSE:", r)
-                    
+
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
                         self.hideHeardOverlay()
 
                         switch r.command {
-                        
                         case "Open", "Open_1":
                             self.openVideoAtIndex(0)
-
                         case "Open_2":
                             self.openVideoAtIndex(1)
-
                         case "Open_3":
                             self.openVideoAtIndex(2)
-
                         case "Open_4":
                             self.openVideoAtIndex(3)
-
                         case "Open_5":
                             self.openVideoAtIndex(4)
-
                         case "Nothing":
                             self.forwardToChat(trimmed)
-
                         default:
                             self.forwardToChat(trimmed)
                         }
-                
                     }
 
                 } catch {
@@ -1143,7 +1542,6 @@ final class UnityBridge: NSObject {
                     print("⚠️ commandVideo error:", error)
                 }
             }
-
             return
         }
 
@@ -1151,9 +1549,8 @@ final class UnityBridge: NSObject {
     }
 
     fileprivate func sendChatToBackend(_ message: String) {
-        if let web = self.currentWebVC {
-            return
-        }
+        if self.currentWebVC != nil { return }
+
         print("✅ SENDING TO BACKEND:", message)
         Task {
             do {
@@ -1281,6 +1678,7 @@ final class UnityBridge: NSObject {
         return try JSONDecoder().decode(SearchVideoResponse.self, from: data)
     }
 
+    // ✅ UNITY VOICE MODE: backend chat + Unity speak
     private func callBackendChat(message: String, history: [[String: String]] = []) async throws -> BackendDebugResult {
 
         let endpoint = "https://yuna-api.coreapps.co/chat"
@@ -1348,10 +1746,10 @@ final class UnityBridge: NSObject {
 
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
-        // ✅ Unity konuşmaya başlıyor: isAwaitingUnityTTS true ama STT çalışmaya devam edecek.
+        // ✅ Unity talk
         speechManager.setAwaitingUnityTTS?(true)
         speechManager.prepareForPlayback?()
-        
+
         let resolved = YunaResponse(
             text: resolveText(decoded),
             action: decoded.action,
@@ -1363,17 +1761,14 @@ final class UnityBridge: NSObject {
             fallbackArgs: decoded.fallbackArgs
         )
 
+        // ✅ IMPORTANT: speak only once (was duplicated before)
         speakInUnity(from: resolved)
-        
-        
-        speakInUnity(from: decoded)
 
-        // --- Handle actions ---
+        // --- Handle actions (Unity voice flow) ---
 
         if decoded.action == YunaAction.searchInternet {
             autoRestartListeningAfterUnity = false
             showHeardOverlayPinned("🔎 " + NSLocalizedString("Searching...", comment: ""))
-            
 
             if !isFetchingSearchFollowup {
                 isFetchingSearchFollowup = true
@@ -1404,7 +1799,7 @@ final class UnityBridge: NSObject {
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
                             let fallback = YunaResponse(
-                                text: NSLocalizedString("I tried to look it up online, but something went wrong.", comment: ""),
+                                text: self.localizedFallback(code: "SEARCH_INTERNET_FAILED"),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
@@ -1448,7 +1843,7 @@ final class UnityBridge: NSObject {
                         self.lastVideoLinks = links
                         self.isVideoPickerActive = !links.isEmpty
 
-                        let msg = resolveSearchVideoMessage(out)
+                        let msg = self.resolveSearchVideoMessage(out)
 
                         let follow = YunaResponse(
                             text: msg,
@@ -1474,7 +1869,7 @@ final class UnityBridge: NSObject {
                                     guard let self else { return }
                                     speechManager.setAllowShortCommandBargeIn(true)
                                 }
-                                
+
                             } else {
                                 self.pendingVideoFollowup = follow
                             }
@@ -1486,13 +1881,13 @@ final class UnityBridge: NSObject {
                             self.isVideoPickerActive = false
 
                             let fallback = YunaResponse(
-                                text: NSLocalizedString("There was a problem searching on YouTube. We can try again.", comment: ""),
+                                text: self.localizedFallback(code: "SEARCH_VIDEO_FAILED"),
                                 action: YunaAction.onlyTalk,
                                 emotion: "Neutral",
                                 speed: 1.0,
                                 conversationId: decoded.conversationId,
                                 assistantName: decoded.assistantName,
-                                fallbackCode: "SEARCH_INTERNET_FAILED",
+                                fallbackCode: "SEARCH_VIDEO_FAILED",
                                 fallbackArgs: nil
                             )
 
@@ -1513,6 +1908,74 @@ final class UnityBridge: NSObject {
         } else {
             autoRestartListeningAfterUnity = true
         }
+
+        return BackendDebugResult(parsed: decoded, rawJSON: raw)
+    }
+
+    // ✅ TEXT-ONLY MODE: backend chat, NO Unity speak
+    private func callBackendChatTextOnly(message: String) async throws -> BackendDebugResult {
+
+        let endpoint = "https://yuna-api.coreapps.co/chat"
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad endpoint URL"])
+        }
+
+        let userId = YunaIdentity.getOrCreateUserId()
+        let existingConversationId = YunaIdentity.getConversationId()
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        let cfg = activeAvatarConfig.persona
+        var persona: [String: Any] = [
+            "assistantName": activeAvatarConfig.assistantName,
+            "gender": "female"
+        ]
+        for (k, v) in cfg.asPayload() { persona[k] = v }
+
+        if let style = (UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines)),
+           !style.isEmpty {
+            persona["style"] = String(style.prefix(120))
+        }
+
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": message,
+            "persona": persona,
+            "timezone": TimeZone.current.identifier
+        ]
+
+        if let cid = existingConversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+
+        let (data, resp) = try await URLSession.shared.data(for: request)
+
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
+        }
+
+        let raw = String(data: data, encoding: .utf8) ?? ""
+        if !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
+            ])
+        }
+
+        let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
+
+        if let newCid = decoded.conversationId, !newCid.isEmpty {
+            YunaIdentity.setConversationId(newCid)
+        }
+
+        fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
