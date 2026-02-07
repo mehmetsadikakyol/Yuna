@@ -797,6 +797,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         h.priority = .defaultHigh
         h.isActive = true
         self.askTextViewHeightConstraint = h
+        
+        ph.isHidden = !(tv.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
 
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
@@ -836,12 +838,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             bottom,
-            container.heightAnchor.constraint(equalToConstant: 56),
+            container.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
 
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
-            mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             mic.widthAnchor.constraint(equalToConstant: 44),
-            mic.heightAnchor.constraint(equalToConstant: 44),
+            mic.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            mic.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
+            mic.widthAnchor.constraint(equalToConstant: 44),
 
             newChat.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 10),
             newChat.centerYAnchor.constraint(equalTo: container.centerYAnchor),
@@ -855,8 +858,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
             pill.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10),
             pill.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10),
-            pill.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            pill.heightAnchor.constraint(equalToConstant: 44),
+            pill.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            pill.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
+            pill.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
 
             tv.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
             tv.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -8),
@@ -875,8 +879,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         self.askTextView = tv
         self.askPlaceholderLabel = ph
         self.askPillBackgroundView = pill
-        //self.askSendButton = send
         self.chatOpenButton = chat
+        self.askSendButton = send
 
         // Heard overlay
         let overlay = UIView()
@@ -1316,82 +1320,80 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     func textViewDidChange(_ textView: UITextView) {
-        guard textView === chatTextView,
-              let h = chatTextViewHeightConstraint,
-              let card = chatOverlayCard
-        else { return }
-        
-        if textView === chatTextView {
-            chatTextPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            
-            // width 0 ise layout’tan sonra tekrar dene
+
+        // ✅ MAIN ASK
+        if textView === askTextView,
+           let h = askTextViewHeightConstraint {
+
+            askPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
             if textView.bounds.width <= 1 {
                 DispatchQueue.main.async { [weak self] in
                     self?.textViewDidChange(textView)
                 }
                 return
             }
-            
+
             let maxLines: CGFloat = 8
             let lineH = textView.font?.lineHeight ?? 18
             let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
-            
+
             let maxH = ceil(lineH * maxLines + insets)
             let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
-            
+
+            let minH = oneLineHeightForAsk(textView)
+            let newH = min(maxH, max(minH, fitH))
+            h.constant = newH
+
+            textView.isScrollEnabled = fitH > maxH
+
+            UIView.animate(withDuration: 0.12) {
+                self.chatBarContainer?.superview?.layoutIfNeeded()
+            }
+            return
+        }
+
+        // ✅ CHAT OVERLAY
+        if textView === chatTextView,
+           let h = chatTextViewHeightConstraint {
+
+            chatTextPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+            if textView.bounds.width <= 1 {
+                DispatchQueue.main.async { [weak self] in
+                    self?.textViewDidChange(textView)
+                }
+                return
+            }
+
+            let maxLines: CGFloat = 8
+            let lineH = textView.font?.lineHeight ?? 18
+            let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
+
+            let maxH = ceil(lineH * maxLines + insets)
+            let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
+
             let minH = oneLineHeight(for: textView)
             let newH = min(maxH, max(minH, fitH))
             h.constant = newH
-            
-            // 8 satırı geçince scroll aç
+
             textView.isScrollEnabled = fitH > maxH
-            
+
             UIView.animate(withDuration: 0.12) {
                 self.chatOverlayDim?.layoutIfNeeded()
             }
-            
-            // table inset'i inputBar yüksekliğine göre güncelle (opsiyonel ama iyi)
+
             if let table = chatTableView, let inputBar = chatInputBar {
                 let extra: CGFloat = 10
                 table.contentInset.bottom = inputBar.bounds.height + extra
                 table.scrollIndicatorInsets.bottom = inputBar.bounds.height + extra
             }
-            
+
             scrollChatToBottom(animated: false)
+            return
         }
-        // ✅ MAIN ASK
-           if textView === askTextView,
-              let h = askTextViewHeightConstraint {
-
-               askPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-               if textView.bounds.width <= 1 {
-                   DispatchQueue.main.async { [weak self] in
-                       self?.textViewDidChange(textView)
-                   }
-                   return
-               }
-
-               let maxLines: CGFloat = 8
-               let lineH = textView.font?.lineHeight ?? 18
-               let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
-
-               let maxH = ceil(lineH * maxLines + insets)
-               let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
-
-               let minH = oneLineHeightForAsk(textView)
-               let newH = min(maxH, max(minH, fitH))
-               h.constant = newH
-
-               textView.isScrollEnabled = fitH > maxH
-
-               UIView.animate(withDuration: 0.12) {
-                   self.chatBarContainer?.superview?.layoutIfNeeded()
-               }
-
-               return
-           }
     }
+    
     
     private func oneLineHeightForAsk(_ tv: UITextView) -> CGFloat {
         let lineH = tv.font?.lineHeight ?? 18
