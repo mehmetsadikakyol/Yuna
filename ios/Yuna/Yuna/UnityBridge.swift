@@ -329,6 +329,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
     private weak var chatInputBar: UIView?
     private weak var chatTextField: UITextField?
     private weak var chatSendButton: UIButton?
+    
+    // ✅ Chat overlay keyboard handling
+    private var chatCardBottomConstraint: NSLayoutConstraint?
+    private var chatInputBarBottomConstraint: NSLayoutConstraint?
+    private var isKeyboardObserving: Bool = false
 
     private var chatMessages: [ChatMessage] = []
     private var isChatOverlayOpen: Bool = false
@@ -942,7 +947,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
         let card = UIView()
         card.translatesAutoresizingMaskIntoConstraints = false
-        card.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        card.backgroundColor = UIColor.black.withAlphaComponent(0.22)
+        card.layer.borderWidth = 0.5
+        card.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
         card.layer.cornerRadius = 22
         card.clipsToBounds = true
 
@@ -966,11 +973,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
         let inputBar = UIView()
         inputBar.translatesAutoresizingMaskIntoConstraints = false
-        inputBar.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        inputBar.backgroundColor = UIColor.black.withAlphaComponent(0.18)
 
         let inputPill = UIView()
         inputPill.translatesAutoresizingMaskIntoConstraints = false
-        inputPill.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        inputPill.backgroundColor = UIColor.white.withAlphaComponent(0.10)
+        inputPill.layer.borderWidth = 0.5
+        inputPill.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
         inputPill.layer.cornerRadius = 18
         inputPill.clipsToBounds = true
 
@@ -982,6 +991,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         tf.returnKeyType = .send
         tf.autocapitalizationType = .sentences
         tf.autocorrectionType = .yes
+        tf.keyboardAppearance = .dark
         tf.delegate = self
         tf.attributedPlaceholder = NSAttributedString(
             string: "Type a message",
@@ -993,7 +1003,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         send.tintColor = .white
         send.setTitle("Send", for: .normal)
         send.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        send.backgroundColor = UIColor.white.withAlphaComponent(0.18)
+        send.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.55)
+        send.setTitleColor(.white, for: .normal)
         send.layer.cornerRadius = 16
         send.clipsToBounds = true
         send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
@@ -1010,6 +1021,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         topVC.view.addSubview(blur)
         topVC.view.bringSubviewToFront(blur)
 
+        let cardBottom = card.bottomAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.bottomAnchor, constant: -18)
+        self.chatCardBottomConstraint = cardBottom
+        
         // Layout
         NSLayoutConstraint.activate([
             blur.leadingAnchor.constraint(equalTo: topVC.view.leadingAnchor),
@@ -1020,7 +1034,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             card.leadingAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             card.trailingAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.trailingAnchor, constant: -12),
             card.topAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.topAnchor, constant: 18),
-            card.bottomAnchor.constraint(equalTo: blur.contentView.safeAreaLayoutGuide.bottomAnchor, constant: -18),
+            cardBottom,
 
             close.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
             close.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
@@ -1053,6 +1067,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             table.bottomAnchor.constraint(equalTo: inputBar.topAnchor),
         ])
 
+        self.startObservingKeyboardIfNeeded()
+        
         self.chatOverlayDim = blur
         self.chatOverlayCard = card
         self.chatCloseButton = close
@@ -1074,11 +1090,71 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         }
     }
 
+    private func startObservingKeyboardIfNeeded() {
+        guard !isKeyboardObserving else { return }
+        isKeyboardObserving = true
+
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(onKeyboardWillChangeFrame(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification,
+                                               object: nil)
+    }
+
+    private func stopObservingKeyboard() {
+        guard isKeyboardObserving else { return }
+        isKeyboardObserving = false
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    @objc private func onKeyboardWillChangeFrame(_ n: Notification) {
+        guard isChatOverlayOpen,
+              let topVC = topMostViewController(),
+              let cardBottom = chatCardBottomConstraint
+        else { return }
+
+        let userInfo = n.userInfo ?? [:]
+        let duration = (userInfo[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+        let curveRaw = (userInfo[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue ?? 7
+        let options = UIView.AnimationOptions(rawValue: UInt(curveRaw << 16))
+
+        // keyboard frame in view coords
+        let endFrameScreen = (userInfo[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+        let endFrame = topVC.view.convert(endFrameScreen, from: nil)
+
+        // overlap amount
+        let overlap = max(0, topVC.view.bounds.maxY - endFrame.minY)
+
+        // safe area bottom (home indicator)
+        let safeBottom = topVC.view.safeAreaInsets.bottom
+
+        // ✅ Move card up by (overlap - safeBottom)
+        let lift = max(0, overlap - safeBottom)
+
+        // default bottom is -18, we go further up when keyboard appears
+        cardBottom.constant = -(18 + lift)
+
+        // ✅ Also keep messages visible above input
+        if let table = chatTableView {
+            let inputHeight: CGFloat = 74
+            let extra: CGFloat = 10
+            table.contentInset.bottom = inputHeight + lift + extra
+            table.scrollIndicatorInsets.bottom = inputHeight + lift + extra
+        }
+
+        UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
+            topVC.view.layoutIfNeeded()
+        }, completion: { _ in
+            self.scrollChatToBottom(animated: false)
+        })
+    }
+    
     @objc private func chatOverlayCloseTapped() {
         closeChatOverlayIfOpen(animated: true)
     }
 
     private func closeChatOverlayIfOpen(animated: Bool) {
+        stopObservingKeyboard()
+        
         guard isChatOverlayOpen else { return }
         isChatOverlayOpen = false
 
