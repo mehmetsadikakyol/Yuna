@@ -244,8 +244,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     // ✅ Main screen "Ask anything" pill
     private weak var chatInputPillView: UIView?
-    private weak var chatEmptyStateLabel: UILabel?
-
+  
     private var wasMutedAtChatOpen: Bool = false
     
     private weak var askPillView: UIView?
@@ -890,7 +889,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
             self.chatMessages.removeAll() // also clear local text chat history
             self.chatTableView?.reloadData()
-            self.updateChatEmptyState()
 
             self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
 
@@ -991,30 +989,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         tableTap.cancelsTouchesInView = false
         table.addGestureRecognizer(tableTap)
         
-        let empty = UILabel()
-        empty.translatesAutoresizingMaskIntoConstraints = false
-        empty.textColor = UIColor.white.withAlphaComponent(0.55)
-        empty.font = .systemFont(ofSize: 14, weight: .semibold)
-        empty.numberOfLines = 2
-        empty.textAlignment = .center
-        empty.text = NSLocalizedString("You can type here. Voice is muted while chat is open.", comment: "")
-        // İngilizce istersen:
-        // empty.text = "You can type here. Voice is muted while chat is open."
-
-        let emptyWrap = UIView()
-        emptyWrap.translatesAutoresizingMaskIntoConstraints = false
-        emptyWrap.addSubview(empty)
-
-        NSLayoutConstraint.activate([
-            empty.centerXAnchor.constraint(equalTo: emptyWrap.centerXAnchor),
-            empty.centerYAnchor.constraint(equalTo: emptyWrap.centerYAnchor),
-            empty.leadingAnchor.constraint(greaterThanOrEqualTo: emptyWrap.leadingAnchor, constant: 24),
-            empty.trailingAnchor.constraint(lessThanOrEqualTo: emptyWrap.trailingAnchor, constant: -24),
-        ])
-
-        table.backgroundView = emptyWrap
-        self.chatEmptyStateLabel = empty
-        
         
 
         let inputBar = UIView()
@@ -1046,24 +1020,31 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         tv.textContainer.lineFragmentPadding = 0
         
 
+        let purple = UIColor(red: 0.62, green: 0.45, blue: 0.95, alpha: 1.0) // soft purple
+
+        
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
         send.tintColor = .white
         send.setTitle("Send", for: .normal)
+        send.backgroundColor = purple.withAlphaComponent(0.62)
+        
         send.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        send.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.55)
         send.setTitleColor(.white, for: .normal)
         send.layer.cornerRadius = 16
         send.clipsToBounds = true
         send.layer.cornerCurve = .continuous
         
-        send.layer.shadowColor = UIColor.systemBlue.cgColor
+        send.layer.shadowColor = purple.cgColor
         send.layer.shadowOpacity = 0.35
         send.layer.shadowRadius = 8
         send.layer.shadowOffset = .zero
         
+      
+        
+        
         send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
-
+        
         inputPill.addSubview(tv)
         inputBar.addSubview(inputPill)
         inputBar.addSubview(send)
@@ -1147,7 +1128,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // initial content
         DispatchQueue.main.async {
             table.reloadData()
-            self.updateChatEmptyState()
             self.scrollChatToBottom(animated: false)
 
             UIView.animate(withDuration: 0.20) {
@@ -1166,11 +1146,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                                                object: nil)
     }
 
-    private func updateChatEmptyState() {
-        let isEmpty = chatMessages.isEmpty
-        chatTableView?.backgroundView?.isHidden = !isEmpty
-    }
-
+   
     @objc private func chatOverlayTableTapped(_ gr: UITapGestureRecognizer) {
         // ✅ Card içinde sadece tap olunca klavye kapansın
         chatOverlayDim?.endEditing(true)
@@ -1360,7 +1336,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private func appendChat(_ role: ChatRole, _ text: String) {
         chatMessages.append(ChatMessage(role: role, text: text, time: Date()))
          chatTableView?.reloadData()
-         updateChatEmptyState()
          scrollChatToBottom(animated: true)
     }
 
