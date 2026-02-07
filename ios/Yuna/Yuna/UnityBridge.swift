@@ -251,7 +251,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private var wasMutedAtChatOpen: Bool = false
     
     private weak var askPillView: UIView?
-    private weak var askTextField: UITextField?
+    // ✅ Main screen Ask (multiline)
+    private weak var askTextView: UITextView?
+    private weak var askPlaceholderLabel: UILabel?
+    private var askTextViewHeightConstraint: NSLayoutConstraint?
+    private weak var askPillBackgroundView: UIView? // pill container referansı
+
+    // ✅ Main bar keyboard lift
+    private var mainBarBottomConstraint: NSLayoutConstraint?
+    private var isMainKeyboardObserving: Bool = false
+    
     private weak var askSendButton: UIButton?
 
     // ✅ Main screen "Chat" button (opens chat overlay)
@@ -405,6 +414,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         closeVideoIfOpen()
         closeChatOverlayIfOpen(animated: false)
+        
+        stopObservingMainKeyboard()
 
         speechManager.stop()
 
@@ -413,7 +424,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         micButton = nil
         newChatButton = nil
         askPillView = nil
-        askTextField = nil
+        askTextView = nil
         askSendButton = nil
         chatOpenButton = nil
 
@@ -714,7 +725,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        container.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        container.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+        container.layer.borderWidth = 0.5
+        container.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
         container.layer.cornerRadius = 18
         container.clipsToBounds = true
         container.isUserInteractionEnabled = true
@@ -724,7 +737,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         mic.translatesAutoresizingMaskIntoConstraints = false
         mic.tintColor = .white
         mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
-        mic.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        mic.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         mic.layer.cornerRadius = 18
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
@@ -734,7 +747,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.tintColor = .white
         newChat.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
-        newChat.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        newChat.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         newChat.layer.cornerRadius = 18
         newChat.clipsToBounds = true
         newChat.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
@@ -742,33 +755,60 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // 3) Ask Anything pill (NEW)
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        pill.backgroundColor = UIColor.black.withAlphaComponent(0.40)
+        pill.layer.borderWidth = 0.5
+        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         pill.layer.cornerRadius = 18
         pill.clipsToBounds = true
         pill.isUserInteractionEnabled = true
 
-        let tf = UITextField()
-        tf.translatesAutoresizingMaskIntoConstraints = false
-        tf.textColor = .white
-        tf.tintColor = .white
-        tf.placeholder = "Ask anything"
-        tf.returnKeyType = .send
-        tf.autocapitalizationType = .sentences
-        tf.autocorrectionType = .yes
-        tf.delegate = self
-        // placeholder color
-        tf.attributedPlaceholder = NSAttributedString(
-            string: "Ask anything",
-            attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.55)]
-        )
+        // ✅ Multiline ask input (UITextView)
+        let tv = UITextView()
+        tv.translatesAutoresizingMaskIntoConstraints = false
+        tv.backgroundColor = .clear
+        tv.textColor = .white
+        tv.tintColor = .white
+        tv.font = .systemFont(ofSize: 16)
+        tv.isScrollEnabled = false
+        tv.keyboardAppearance = .dark
+        tv.autocapitalizationType = .sentences
+        tv.autocorrectionType = .yes
+        tv.textContainerInset = UIEdgeInsets(top: 7, left: 0, bottom: 7, right: 0)
+        tv.textContainer.lineFragmentPadding = 0
+        tv.delegate = self
+
+        let ph = UILabel()
+        ph.translatesAutoresizingMaskIntoConstraints = false
+        ph.text = "Ask anything"
+        ph.textColor = UIColor.white.withAlphaComponent(0.55)
+        ph.font = tv.font
+        ph.numberOfLines = 1
+        ph.isUserInteractionEnabled = false
+        tv.addSubview(ph)
+
+        NSLayoutConstraint.activate([
+            ph.leadingAnchor.constraint(equalTo: tv.leadingAnchor, constant: tv.textContainerInset.left + 2),
+            ph.trailingAnchor.constraint(lessThanOrEqualTo: tv.trailingAnchor, constant: -(tv.textContainerInset.right + 2)),
+            ph.topAnchor.constraint(equalTo: tv.topAnchor, constant: tv.textContainerInset.top),
+        ])
+
+        // height constraint (1 satır)
+        let h = tv.heightAnchor.constraint(equalToConstant: oneLineHeightForAsk(tv))
+        h.priority = .defaultHigh
+        h.isActive = true
+        self.askTextViewHeightConstraint = h
 
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
         send.tintColor = .white
         send.setImage(UIImage(systemName: "arrow.up.circle.fill"), for: .normal)
         send.addTarget(self, action: #selector(askSendTapped), for: .touchUpInside)
+        
+        send.alpha = 0
+        send.isHidden = true
+        send.isEnabled = false
 
-        pill.addSubview(tf)
+        pill.addSubview(tv)
         pill.addSubview(send)
 
         // 4) Chat open button (NEW) => your "3"
@@ -776,7 +816,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.tintColor = .white
         chat.setImage(UIImage(systemName: "message.fill"), for: .normal)
-        chat.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        chat.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         chat.layer.cornerRadius = 18
         chat.clipsToBounds = true
         chat.addTarget(self, action: #selector(chatOpenTapped), for: .touchUpInside)
@@ -788,11 +828,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
+        
+        let bottom = container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14)
+        self.mainBarBottomConstraint = bottom
 
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
+            bottom,
             container.heightAnchor.constraint(equalToConstant: 56),
 
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
@@ -815,10 +858,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             pill.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             pill.heightAnchor.constraint(equalToConstant: 44),
 
-            tf.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
-            tf.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
-            tf.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -8),
-            tf.heightAnchor.constraint(equalToConstant: 30),
+            tv.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
+            tv.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -8),
+            tv.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
+            tv.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4),
 
             send.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
             send.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
@@ -829,9 +872,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         self.chatBarContainer = container
         self.micButton = mic
         self.newChatButton = newChat
-        self.askPillView = pill
-        self.askTextField = tf
-        self.askSendButton = send
+        self.askTextView = tv
+        self.askPlaceholderLabel = ph
+        self.askPillBackgroundView = pill
+        //self.askSendButton = send
         self.chatOpenButton = chat
 
         // Heard overlay
@@ -842,6 +886,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         overlay.clipsToBounds = true
         overlay.isHidden = true
         overlay.alpha = 0
+        
 
         let lbl = UILabel()
         lbl.translatesAutoresizingMaskIntoConstraints = false
@@ -868,8 +913,103 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         self.heardOverlay = overlay
         self.heardLabel = lbl
+        
+        addSoftShadow(container)
+        addSoftShadow(pill)
+        addSoftShadow(mic)
+        addSoftShadow(newChat)
+        addSoftShadow(chat)
+        addSoftShadow(send)
+        
+        
+        self.startObservingMainKeyboardIfNeeded()
+        self.setMainBarKeyboardMode(false) // ilk açılış
+        
+        
     }
 
+    private func startObservingMainKeyboardIfNeeded() {
+        guard !isMainKeyboardObserving else { return }
+        isMainKeyboardObserving = true
+
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(onMainKeyboardWillChangeFrame(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification,
+                                               object: nil)
+    }
+
+    private func stopObservingMainKeyboard() {
+        guard isMainKeyboardObserving else { return }
+        isMainKeyboardObserving = false
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    @objc private func onMainKeyboardWillChangeFrame(_ n: Notification) {
+        // Chat overlay açıksa onun handler’ı çalışsın; main bar’ı burada oynatma
+        if isChatOverlayOpen { return }
+
+        guard let topVC = topMostViewController(),
+              let bottom = mainBarBottomConstraint
+        else { return }
+
+        let userInfo = n.userInfo ?? [:]
+        let duration = (userInfo[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+        let curveRaw = (userInfo[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue ?? 7
+        let options = UIView.AnimationOptions(rawValue: UInt(curveRaw << 16))
+
+        let endFrameScreen = (userInfo[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+        let endFrame = topVC.view.convert(endFrameScreen, from: nil)
+
+        let overlap = max(0, topVC.view.bounds.maxY - endFrame.minY)
+        let safeBottom = topVC.view.safeAreaInsets.bottom
+
+        // container default bottom = -14 idi
+        let base: CGFloat = 14
+        let lift = max(0, overlap - safeBottom)
+
+        // bottom constant: -base - lift
+        bottom.constant = -(base + lift)
+
+        // ✅ Visibility rule:
+        // keyboard açık => send görünür, chat button invisible
+        let keyboardVisible = overlap > 0.5
+        setMainBarKeyboardMode(keyboardVisible)
+
+        UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
+            topVC.view.layoutIfNeeded()
+        })
+    }
+
+    private func setMainBarKeyboardMode(_ keyboardVisible: Bool) {
+        if keyboardVisible {
+            // send show
+            askSendButton?.isHidden = false
+            askSendButton?.isEnabled = true
+            UIView.animate(withDuration: 0.12) { self.askSendButton?.alpha = 1.0 }
+
+            // chat hide
+            UIView.animate(withDuration: 0.12, animations: {
+                self.chatOpenButton?.alpha = 0.0
+            }, completion: { _ in
+                self.chatOpenButton?.isHidden = true
+                self.chatOpenButton?.isEnabled = false
+            })
+        } else {
+            // send hide
+            UIView.animate(withDuration: 0.12, animations: {
+                self.askSendButton?.alpha = 0.0
+            }, completion: { _ in
+                self.askSendButton?.isHidden = true
+                self.askSendButton?.isEnabled = false
+            })
+
+            // chat show
+            self.chatOpenButton?.isHidden = false
+            self.chatOpenButton?.isEnabled = true
+            UIView.animate(withDuration: 0.12) { self.chatOpenButton?.alpha = 1.0 }
+        }
+    }
+    
     @objc private func newChatTapped() {
         if isAwaitingUnityTTS {
             handleBargeInStopTTS()
@@ -912,25 +1052,26 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     private func sendAskAnythingIfNeeded() {
-        let text = askTextField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let raw = askTextView?.text ?? ""
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
 
-        askTextField?.text = ""
-        askTextField?.resignFirstResponder()
+        askTextView?.text = ""
+        askPlaceholderLabel?.isHidden = false
+        resetAskInputToSingleLine(animated: true)
 
-        // main screen typed message => SAME PATH as STT final (goes to backend + Unity TTS)
+        askTextView?.resignFirstResponder()
         handleUserText(text)
     }
 
-    // UITextFieldDelegate (main ask)
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        if textField === askTextField {
-            sendAskAnythingIfNeeded()
-            return false
-        }
-       
-        return true
+    func addSoftShadow(_ v: UIView) {
+        v.layer.shadowColor = UIColor.black.cgColor
+        v.layer.shadowOpacity = 0.35
+        v.layer.shadowRadius = 10
+        v.layer.shadowOffset = CGSize(width: 0, height: 6)
+        v.layer.masksToBounds = false
     }
+    
 
     @objc private func chatOpenTapped() {
         // Chat overlay: text-only (no mic/call). Open as overlay within Unity VC.
@@ -1180,42 +1321,103 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
               let card = chatOverlayCard
         else { return }
         
-        chatTextPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        // width 0 ise layout’tan sonra tekrar dene
-        if textView.bounds.width <= 1 {
-            DispatchQueue.main.async { [weak self] in
-                self?.textViewDidChange(textView)
+        if textView === chatTextView {
+            chatTextPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            
+            // width 0 ise layout’tan sonra tekrar dene
+            if textView.bounds.width <= 1 {
+                DispatchQueue.main.async { [weak self] in
+                    self?.textViewDidChange(textView)
+                }
+                return
             }
+            
+            let maxLines: CGFloat = 8
+            let lineH = textView.font?.lineHeight ?? 18
+            let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
+            
+            let maxH = ceil(lineH * maxLines + insets)
+            let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
+            
+            let minH = oneLineHeight(for: textView)
+            let newH = min(maxH, max(minH, fitH))
+            h.constant = newH
+            
+            // 8 satırı geçince scroll aç
+            textView.isScrollEnabled = fitH > maxH
+            
+            UIView.animate(withDuration: 0.12) {
+                self.chatOverlayDim?.layoutIfNeeded()
+            }
+            
+            // table inset'i inputBar yüksekliğine göre güncelle (opsiyonel ama iyi)
+            if let table = chatTableView, let inputBar = chatInputBar {
+                let extra: CGFloat = 10
+                table.contentInset.bottom = inputBar.bounds.height + extra
+                table.scrollIndicatorInsets.bottom = inputBar.bounds.height + extra
+            }
+            
+            scrollChatToBottom(animated: false)
+        }
+        // ✅ MAIN ASK
+           if textView === askTextView,
+              let h = askTextViewHeightConstraint {
+
+               askPlaceholderLabel?.isHidden = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+               if textView.bounds.width <= 1 {
+                   DispatchQueue.main.async { [weak self] in
+                       self?.textViewDidChange(textView)
+                   }
+                   return
+               }
+
+               let maxLines: CGFloat = 8
+               let lineH = textView.font?.lineHeight ?? 18
+               let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
+
+               let maxH = ceil(lineH * maxLines + insets)
+               let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
+
+               let minH = oneLineHeightForAsk(textView)
+               let newH = min(maxH, max(minH, fitH))
+               h.constant = newH
+
+               textView.isScrollEnabled = fitH > maxH
+
+               UIView.animate(withDuration: 0.12) {
+                   self.chatBarContainer?.superview?.layoutIfNeeded()
+               }
+
+               return
+           }
+    }
+    
+    private func oneLineHeightForAsk(_ tv: UITextView) -> CGFloat {
+        let lineH = tv.font?.lineHeight ?? 18
+        let insets = tv.textContainerInset.top + tv.textContainerInset.bottom
+        return ceil(lineH + insets) + 1
+    }
+
+    private func resetAskInputToSingleLine(animated: Bool) {
+        guard let tv = askTextView,
+              let h = askTextViewHeightConstraint
+        else { return }
+
+        tv.isScrollEnabled = false
+        tv.setContentOffset(.zero, animated: false)
+        h.constant = oneLineHeightForAsk(tv)
+
+        let apply = { [weak self] in
+            self?.chatBarContainer?.superview?.layoutIfNeeded()
             return
         }
 
-        let maxLines: CGFloat = 8
-        let lineH = textView.font?.lineHeight ?? 18
-        let insets = textView.textContainerInset.top + textView.textContainerInset.bottom
-
-        let maxH = ceil(lineH * maxLines + insets)
-        let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
-
-        let minH = oneLineHeight(for: textView)
-        let newH = min(maxH, max(minH, fitH))
-        h.constant = newH
-     
-        // 8 satırı geçince scroll aç
-        textView.isScrollEnabled = fitH > maxH
-
-        UIView.animate(withDuration: 0.12) {
-            self.chatOverlayDim?.layoutIfNeeded()
+        if animated {
+            UIView.animate(withDuration: 0.12, animations: apply)
+        } else {
+            apply()
         }
-
-        // table inset'i inputBar yüksekliğine göre güncelle (opsiyonel ama iyi)
-        if let table = chatTableView, let inputBar = chatInputBar {
-            let extra: CGFloat = 10
-            table.contentInset.bottom = inputBar.bounds.height + extra
-            table.scrollIndicatorInsets.bottom = inputBar.bounds.height + extra
-        }
-
-        scrollChatToBottom(animated: false)
     }
     
     private func resetChatInputToSingleLine(animated: Bool = true) {
