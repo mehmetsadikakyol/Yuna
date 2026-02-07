@@ -1172,10 +1172,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let newH = min(maxH, max(30, fitH))
         h.constant = newH
-        
-        self.chatInputBar?.layoutIfNeeded()
-        self.chatInputPillView?.layoutIfNeeded()
-
+     
         // 8 satırı geçince scroll aç
         textView.isScrollEnabled = fitH > maxH
 
@@ -1193,6 +1190,37 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         scrollChatToBottom(animated: false)
     }
     
+    private func resetChatInputToSingleLine(animated: Bool = true) {
+        guard let tv = chatTextView,
+              let h = chatTextViewHeightConstraint
+        else { return }
+
+        tv.isScrollEnabled = false
+        tv.text = ""                   // zaten boşaltıyorsun ama burada garanti olsun
+        tv.setContentOffset(.zero, animated: false)
+
+        // 1 satır hedefi (senin başlangıç gibi)
+        h.constant = 32
+
+        // inset'leri de eski haline çek
+        if let table = chatTableView {
+            let inputHeight: CGFloat = chatInputBar?.bounds.height ?? 74
+            let extra: CGFloat = 10
+            table.contentInset.bottom = inputHeight + extra
+            table.scrollIndicatorInsets.bottom = inputHeight + extra
+        }
+
+        let apply: () -> Void = { [weak self] in
+            self?.chatOverlayDim?.layoutIfNeeded()
+            return // ✅ also forces Void
+        }
+
+        if animated {
+            UIView.animate(withDuration: 0.12, animations: apply)
+        } else {
+            apply()
+        }
+    }
     
     private func startObservingKeyboardIfNeeded() {
         guard !isKeyboardObserving else { return }
@@ -1327,6 +1355,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard !text.isEmpty else { return }
 
         chatTextView?.text = ""
+        self.textViewDidChange(self.chatTextView!)
+        resetChatInputToSingleLine(animated: true)
+        
         
         // ✅ Chat overlay: DO NOT send to Unity TTS. Show in UI + fetch backend + show assistant text.
         appendChat(.user, text)
