@@ -1021,7 +1021,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         tv.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
         tv.textContainer.lineFragmentPadding = 0
         
-        let h = tv.heightAnchor.constraint(equalToConstant: 32) // başlangıç
+        let h = tv.heightAnchor.constraint(equalToConstant: oneLineHeight(for: tv)) // ✅ gerçek 1 satır
         h.priority = .defaultHigh
         h.isActive = true
         self.chatTextViewHeightConstraint = h
@@ -1170,7 +1170,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         let maxH = ceil(lineH * maxLines + insets)
         let fitH = ceil(textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height)
 
-        let newH = min(maxH, max(30, fitH))
+        let minH = oneLineHeight(for: textView)
+        let newH = min(maxH, max(minH, fitH))
         h.constant = newH
      
         // 8 satırı geçince scroll aç
@@ -1200,7 +1201,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         tv.setContentOffset(.zero, animated: false)
 
         // 1 satır hedefi (senin başlangıç gibi)
-        h.constant = 32
+        h.constant = oneLineHeight(for: tv)
 
         // inset'leri de eski haline çek
         if let table = chatTableView {
@@ -1221,6 +1222,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             apply()
         }
     }
+    
+    private func oneLineHeight(for tv: UITextView) -> CGFloat {
+        let lineH = tv.font?.lineHeight ?? 18
+        let insets = tv.textContainerInset.top + tv.textContainerInset.bottom
+        // 1px safety ile “ilk harf büyümesi” biter
+        return ceil(lineH + insets) + 1
+    }
+    
     
     private func startObservingKeyboardIfNeeded() {
         guard !isKeyboardObserving else { return }
@@ -1355,7 +1364,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard !text.isEmpty else { return }
 
         chatTextView?.text = ""
-        self.textViewDidChange(self.chatTextView!)
         resetChatInputToSingleLine(animated: true)
         
         
