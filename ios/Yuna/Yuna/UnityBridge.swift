@@ -222,7 +222,7 @@ enum VideoCommand: Equatable {
     case nothing
 }
 
-final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
+final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate  {
 
     static let shared = UnityBridge()
 
@@ -243,6 +243,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
     private weak var micButton: UIButton?
 
     // ✅ Main screen "Ask anything" pill
+    private weak var chatInputPillView: UIView?
+    private weak var chatEmptyStateLabel: UILabel?
+
+    private var wasMutedAtChatOpen: Bool = false
+    
     private weak var askPillView: UIView?
     private weak var askTextField: UITextField?
     private weak var askSendButton: UIButton?
@@ -884,6 +889,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
             self.isVideoPickerActive = false
 
             self.chatMessages.removeAll() // also clear local text chat history
+            self.chatTableView?.reloadData()
+            self.updateChatEmptyState()
 
             self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
 
@@ -937,6 +944,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
 
         // If a WebView is open, ignore (keeps your existing rule)
         if currentWebVC != nil { return }
+        
+        // ✅ Chat overlay açılınca mic/listening otomatik mute
+        wasMutedAtChatOpen = speechManager.getUserMuted()
+        if wasMutedAtChatOpen == false {
+            speechManager.toggleMic() // mute
+        }
+        
 
         let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
         blur.translatesAutoresizingMaskIntoConstraints = false
@@ -948,7 +962,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         card.layer.borderWidth = 0.5
         card.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
         card.layer.cornerRadius = 22
-        card.clipsToBounds = true
+        card.layer.shadowColor = UIColor.black.cgColor
+        card.layer.shadowOpacity = 0.35
+        card.layer.shadowRadius = 20
+        card.layer.shadowOffset = CGSize(width: 0, height: 10)
+        card.layer.masksToBounds = false
+        card.clipsToBounds = false
 
         let close = UIButton(type: .system)
         close.translatesAutoresizingMaskIntoConstraints = false
@@ -963,10 +982,40 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         table.translatesAutoresizingMaskIntoConstraints = false
         table.backgroundColor = .clear
         table.separatorStyle = .none
-        table.keyboardDismissMode = .none
+        table.keyboardDismissMode = .interactive
         table.dataSource = self
         table.delegate = self
         table.register(ChatBubbleCell.self, forCellReuseIdentifier: "ChatBubbleCell")
+        
+        let tableTap = UITapGestureRecognizer(target: self, action: #selector(chatOverlayTableTapped(_:)))
+        tableTap.cancelsTouchesInView = false
+        table.addGestureRecognizer(tableTap)
+        
+        let empty = UILabel()
+        empty.translatesAutoresizingMaskIntoConstraints = false
+        empty.textColor = UIColor.white.withAlphaComponent(0.55)
+        empty.font = .systemFont(ofSize: 14, weight: .semibold)
+        empty.numberOfLines = 2
+        empty.textAlignment = .center
+        empty.text = NSLocalizedString("You can type here. Voice is muted while chat is open.", comment: "")
+        // İngilizce istersen:
+        // empty.text = "You can type here. Voice is muted while chat is open."
+
+        let emptyWrap = UIView()
+        emptyWrap.translatesAutoresizingMaskIntoConstraints = false
+        emptyWrap.addSubview(empty)
+
+        NSLayoutConstraint.activate([
+            empty.centerXAnchor.constraint(equalTo: emptyWrap.centerXAnchor),
+            empty.centerYAnchor.constraint(equalTo: emptyWrap.centerYAnchor),
+            empty.leadingAnchor.constraint(greaterThanOrEqualTo: emptyWrap.leadingAnchor, constant: 24),
+            empty.trailingAnchor.constraint(lessThanOrEqualTo: emptyWrap.trailingAnchor, constant: -24),
+        ])
+
+        table.backgroundView = emptyWrap
+        self.chatEmptyStateLabel = empty
+        
+        
 
         let inputBar = UIView()
         inputBar.translatesAutoresizingMaskIntoConstraints = false
@@ -979,8 +1028,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         inputPill.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
         inputPill.layer.cornerRadius = 18
         inputPill.clipsToBounds = true
+        inputPill.layer.cornerCurve = .continuous
 
         let tv = UITextView()
+        tv.delegate = self
+        tv.returnKeyType = .default // Enter = newline
         tv.translatesAutoresizingMaskIntoConstraints = false
         tv.backgroundColor = .clear
         tv.textColor = .white
@@ -1003,6 +1055,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         send.setTitleColor(.white, for: .normal)
         send.layer.cornerRadius = 16
         send.clipsToBounds = true
+        send.layer.cornerCurve = .continuous
+        
+        send.layer.shadowColor = UIColor.systemBlue.cgColor
+        send.layer.shadowOpacity = 0.35
+        send.layer.shadowRadius = 8
+        send.layer.shadowOffset = .zero
+        
         send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
 
         inputPill.addSubview(tv)
@@ -1081,12 +1140,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         self.chatInputBar = inputBar
         self.chatTextView = tv
         self.chatSendButton = send
+        self.chatInputPillView = inputPill
 
         self.isChatOverlayOpen = true
 
         // initial content
         DispatchQueue.main.async {
             table.reloadData()
+            self.updateChatEmptyState()
             self.scrollChatToBottom(animated: false)
 
             UIView.animate(withDuration: 0.20) {
@@ -1105,6 +1166,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
                                                object: nil)
     }
 
+    private func updateChatEmptyState() {
+        let isEmpty = chatMessages.isEmpty
+        chatTableView?.backgroundView?.isHidden = !isEmpty
+    }
+
+    @objc private func chatOverlayTableTapped(_ gr: UITapGestureRecognizer) {
+        // ✅ Card içinde sadece tap olunca klavye kapansın
+        chatOverlayDim?.endEditing(true)
+    }
+    
     private func stopObservingKeyboard() {
         guard isKeyboardObserving else { return }
         isKeyboardObserving = false
@@ -1160,6 +1231,22 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         closeChatOverlayIfOpen(animated: true)
     }
 
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        UIView.animate(withDuration: 0.15) {
+            self.chatInputBar?.backgroundColor = UIColor.black.withAlphaComponent(0.24)
+            self.chatInputPillView?.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+            self.chatInputPillView?.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        }
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        UIView.animate(withDuration: 0.15) {
+            self.chatInputBar?.backgroundColor = UIColor.black.withAlphaComponent(0.18)
+            self.chatInputPillView?.backgroundColor = UIColor.white.withAlphaComponent(0.10)
+            self.chatInputPillView?.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        }
+    }
+    
     private func closeChatOverlayIfOpen(animated: Bool) {
         stopObservingKeyboard()
         
@@ -1167,6 +1254,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         isChatOverlayOpen = false
 
         chatTextView?.resignFirstResponder()
+        
+        // ✅ Chat kapanınca mic state eski haline dönsün
+        if wasMutedAtChatOpen == false && speechManager.getUserMuted() == true {
+            speechManager.toggleMic()
+        }
 
         let cleanup = { [weak self] in
             self?.chatOverlayDim?.removeFromSuperview()
@@ -1260,15 +1352,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         isChatSending = sending
         DispatchQueue.main.async {
             self.chatSendButton?.isEnabled = !sending
-            // ✅ textfield disable olmasın; focus kaybolmasın, klavye kapanmasın
             self.chatSendButton?.alpha = sending ? 0.6 : 1.0
+            self.chatSendButton?.layer.shadowOpacity = sending ? 0.0 : 0.35
         }
     }
 
     private func appendChat(_ role: ChatRole, _ text: String) {
         chatMessages.append(ChatMessage(role: role, text: text, time: Date()))
-        chatTableView?.reloadData()
-        scrollChatToBottom(animated: true)
+         chatTableView?.reloadData()
+         updateChatEmptyState()
+         scrollChatToBottom(animated: true)
     }
 
     private func scrollChatToBottom(animated: Bool) {
@@ -2148,10 +2241,24 @@ final class ChatBubbleCell: UITableViewCell {
         // Align + color
         if role == .user {
             bubble.backgroundColor = UIColor.white.withAlphaComponent(0.18)
+            bubble.layer.cornerRadius = 16
+            bubble.layer.cornerCurve = .continuous
+            bubble.layer.maskedCorners = [
+                .layerMinXMinYCorner,
+                .layerMinXMaxYCorner,
+                .layerMaxXMinYCorner
+            ]
             leading.isActive = false
             trailing.isActive = true
         } else {
             bubble.backgroundColor = UIColor.black.withAlphaComponent(0.30)
+            bubble.layer.cornerRadius = 16
+            bubble.layer.cornerCurve = .continuous
+            bubble.layer.maskedCorners = [
+                .layerMaxXMinYCorner,
+                .layerMaxXMaxYCorner,
+                .layerMinXMinYCorner
+            ]
             trailing.isActive = false
             leading.isActive = true
         }
