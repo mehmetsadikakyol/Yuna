@@ -1132,11 +1132,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
         // safe area bottom (home indicator)
         let safeBottom = topVC.view.safeAreaInsets.bottom
 
-        // ✅ Move card up by (overlap - safeBottom)
-        let lift = max(0, overlap - safeBottom)
+        // card’ın default bottom offset’i (seninki -18)
+        let cardBaseBottom: CGFloat = 18
 
-        // default bottom is -18, we go further up when keyboard appears
-        // ✅ Card sabit kalsın, sadece input bar klavyenin üstüne çıksın
+        // ✅ inputBar bottom’unu keyboard top’a hizalamak için
+        let lift = max(0, overlap - safeBottom - cardBaseBottom)
+
         inputBottom.constant = -lift
 
         // ✅ Also keep messages visible above input
@@ -1230,13 +1231,29 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITableViewDataSource, U
     }
 
     @objc private func chatOverlayBackgroundTapped(_ gr: UITapGestureRecognizer) {
-        guard isChatOverlayOpen, let blur = chatOverlayDim, let card = chatOverlayCard else { return }
+        guard isChatOverlayOpen,
+              let blur = chatOverlayDim,
+              let card = chatOverlayCard
+        else { return }
 
-        let p = gr.location(in: blur)
-        // Card’ın DIŞINA dokunulursa klavye kapansın
-        if !card.frame.contains(p) {
+        let pInBlur = gr.location(in: blur)
+
+        // Card dışına tap => klavyeyi kapat
+        if !card.frame.contains(pInBlur) {
             blur.endEditing(true)
+            return
         }
+
+        // Card içindeyiz. InputBar'a / TextView'a / Send'e tap ise kapatma
+        if let inputBar = chatInputBar {
+            let pInInput = gr.location(in: inputBar)
+            if inputBar.bounds.contains(pInInput) {
+                return
+            }
+        }
+
+        // Card içi ama input değil => klavyeyi kapat
+        blur.endEditing(true)
     }
     
     private func setChatSending(_ sending: Bool) {
