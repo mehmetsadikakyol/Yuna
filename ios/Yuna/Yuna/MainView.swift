@@ -141,7 +141,7 @@ struct MainView: View {
                             avatarImage(for: currentAvatar)
                                 .frame(height: 180)
 
-                            Text(currentAvatar.displayName)
+                            Text(AvatarConfigRepo.shared.getConfig(avatarId: avatarIndex, numberOfAvatars: 2).assistantName)
                                 .foregroundColor(.white.opacity(0.9))
                                 .font(.system(size: 14, weight: .semibold))
                         }
@@ -285,14 +285,6 @@ struct MainView: View {
             Image(avatar.imageAssetName)
                 .resizable()
                 .scaledToFit()
-        } else {
-            ZStack {
-                Circle().fill(Color.white.opacity(0.12))
-                Text(String(avatar.displayName.prefix(1)))
-                    .foregroundColor(.white)
-                    .font(.system(size: 44, weight: .bold))
-            }
-            .frame(width: 140, height: 140)
         }
     }
 }

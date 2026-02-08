@@ -1,24 +1,18 @@
 import Foundation
 
 enum YunaAvatar: String, CaseIterable, Codable, Identifiable {
-    case yunaClassic
-    case yunaNeo
+    case yuna
+    case kevin
 
     var id: String { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .yunaClassic: return "Yuna Classic"
-        case .yunaNeo: return "Yuna Neo"
-        }
-    }
 
     /// Buraya asset isimlerini bağlayacaksın (Image("..."))
     /// Şimdilik placeholder kullanacağız.
     var imageAssetName: String {
         switch self {
-        case .yunaClassic: return "avatar_yuna_classic"
-        case .yunaNeo: return "avatar_yuna_neo"
+        case .yuna: return "avatar_yuna"
+        case .kevin: return "avatar_kevin"
         }
     }
 }
@@ -74,7 +68,7 @@ struct YunaUserSettings: Codable, Equatable {
     var persona: YunaPersonaConfig
 
     static let `default` = YunaUserSettings(
-        avatar: .yunaClassic,
+        avatar: .yuna,
         costume: 0,
         answerLanguage: .auto,
         assistantName: "Yuna",
