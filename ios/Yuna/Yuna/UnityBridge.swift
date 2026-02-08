@@ -235,6 +235,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private weak var closeButtonContainer: UIView?
     private weak var closeButton: UIButton?
     private weak var resetButton: UIButton?
+    
+    private var dismissKeyboardTapGR: UITapGestureRecognizer?
   
     private var isInitialized: Bool { ufw != nil }
 
@@ -396,6 +398,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         installCloseButton(on: unityVC)
         installChatBar(on: unityVC)     // ✅ main screen bar (mic/newchat/ask/chat)
+        installKeyboardDismissTap(on: unityVC)
 
         if UnityBridge.unityReady {
             setCloseVisible(true)
@@ -414,6 +417,49 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         startObservingMainKeyboardIfNeeded()
     }
 
+    private func installKeyboardDismissTap(on unityVC: UIViewController) {
+        // tekrar ekleme
+        if dismissKeyboardTapGR != nil { return }
+
+        let gr = UITapGestureRecognizer(target: self, action: #selector(handleGlobalTapToDismissKeyboard(_:)))
+        gr.cancelsTouchesInView = false // ✅ Unity touchları bozulmasın
+        gr.delegate = self              // ✅ filtreleyeceğiz
+        unityVC.view.addGestureRecognizer(gr)
+
+        dismissKeyboardTapGR = gr
+    }
+
+    @objc private func handleGlobalTapToDismissKeyboard(_ gr: UITapGestureRecognizer) {
+        // chat overlay açıksa onun kendi tap’leri zaten var; burada dokunma
+        if isChatOverlayOpen { return }
+
+        // webview varsa dokunma
+        if currentWebVC != nil { return }
+
+        // ✅ klavyeyi kapat
+        hostWindow?.endEditing(true)
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // sadece bizim global tap ise filtrele
+        if gestureRecognizer === dismissKeyboardTapGR {
+            // chat overlay açık => hiç devreye girmesin
+            if isChatOverlayOpen { return false }
+
+            // Eğer kullanıcı input pill, mic/chat butonları, send butonu üstüne bastıysa kapatma
+            if let v = touch.view {
+                if v.isDescendant(of: askPillBackgroundView ?? UIView()) { return false }
+                if v.isDescendant(of: chatBarContainer ?? UIView()) { return false }
+                if v.isDescendant(of: closeButtonContainer ?? UIView()) { return false }
+            }
+
+            // aksi halde: boş alana dokundu -> klavye kapansın
+            return true
+        }
+
+        // diğer gesture’lar (chat overlay vs) için default
+        return true
+    }
+    
     func hideUnity() {
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
@@ -440,6 +486,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         closeButtonContainer = nil
         closeButton = nil
         
+        if let gr = dismissKeyboardTapGR, let unityVC = ufw?.appController()?.rootViewController {
+            unityVC.view.removeGestureRecognizer(gr)
+        }
+        dismissKeyboardTapGR = nil
         
 
         window.rootViewController = hostRootVC
