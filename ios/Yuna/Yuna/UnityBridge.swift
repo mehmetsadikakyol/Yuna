@@ -256,6 +256,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private weak var askPlaceholderLabel: UILabel?
     private var askTextViewHeightConstraint: NSLayoutConstraint?
     private weak var askPillBackgroundView: UIView? // pill container referansı
+    
+    private var pillLeadingToNewChat: NSLayoutConstraint?
+    private var pillLeadingToContainer: NSLayoutConstraint?
+    private var pillTrailingToChat: NSLayoutConstraint?
+    private var pillTrailingToContainer: NSLayoutConstraint?
 
     // ✅ Main bar keyboard lift
     private var mainBarBottomConstraint: NSLayoutConstraint?
@@ -809,6 +814,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         send.alpha = 0
         send.isHidden = true
         send.isEnabled = false
+        
+        send.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        send.layer.cornerRadius = 18
+        send.clipsToBounds = true
+        
+        send.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold), forImageIn: .normal)
 
         pill.addSubview(tv)
         pill.addSubview(send)
@@ -841,10 +852,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             container.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
 
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
+            mic.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             mic.widthAnchor.constraint(equalToConstant: 44),
-            mic.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
-            mic.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
-            mic.widthAnchor.constraint(equalToConstant: 44),
+            mic.heightAnchor.constraint(equalToConstant: 44),
 
             newChat.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 10),
             newChat.centerYAnchor.constraint(equalTo: container.centerYAnchor),
@@ -856,8 +866,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             chat.widthAnchor.constraint(equalToConstant: 44),
             chat.heightAnchor.constraint(equalToConstant: 44),
 
-            pill.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10),
-            pill.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10),
             pill.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
             pill.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
             pill.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
@@ -869,9 +877,28 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
             send.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
             send.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
-            send.widthAnchor.constraint(equalToConstant: 30),
-            send.heightAnchor.constraint(equalToConstant: 30),
+            send.widthAnchor.constraint(equalToConstant: 44),
+            send.heightAnchor.constraint(equalToConstant: 44),
         ])
+        
+        let leadToNewChat = pill.leadingAnchor.constraint(equalTo: newChat.trailingAnchor, constant: 10)
+        let leadToContainer = pill.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10)
+
+        let trailToChat = pill.trailingAnchor.constraint(equalTo: chat.leadingAnchor, constant: -10)
+        let trailToContainer = pill.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10)
+
+        // default: keyboard kapalı => butonlar var
+        leadToNewChat.isActive = true
+        trailToChat.isActive = true
+
+        // keyboard açık mod için şimdilik inactive
+        leadToContainer.isActive = false
+        trailToContainer.isActive = false
+
+        self.pillLeadingToNewChat = leadToNewChat
+        self.pillLeadingToContainer = leadToContainer
+        self.pillTrailingToChat = trailToChat
+        self.pillTrailingToContainer = trailToContainer
 
         self.chatBarContainer = container
         self.micButton = mic
@@ -985,21 +1012,68 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     private func setMainBarKeyboardMode(_ keyboardVisible: Bool) {
+
+        let hideSideButtons = {
+            self.micButton?.isHidden = true
+            self.newChatButton?.isHidden = true
+            self.chatOpenButton?.isHidden = true
+            self.micButton?.isEnabled = false
+            self.newChatButton?.isEnabled = false
+            self.chatOpenButton?.isEnabled = false
+        }
+
+        let showSideButtons = {
+            self.micButton?.isHidden = false
+            self.newChatButton?.isHidden = false
+            self.chatOpenButton?.isHidden = false
+            self.micButton?.isEnabled = true
+            self.newChatButton?.isEnabled = true
+            self.chatOpenButton?.isEnabled = true
+        }
+
         if keyboardVisible {
-            // send show
-            askSendButton?.isHidden = false
-            askSendButton?.isEnabled = true
+
+            // ✅ constraint swap: pill full width
+            pillLeadingToNewChat?.isActive = false
+            pillTrailingToChat?.isActive = false
+            pillLeadingToContainer?.isActive = true
+            pillTrailingToContainer?.isActive = true
+
+            // ✅ side buttons hidden
+            UIView.animate(withDuration: 0.12, animations: {
+                self.micButton?.alpha = 0
+                self.newChatButton?.alpha = 0
+                self.chatOpenButton?.alpha = 0
+            }, completion: { _ in
+                hideSideButtons()
+            })
+
+            // ✅ send show
+            self.askSendButton?.isHidden = false
+            self.askSendButton?.isEnabled = true
             UIView.animate(withDuration: 0.12) { self.askSendButton?.alpha = 1.0 }
 
-            // chat hide
-            UIView.animate(withDuration: 0.12, animations: {
-                self.chatOpenButton?.alpha = 0.0
-            }, completion: { _ in
-                self.chatOpenButton?.isHidden = true
-                self.chatOpenButton?.isEnabled = false
-            })
+            UIView.animate(withDuration: 0.12) {
+                self.chatBarContainer?.superview?.layoutIfNeeded()
+            }
+
         } else {
-            // send hide
+
+            // ✅ constraint swap: pill between buttons
+            pillLeadingToContainer?.isActive = false
+            pillTrailingToContainer?.isActive = false
+            pillLeadingToNewChat?.isActive = true
+            pillTrailingToChat?.isActive = true
+
+            // ✅ side buttons show
+            showSideButtons()
+            UIView.animate(withDuration: 0.12) {
+                self.micButton?.alpha = 1
+                self.newChatButton?.alpha = 1
+                self.chatOpenButton?.alpha = 1
+            }
+
+            // ✅ send hide
             UIView.animate(withDuration: 0.12, animations: {
                 self.askSendButton?.alpha = 0.0
             }, completion: { _ in
@@ -1007,12 +1081,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                 self.askSendButton?.isEnabled = false
             })
 
-            // chat show
-            self.chatOpenButton?.isHidden = false
-            self.chatOpenButton?.isEnabled = true
-            UIView.animate(withDuration: 0.12) { self.chatOpenButton?.alpha = 1.0 }
+            UIView.animate(withDuration: 0.12) {
+                self.chatBarContainer?.superview?.layoutIfNeeded()
+            }
         }
     }
+    
     
     @objc private func newChatTapped() {
         if isAwaitingUnityTTS {
