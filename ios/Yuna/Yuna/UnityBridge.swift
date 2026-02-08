@@ -318,38 +318,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         AvatarConfigRepo.shared.setSelectedAvatarId(avatarId)
     }
 
-    // ✅ Speech manager (BARGE-IN enabled)
-    private lazy var speechManager: SpeechManager = {
-        
-        let lang = YunaIdentity.getSettings().answerLanguage
-        print("✅ Saved Language -> (\(lang))")
-        
-        let locale = YunaLocaleResolver.resolveLocale(for: lang)
-        print("✅ STT Locale Lang-> \(locale.identifier)")
-        print("✅ preferredLanguages -> \(Locale.preferredLanguages.prefix(5))")
-        
-        let sm = SpeechManager(locale: locale)
-        
-        
-        sm.isAwaitingUnityTTS = { [weak self] in self?.isAwaitingUnityTTS ?? false }
-        sm.setAwaitingUnityTTS = { [weak self] v in self?.isAwaitingUnityTTS = v }
-
-        sm.setMicUI = { [weak self] listening in self?.setMicUI(listening: listening) }
-        sm.showHeardOverlay = { [weak self] text in self?.showHeardOverlay(text) }
-        sm.hideHeardOverlay = { [weak self] in self?.hideHeardOverlay() }
-
-        sm.prepareForPlayback = { [weak self] in self?.prepareForPlayback() }
-        sm.sendChatToBackend = { [weak self] text in self?.handleUserText(text) }
-
-        // ✅ BARGE-IN hook: user konuşmaya başlayınca Unity TTS stop
-        sm.onBargeIn = { [weak self] in
-            guard let self else { return }
-            self.handleBargeInStopTTS()
-        }
-
-        return sm
-    }()
-
+    // ✅ Speech manager lifecycle (created on showUnity, destroyed on hideUnity)
+    private var speechManager: SpeechManager?
+    
     // MARK: - Chat Overlay (text-only)
 
     public enum ChatRole { case user, assistant }
@@ -388,6 +359,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     func showUnity() {
         if !isInitialized {
             initUnity()
+        }
+        
+        // ✅ recreate speechManager every time Unity is shown
+        if speechManager == nil {
+            speechManager = createSpeechManagerFromSettings()
         }
 
         guard let ufw = ufw else {
@@ -464,6 +440,34 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         dismissKeyboardTapGR = gr
     }
 
+    private func createSpeechManagerFromSettings() -> SpeechManager {
+        let lang = YunaIdentity.getSettings().answerLanguage
+        print("✅ Saved Language -> \(lang.rawValue)")
+
+        let locale = YunaLocaleResolver.resolveLocale(for: lang)
+        print("✅ STT Locale Language-> \(locale.identifier)")
+        print("✅ preferredLanguages -> \(Array(Locale.preferredLanguages.prefix(5)))")
+
+        let sm = SpeechManager(locale: locale)
+
+        sm.isAwaitingUnityTTS = { [weak self] in self?.isAwaitingUnityTTS ?? false }
+        sm.setAwaitingUnityTTS = { [weak self] v in self?.isAwaitingUnityTTS = v }
+
+        sm.setMicUI = { [weak self] listening in self?.setMicUI(listening: listening) }
+        sm.showHeardOverlay = { [weak self] text in self?.showHeardOverlay(text) }
+        sm.hideHeardOverlay = { [weak self] in self?.hideHeardOverlay() }
+
+        sm.prepareForPlayback = { [weak self] in self?.prepareForPlayback() }
+        sm.sendChatToBackend = { [weak self] text in self?.handleUserText(text) }
+
+        sm.onBargeIn = { [weak self] in
+            guard let self else { return }
+            self.handleBargeInStopTTS()
+        }
+
+        return sm
+    }
+    
     @objc private func handleGlobalTapToDismissKeyboard(_ gr: UITapGestureRecognizer) {
         // chat overlay açıksa onun kendi tap’leri zaten var; burada dokunma
         if isChatOverlayOpen { return }
@@ -503,7 +507,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         closeChatOverlayIfOpen(animated: false)
       
 
-        speechManager.stop()
+        speechManager?.stop()
+        speechManager = nil
+        isAwaitingUnityTTS = false
+        autoRestartListeningAfterUnity = true
 
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
@@ -580,7 +587,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             self?.chatBarContainer?.isHidden = false
             
             
-            self?.speechManager.autoStartListeningIfPermitted()
+            self?.speechManager?.autoStartListeningIfPermitted()
 
             
             self?.hideLoadingOverlay(animated: true)
@@ -623,8 +630,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             stopUnityTTSForBargeIn()
 
             isAwaitingUnityTTS = false
-            speechManager.setAwaitingUnityTTS?(false)
-            speechManager.setAllowShortCommandBargeIn(false)
+            speechManager?.setAwaitingUnityTTS?(false)
+            speechManager?.setAllowShortCommandBargeIn(false)
         }
     }
 
@@ -1328,7 +1335,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     @objc private func micTapped() {
-        speechManager.toggleMic()
+        speechManager?.toggleMic()
     }
 
     @objc private func askSendTapped() {
@@ -1372,9 +1379,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         if currentWebVC != nil { return }
         
         // ✅ Chat overlay açılınca mic/listening otomatik mute
-        wasMutedAtChatOpen = speechManager.getUserMuted()
+        if let sm = speechManager
+        {
+            self.wasMutedAtChatOpen = sm.getUserMuted()
+        }
+ 
         if wasMutedAtChatOpen == false {
-            speechManager.toggleMic() // mute
+            speechManager?.toggleMic() // mute
         }
         
 
@@ -1854,8 +1865,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         chatTextView?.resignFirstResponder()
         
         // ✅ Chat kapanınca mic state eski haline dönsün
-        if wasMutedAtChatOpen == false && speechManager.getUserMuted() == true {
-            speechManager.toggleMic()
+        if wasMutedAtChatOpen == false && speechManager?.getUserMuted() == true {
+            speechManager?.toggleMic()
         }
 
         let cleanup = { [weak self] in
@@ -2073,7 +2084,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     fileprivate func prepareForPlayback() {
         do {
-            try speechManager.configureAudioSessionForPlayback()
+            try speechManager?.configureAudioSessionForPlayback()
         } catch {
             print("⚠️ prepareForPlayback error:", error)
         }
@@ -2087,8 +2098,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // 1) SearchInternet follow-up
         if let follow = pendingFollowup {
             pendingFollowup = nil
-            speechManager.setAwaitingUnityTTS?(true)
-            speechManager.prepareForPlayback?()
+            speechManager?.setAwaitingUnityTTS?(true)
+            speechManager?.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
@@ -2098,19 +2109,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // 2) SearchVideo follow-up
         if let follow = pendingVideoFollowup {
             pendingVideoFollowup = nil
-            speechManager.setAwaitingUnityTTS?(true)
-            speechManager.prepareForPlayback?()
+            speechManager?.setAwaitingUnityTTS?(true)
+            speechManager?.prepareForPlayback?()
             delayedHideHeardOverlay(for: follow.text)
             speakInUnity(from: follow)
             autoRestartListeningAfterUnity = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self else { return }
-                speechManager.setAllowShortCommandBargeIn(true)
+                speechManager?.setAllowShortCommandBargeIn(true)
             }
             return
         }
 
-        speechManager.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
+        speechManager?.onUnityTTSFinished(autoRestart: autoRestartListeningAfterUnity)
     }
 
     // MARK: - Video auto-close
@@ -2159,10 +2170,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             self?.currentWebVC = nil
 
             if (self?.wasMutedAtVideoStart == false) {
-                self?.speechManager.toggleMic()
+                self?.speechManager?.toggleMic()
             }
             do {
-                try self?.speechManager.configureAudioSessionForRecording(force: true)
+                try self?.speechManager?.configureAudioSessionForRecording(force: true)
             } catch {
                 print("❌ AVAudioSession error:", error)
             }
@@ -2173,13 +2184,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             print("AUTO CLOSE TIMER DISABLED")
         }
 
-        self.wasMutedAtVideoStart = speechManager.getUserMuted()
-        if (self.wasMutedAtVideoStart == false) {
-            speechManager.toggleMic()
+        if let sm = speechManager
+        {
+            self.wasMutedAtVideoStart = sm.getUserMuted()
         }
-        self.speechManager.setAwaitingUnityTTS?(false)
+        
+        if (self.wasMutedAtVideoStart == false) {
+            speechManager?.toggleMic()
+        }
+        self.speechManager?.setAwaitingUnityTTS?(false)
         do {
-            try self.speechManager.configureAudioSessionForOthers()
+            try self.speechManager?.configureAudioSessionForOthers()
         } catch {
             print("❌ AVAudioSession error:", error)
         }
@@ -2193,9 +2208,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     // MARK: - Send pipeline (voice + main ask pill) => Unity TTS path
 
     private func forwardToChat(_ message: String) {
-        speechManager.setAwaitingUnityTTS?(true)
-        speechManager.prepareForPlayback?()
-        speechManager.lastFinalTextAt = Date()
+        speechManager?.setAwaitingUnityTTS?(true)
+        speechManager?.prepareForPlayback?()
+        speechManager?.lastFinalTextAt = Date()
         sendChatToBackend(message)
     }
 
@@ -2210,7 +2225,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // Video picker command mode
         if isVideoPickerActive, !lastVideoLinks.isEmpty {
             showHeardOverlayPinned("✅ " + NSLocalizedString("Understood", comment: ""))
-            speechManager.setAllowShortCommandBargeIn(false)
+            speechManager?.setAllowShortCommandBargeIn(false)
 
             Task { [weak self] in
                 guard let self else { return }
@@ -2473,8 +2488,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         fireAndForgetMemoryWrite(userMessage: message, conversationId: decoded.conversationId)
 
         // ✅ Unity konuşmaya başlıyor (voice mode)
-        speechManager.setAwaitingUnityTTS?(true)
-        speechManager.prepareForPlayback?()
+        speechManager?.setAwaitingUnityTTS?(true)
+        speechManager?.prepareForPlayback?()
 
         let resolved = YunaResponse(
             text: resolveText(decoded),
@@ -2512,8 +2527,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                             guard let self else { return }
 
                             if self.isAwaitingUnityTTS == false {
-                                self.speechManager.setAwaitingUnityTTS?(true)
-                                self.speechManager.prepareForPlayback?()
+                                self.speechManager?.setAwaitingUnityTTS?(true)
+                                self.speechManager?.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
@@ -2536,8 +2551,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                             )
 
                             if self.isAwaitingUnityTTS == false {
-                                self.speechManager.setAwaitingUnityTTS?(true)
-                                self.speechManager.prepareForPlayback?()
+                                self.speechManager?.setAwaitingUnityTTS?(true)
+                                self.speechManager?.prepareForPlayback?()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
                                 self.hideHeardOverlay()
@@ -2586,14 +2601,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                             guard let self else { return }
 
                             if self.isAwaitingUnityTTS == false {
-                                self.speechManager.setAwaitingUnityTTS?(true)
-                                self.speechManager.prepareForPlayback?()
+                                self.speechManager?.setAwaitingUnityTTS?(true)
+                                self.speechManager?.prepareForPlayback?()
                                 self.delayedHideHeardOverlay(for: follow.text)
                                 speakInUnity(from: follow)
                                 self.autoRestartListeningAfterUnity = true
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                                     guard let self else { return }
-                                    speechManager.setAllowShortCommandBargeIn(true)
+                                    speechManager?.setAllowShortCommandBargeIn(true)
                                 }
                             } else {
                                 self.pendingVideoFollowup = follow
@@ -2617,8 +2632,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                             )
 
                             if self.isAwaitingUnityTTS == false {
-                                self.speechManager.setAwaitingUnityTTS?(true)
-                                self.speechManager.prepareForPlayback?()
+                                self.speechManager?.setAwaitingUnityTTS?(true)
+                                self.speechManager?.prepareForPlayback?()
                                 speakInUnity(from: fallback)
                                 self.autoRestartListeningAfterUnity = true
                                 self.hideHeardOverlay()
