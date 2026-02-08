@@ -251,6 +251,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
   
     private var wasMutedAtChatOpen: Bool = false
     
+    
+    // ✅ Loading overlay
+    private weak var loadingOverlay: UIView?
+    private weak var loadingBgImageView: UIImageView?
+    private weak var loadingOutImageView: UIImageView?
+    
+    
     private weak var askPillView: UIView?
     // ✅ Main screen Ask (multiline)
     private weak var askTextView: UITextView?
@@ -399,6 +406,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         installCloseButton(on: unityVC)
         installChatBar(on: unityVC)     // ✅ main screen bar (mic/newchat/ask/chat)
         installKeyboardDismissTap(on: unityVC)
+        
+        installLoadingOverlay(on: unityVC)
 
         window.rootViewController = unityVC
         window.makeKeyAndVisible()
@@ -406,8 +415,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         print("✅ UnityBridge: rootViewController -> Unity")
 
         // ✅ STT always-on (unless user muted)
-        speechManager.autoStartListeningIfPermitted()
-
+     
         loadAvatar("yuna_c2") // default avatar
         
     
@@ -541,7 +549,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             self?.chatBarContainer?.isHidden = false
             
             
+            self?.speechManager.autoStartListeningIfPermitted()
+
             
+            self?.hideLoadingOverlay(animated: true)
             
         }
 
@@ -641,6 +652,130 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
     
    // MARK: - Close Button
+    private func installLoadingOverlay(on unityVC: UIViewController) {
+        if loadingOverlay != nil { return }
+
+        let overlay = UIView()
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.alpha = 1.0
+        overlay.isHidden = false
+        overlay.isUserInteractionEnabled = true // tüm ekranı kilitlesin
+
+        // ✅ BG image (sen sonra asset’ini değiştirirsin)
+        let bg = UIImageView()
+        bg.translatesAutoresizingMaskIntoConstraints = false
+        bg.contentMode = .scaleAspectFill
+        bg.clipsToBounds = true
+        bg.image = UIImage(named: "loadingBG") // <-- bunu sen seçeceksin
+        overlay.addSubview(bg)
+
+        // Eğer bg image yoksa fallback
+        overlay.backgroundColor = UIColor.black
+
+        // ✅ Center stack
+        let center = UIView()
+        center.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(center)
+
+        // ✅ Icon stack (in sabit, out sonsuz rotate)
+        let iconBox = UIView()
+        iconBox.translatesAutoresizingMaskIntoConstraints = false
+        center.addSubview(iconBox)
+
+        let inIV = UIImageView(image: UIImage(named: "appIconIn"))
+        inIV.translatesAutoresizingMaskIntoConstraints = false
+        inIV.contentMode = .scaleAspectFit
+
+        let outIV = UIImageView(image: UIImage(named: "appIconOut"))
+        outIV.translatesAutoresizingMaskIntoConstraints = false
+        outIV.contentMode = .scaleAspectFit
+
+        iconBox.addSubview(inIV)
+        iconBox.addSubview(outIV)
+
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.text = "Loading"
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 18, weight: .semibold)
+        label.textAlignment = .center
+        center.addSubview(label)
+
+        unityVC.view.addSubview(overlay)
+        unityVC.view.bringSubviewToFront(overlay)
+
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: unityVC.view.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: unityVC.view.trailingAnchor),
+            overlay.topAnchor.constraint(equalTo: unityVC.view.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: unityVC.view.bottomAnchor),
+
+            bg.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            bg.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            bg.topAnchor.constraint(equalTo: overlay.topAnchor),
+            bg.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
+
+            center.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            center.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+
+            iconBox.centerXAnchor.constraint(equalTo: center.centerXAnchor),
+            iconBox.topAnchor.constraint(equalTo: center.topAnchor),
+            iconBox.widthAnchor.constraint(equalToConstant: 120),
+            iconBox.heightAnchor.constraint(equalToConstant: 120),
+
+            inIV.leadingAnchor.constraint(equalTo: iconBox.leadingAnchor),
+            inIV.trailingAnchor.constraint(equalTo: iconBox.trailingAnchor),
+            inIV.topAnchor.constraint(equalTo: iconBox.topAnchor),
+            inIV.bottomAnchor.constraint(equalTo: iconBox.bottomAnchor),
+
+            outIV.leadingAnchor.constraint(equalTo: iconBox.leadingAnchor),
+            outIV.trailingAnchor.constraint(equalTo: iconBox.trailingAnchor),
+            outIV.topAnchor.constraint(equalTo: iconBox.topAnchor),
+            outIV.bottomAnchor.constraint(equalTo: iconBox.bottomAnchor),
+
+            label.topAnchor.constraint(equalTo: iconBox.bottomAnchor, constant: 14),
+            label.leadingAnchor.constraint(equalTo: center.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: center.trailingAnchor),
+            label.bottomAnchor.constraint(equalTo: center.bottomAnchor),
+        ])
+
+        // ✅ Infinite rotation (out)
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = 0
+        spin.toValue = CGFloat.pi * 2
+        spin.duration = 1.0
+        spin.repeatCount = .infinity
+        spin.isRemovedOnCompletion = false
+        outIV.layer.add(spin, forKey: "spin")
+
+        self.loadingOverlay = overlay
+        self.loadingBgImageView = bg
+        self.loadingOutImageView = outIV
+    }
+    
+    private func hideLoadingOverlay(animated: Bool = true) {
+        guard let overlay = loadingOverlay else { return }
+
+        let cleanup = { [weak self] in
+            self?.loadingOutImageView?.layer.removeAnimation(forKey: "spin")
+            overlay.removeFromSuperview()
+            self?.loadingOverlay = nil
+            self?.loadingBgImageView = nil
+            self?.loadingOutImageView = nil
+        }
+
+        if animated {
+            UIView.animate(withDuration: 0.4, animations: {
+                overlay.alpha = 0.0
+            }, completion: { _ in
+                cleanup()
+            })
+        } else {
+            cleanup()
+        }
+    }
+    
+    
 
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
