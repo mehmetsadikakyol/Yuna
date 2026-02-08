@@ -506,6 +506,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         closeVideoIfOpen()
         closeChatOverlayIfOpen(animated: false)
       
+        chatMessages.removeAll()
+        chatTableView?.reloadData()
 
         speechManager?.stop()
         speechManager = nil

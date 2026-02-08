@@ -106,7 +106,9 @@ struct MainView: View {
                         .padding(.horizontal, 22)
                 }
                 .onChange(of: settings.answerLanguage) { _ in
+                    YunaIdentity.clearConversationId()
                     YunaIdentity.setSettings(settings)
+                    
                 }
 
                 Spacer(minLength: 6)
