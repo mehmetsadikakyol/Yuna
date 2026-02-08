@@ -400,10 +400,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         installChatBar(on: unityVC)     // ✅ main screen bar (mic/newchat/ask/chat)
         installKeyboardDismissTap(on: unityVC)
 
-        if UnityBridge.unityReady {
-            setCloseVisible(true)
-        }
-
         window.rootViewController = unityVC
         window.makeKeyAndVisible()
 
@@ -530,7 +526,23 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.setCloseVisible(true)
+            
+            
+            self?.resetButton?.alpha = 1.0
+            self?.resetButton?.isHidden = false
+            
+            self?.closeButton?.alpha = 1.0
+            self?.closeButton?.isHidden = false
+            
+            self?.closeButtonContainer?.alpha = 1.0
+            self?.closeButtonContainer?.isHidden = false
+            
+            self?.chatBarContainer?.alpha = 1.0
+            self?.chatBarContainer?.isHidden = false
+            
+            
+            
+            
         }
 
         NotificationCenter.default.addObserver(
@@ -690,25 +702,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         
         container.alpha = 0
         container.isHidden = true
+        
+        reset.alpha = 0
+        reset.isHidden = true
 
         self.closeButtonContainer = container
         self.closeButton = button
         self.resetButton = reset
     }
 
-    func setCloseVisible(_ visible: Bool) {
-        DispatchQueue.main.async {
-            guard let c = self.closeButtonContainer else { return }
-            if visible {
-                UnityBridge.unityReady = true
-                c.isHidden = false
-                UIView.animate(withDuration: 0.25) { c.alpha = 1 }
-            } else {
-                c.alpha = 0
-                c.isHidden = true
-            }
-        }
-    }
+  
 
     @objc private func closeTapped() {
         hideUnity()
@@ -1049,7 +1052,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
        
         self.setMainBarKeyboardMode(false) // ilk açılış
         
-        
+        chatBarContainer?.isHidden = true
+        chatBarContainer?.alpha = 0.0
     }
 
 
