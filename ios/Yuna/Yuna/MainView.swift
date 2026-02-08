@@ -45,20 +45,29 @@ struct MainView: View {
                         }
 
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Image(systemName: "crown.fill")
-                            Text("Pro")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.white)
+
+                            Text("PRO")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.white)
                         }
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                         .background(
-                            LinearGradient(colors: [.yellow, .orange, .pink],
-                                           startPoint: .leading,
-                                           endPoint: .trailing)
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 80/255, green: 60/255, blue: 230/255),
+                                    Color(red: 255/255, green: 60/255, blue: 140/255)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
                         )
-                        .cornerRadius(14)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
                     }
                 }
                 .padding(.top, 8)
@@ -200,9 +209,11 @@ struct MainView: View {
                         .foregroundColor(.black)
                         .frame(width: 220, height: 56)
                         .background(
-                            LinearGradient(colors: [.yellow, .orange, .pink],
-                                           startPoint: .leading,
-                                           endPoint: .trailing)
+                            LinearGradient(
+                                colors: [.SellColor1, .SellColor2, .SellColor3],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
                         )
                         .cornerRadius(16)
                 }
