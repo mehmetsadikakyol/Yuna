@@ -621,7 +621,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         return localizedFallback(code: r.fallbackCode)
     }
 
-    // MARK: - Close Button
+    private func applyButtonStyle(_ button: UIButton)  {
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        button.layer.borderWidth = 0.5
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+       
+    }
+    
+   // MARK: - Close Button
 
     private func installCloseButton(on unityVC: UIViewController) {
         if closeButtonContainer != nil { return }
@@ -635,10 +642,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         button.translatesAutoresizingMaskIntoConstraints = false
         button.tintColor = .white
         button.setImage(UIImage(systemName: "xmark"), for: .normal)
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         button.layer.cornerRadius = 16
         button.clipsToBounds = true
         button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        
+        applyButtonStyle(button)
+      
 
         container.addSubview(button)
         unityVC.view.addSubview(container)
@@ -662,12 +671,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         reset.translatesAutoresizingMaskIntoConstraints = false
         reset.tintColor = .white
         reset.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
-        reset.backgroundColor = UIColor.black.withAlphaComponent(0.25)
         reset.layer.cornerRadius = 16
         reset.clipsToBounds = true
         reset.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
 
         container.addSubview(reset)
+        
+        applyButtonStyle(reset)
+      
 
         NSLayoutConstraint.activate([
             reset.topAnchor.constraint(equalTo: button.bottomAnchor, constant: 10),
@@ -678,12 +689,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             // ✅ container'ı 44 yerine 44+10+44 yap
             container.heightAnchor.constraint(equalToConstant: 98),
         ])
-        
-
-        reset.alpha = 0.85
-        reset.layer.borderWidth = 0.5
-        reset.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
-        reset.tintColor = UIColor.white.withAlphaComponent(0.9)
         
         container.alpha = 0
         container.isHidden = true
@@ -814,9 +819,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        container.backgroundColor = UIColor.black.withAlphaComponent(0.38)
+        container.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        container.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
         container.layer.borderWidth = 0.5
-        container.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
         container.layer.cornerRadius = 18
         container.clipsToBounds = true
         container.isUserInteractionEnabled = true
@@ -826,17 +831,18 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         mic.translatesAutoresizingMaskIntoConstraints = false
         mic.tintColor = .white
         mic.setImage(UIImage(systemName: "mic.fill"), for: .normal)
-        mic.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         mic.layer.cornerRadius = 18
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
-
+        
+        applyButtonStyle(mic)
+    
         // 3) Ask Anything pill (NEW)
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.backgroundColor = UIColor.black.withAlphaComponent(0.40)
+        pill.backgroundColor = UIColor.white.withAlphaComponent(0.2)
+        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.32).cgColor
         pill.layer.borderWidth = 0.5
-        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         pill.layer.cornerRadius = 18
         pill.clipsToBounds = true
         pill.isUserInteractionEnabled = true
@@ -889,11 +895,18 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         send.isHidden = true
         send.isEnabled = false
         
-        send.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        send.layer.cornerRadius = 18
+        send.layer.cornerRadius = 24
         send.clipsToBounds = true
         
-        send.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold), forImageIn: .normal)
+        let accent = UIColor(red: 0.68, green: 0.50, blue: 1.00, alpha: 1.0)
+
+        send.backgroundColor = accent
+        send.layer.shadowColor = accent.cgColor
+        send.layer.shadowOpacity = 0.45
+        send.layer.shadowRadius = 10
+        send.layer.shadowOffset = .zero
+        
+        //send.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold), forImageIn: .normal)
 
         pill.addSubview(tv)
         pill.addSubview(send)
@@ -903,11 +916,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.tintColor = .white
         chat.setImage(UIImage(systemName: "message.fill"), for: .normal)
-        chat.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         chat.layer.cornerRadius = 18
         chat.clipsToBounds = true
         chat.addTarget(self, action: #selector(chatOpenTapped), for: .touchUpInside)
-
+        
+        applyButtonStyle(chat)
+    
         container.addSubview(mic)
         container.addSubview(pill)
         container.addSubview(chat)
@@ -951,8 +965,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
             send.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
             send.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
-            send.widthAnchor.constraint(equalToConstant: 44),
-            send.heightAnchor.constraint(equalToConstant: 44),
+            send.widthAnchor.constraint(equalToConstant: 48),
+            send.heightAnchor.constraint(equalToConstant: 48),
+           
         ])
         
         let leadToMic = pill.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 10)
