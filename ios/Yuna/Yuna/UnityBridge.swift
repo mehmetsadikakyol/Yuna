@@ -888,25 +888,28 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
         send.tintColor = .white
-        send.setImage(UIImage(systemName: "arrow.up.circle.fill"), for: .normal)
+        send.setImage(UIImage(systemName: "paperplane.fill"), for: .normal)
         send.addTarget(self, action: #selector(askSendTapped), for: .touchUpInside)
         
         send.alpha = 0
         send.isHidden = true
         send.isEnabled = false
         
-        send.layer.cornerRadius = 24
+        send.layer.cornerRadius = 16
         send.clipsToBounds = true
         
-        let accent = UIColor(red: 0.68, green: 0.50, blue: 1.00, alpha: 1.0)
-
-        send.backgroundColor = accent
-        send.layer.shadowColor = accent.cgColor
-        send.layer.shadowOpacity = 0.45
-        send.layer.shadowRadius = 10
-        send.layer.shadowOffset = .zero
+        applyButtonStyle(send)
         
-        //send.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold), forImageIn: .normal)
+        let purple = UIColor(red: 0.62, green: 0.45, blue: 0.95, alpha: 1.0) // soft purple
+
+       // let accent = UIColor(red: 0.68, green: 0.50, blue: 1.00, alpha: 1.0)
+
+        send.backgroundColor = purple
+        
+        send.setPreferredSymbolConfiguration(
+            UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold),
+            forImageIn: .normal
+        )
 
         pill.addSubview(tv)
         pill.addSubview(send)
@@ -966,7 +969,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             send.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
             send.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
             send.widthAnchor.constraint(equalToConstant: 48),
-            send.heightAnchor.constraint(equalToConstant: 48),
+            send.heightAnchor.constraint(equalToConstant: 40),
            
         ])
         
@@ -1030,6 +1033,11 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             lbl.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
 
+        overlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        overlay.layer.borderWidth = 0.5
+        overlay.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+      
+        
         self.heardOverlay = overlay
         self.heardLabel = lbl
         
@@ -1321,6 +1329,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         send.layer.shadowRadius = 8
         send.layer.shadowOffset = .zero
         
+      
+        send.layer.borderWidth = 0.5
+        send.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
       
         
         
