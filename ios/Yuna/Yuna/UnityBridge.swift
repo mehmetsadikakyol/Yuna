@@ -675,19 +675,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         reset.clipsToBounds = true
         reset.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
 
-        container.addSubview(reset)
+        unityVC.view.addSubview(reset)
+        unityVC.view.bringSubviewToFront(reset)
         
         applyButtonStyle(reset)
       
 
         NSLayoutConstraint.activate([
-            reset.topAnchor.constraint(equalTo: button.bottomAnchor, constant: 10),
+            reset.topAnchor.constraint(equalTo: container.bottomAnchor, constant: 10),
             reset.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             reset.widthAnchor.constraint(equalToConstant: 44),
             reset.heightAnchor.constraint(equalToConstant: 44),
-
-            // ✅ container'ı 44 yerine 44+10+44 yap
-            container.heightAnchor.constraint(equalToConstant: 98),
         ])
         
         container.alpha = 0
@@ -1130,33 +1128,33 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         if isAwaitingUnityTTS {
             handleBargeInStopTTS()
         }
+        
+        DispatchQueue.main.async {
+            AppRepo.showMessage(question: NSLocalizedString("New Chat", comment: ""), text: NSLocalizedString("Start a new chat? Your long-term memory will stay, but the current conversation context will reset.", comment: ""), showCancel: true, completion:  { (result) in
+                
+               if (result)
+               {
+                 
+                   self.resetConversation()
+                   self.lastVideoLinks = []
+                   self.isVideoPickerActive = false
 
-        guard let topVC = topMostViewController() else { return }
+                   self.chatMessages.removeAll() // also clear local text chat history
+                   self.chatTableView?.reloadData()
 
-        let alert = UIAlertController(
-            title: "New Chat",
-            message: "Start a new chat? Your long-term memory will stay, but the current conversation context will reset.",
-            preferredStyle: .alert
-        )
+                   self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
 
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Start", style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            self.resetConversation()
-            self.lastVideoLinks = []
-            self.isVideoPickerActive = false
-
-            self.chatMessages.removeAll() // also clear local text chat history
-            self.chatTableView?.reloadData()
-
-            self.showHeardOverlay("✅ " + NSLocalizedString("New chat started", comment: ""))
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.hideHeardOverlay()
-            }
-        })
-
-        topVC.present(alert, animated: true)
+                   DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                       self?.hideHeardOverlay()
+                   }
+               }
+                
+                
+                
+            })
+        }
+        
+       
     }
 
     @objc private func micTapped() {
