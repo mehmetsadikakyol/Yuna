@@ -320,8 +320,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     // ✅ Speech manager (BARGE-IN enabled)
     private lazy var speechManager: SpeechManager = {
-        let sm = SpeechManager(locale: Locale(identifier: "tr-TR"))
-
+        
+        let lang = YunaIdentity.getSettings().answerLanguage
+        print("✅ Saved Language -> (\(lang))")
+        
+        let locale = YunaLocaleResolver.resolveLocale(for: lang)
+        print("✅ STT Locale Lang-> \(locale.identifier)")
+        print("✅ preferredLanguages -> \(Locale.preferredLanguages.prefix(5))")
+        
+        let sm = SpeechManager(locale: locale)
+        
+        
         sm.isAwaitingUnityTTS = { [weak self] in self?.isAwaitingUnityTTS ?? false }
         sm.setAwaitingUnityTTS = { [weak self] v in self?.isAwaitingUnityTTS = v }
 

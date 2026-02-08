@@ -28,12 +28,19 @@ enum YunaAvatar: String, CaseIterable, Codable, Identifiable {
 /// Cevap dili (UI dilinden ayrı)
 enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
     case auto
+
     case en
-    case tr
+    case es
+    case ptBR
     case de
     case fr
-    case es
     case it
+    case tr
+    case ruRU
+    case zhCN
+    case jaJP
+    case koKR
+    case arSA
 
     var id: String { rawValue }
 
@@ -41,11 +48,17 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .auto: return "Auto"
         case .en: return "English"
-        case .tr: return "Türkçe"
+        case .es: return "Español"
+        case .ptBR: return "Português (Brasil)"
         case .de: return "Deutsch"
         case .fr: return "Français"
-        case .es: return "Español"
         case .it: return "Italiano"
+        case .tr: return "Türkçe"
+        case .ruRU: return "Русский"
+        case .zhCN: return "中文 (简体)"
+        case .jaJP: return "日本語"
+        case .koKR: return "한국어"
+        case .arSA: return "العربية"
         }
     }
 }

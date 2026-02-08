@@ -88,6 +88,13 @@ final class SpeechManager {
         self.hardSilenceWindow = hardSilenceWindow
         self.maxUtterance = maxUtterance
         self.minSecondsBetweenFinalSends = minSecondsBetweenFinalSends
+        
+       /* let supported = SFSpeechRecognizer.supportedLocales()
+
+        for locale in supported {
+            print(locale.identifier)
+        }*/
+        
         self.speechRecognizer = SFSpeechRecognizer(locale: locale)
     }
 
