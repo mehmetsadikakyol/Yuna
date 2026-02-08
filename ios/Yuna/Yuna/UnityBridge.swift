@@ -414,7 +414,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         loadAvatar("yuna_c2") // default avatar
         
-        startObservingMainKeyboardIfNeeded()
+    
     }
 
     private func installKeyboardDismissTap(on unityVC: UIViewController) {
@@ -466,8 +466,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         closeVideoIfOpen()
         closeChatOverlayIfOpen(animated: false)
-        
-        stopObservingMainKeyboard()
+      
 
         speechManager.stop()
 
@@ -1026,63 +1025,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         addSoftShadow(send)
         
         
-        self.startObservingMainKeyboardIfNeeded()
+       
         self.setMainBarKeyboardMode(false) // ilk açılış
         
         
     }
 
-    private func startObservingMainKeyboardIfNeeded() {
-        guard !isMainKeyboardObserving else { return }
-        isMainKeyboardObserving = true
-
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(onMainKeyboardWillChangeFrame(_:)),
-                                               name: UIResponder.keyboardWillChangeFrameNotification,
-                                               object: nil)
-    }
-
-    private func stopObservingMainKeyboard() {
-        guard isMainKeyboardObserving else { return }
-        isMainKeyboardObserving = false
-        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-    }
-
-    @objc private func onMainKeyboardWillChangeFrame(_ n: Notification) {
-        // Chat overlay açıksa onun handler’ı çalışsın; main bar’ı burada oynatma
-        if isChatOverlayOpen { return }
-
-        guard let topVC = topMostViewController(),
-              let bottom = mainBarBottomConstraint
-        else { return }
-
-        let userInfo = n.userInfo ?? [:]
-        let duration = (userInfo[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
-        let curveRaw = (userInfo[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue ?? 7
-        let options = UIView.AnimationOptions(rawValue: UInt(curveRaw << 16))
-
-        let endFrameScreen = (userInfo[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
-        let endFrame = topVC.view.convert(endFrameScreen, from: nil)
-
-        let overlap = max(0, topVC.view.bounds.maxY - endFrame.minY)
-        let safeBottom = topVC.view.safeAreaInsets.bottom
-
-        // container default bottom = -14 idi
-        let base: CGFloat = 14
-        let lift = max(0, overlap - safeBottom)
-
-        // bottom constant: -base - lift
-        bottom.constant = -(base + lift)
-
-        // ✅ Visibility rule:
-        // keyboard açık => send görünür, chat button invisible
-        let keyboardVisible = overlap > 0.5
-        setMainBarKeyboardMode(keyboardVisible)
-
-        UIView.animate(withDuration: duration, delay: 0, options: options, animations: {
-            topVC.view.layoutIfNeeded()
-        })
-    }
 
     private func setMainBarKeyboardMode(_ keyboardVisible: Bool) {
 
@@ -1740,7 +1688,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.setMainBarKeyboardMode(false)
-            self.mainBarBottomConstraint?.constant = -14
             self.chatBarContainer?.superview?.layoutIfNeeded()
         }
     }
