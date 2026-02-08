@@ -410,6 +410,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         speechManager.autoStartListeningIfPermitted()
 
         loadAvatar("yuna_c2") // default avatar
+        
+        startObservingMainKeyboardIfNeeded()
     }
 
     func hideUnity() {
@@ -426,15 +428,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         chatBarContainer?.removeFromSuperview()
         chatBarContainer = nil
         micButton = nil
-        resetButton = nil
+        
         askPillView = nil
         askTextView = nil
         askSendButton = nil
         chatOpenButton = nil
 
+        resetButton?.removeFromSuperview()
+        resetButton = nil
         closeButtonContainer?.removeFromSuperview()
         closeButtonContainer = nil
         closeButton = nil
+        
+        
 
         window.rootViewController = hostRootVC
         window.makeKeyAndVisible()
@@ -612,14 +618,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         reset.clipsToBounds = true
         reset.addTarget(self, action: #selector(newChatTapped), for: .touchUpInside)
 
-        container.superview?.addSubview(reset)
-        container.superview?.bringSubviewToFront(reset)
-        
+        container.addSubview(reset)
+
         NSLayoutConstraint.activate([
-            reset.topAnchor.constraint(equalTo: container.bottomAnchor, constant: 10),
+            reset.topAnchor.constraint(equalTo: button.bottomAnchor, constant: 10),
             reset.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             reset.widthAnchor.constraint(equalToConstant: 44),
             reset.heightAnchor.constraint(equalToConstant: 44),
+
+            // ✅ container'ı 44 yerine 44+10+44 yap
+            container.heightAnchor.constraint(equalToConstant: 98),
         ])
         
 
@@ -1610,8 +1618,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     @objc private func chatOverlayCloseTapped() {
         closeChatOverlayIfOpen(animated: true)
     }
-
     func textViewDidBeginEditing(_ textView: UITextView) {
+        // ✅ MAIN ASK: keyboard event gelmese bile UI'yi keyboard moduna al
+        if textView === askTextView {
+            setMainBarKeyboardMode(true)
+            return
+        }
+
+        // mevcut chat overlay highlight
         UIView.animate(withDuration: 0.15) {
             self.chatInputBar?.backgroundColor = UIColor.black.withAlphaComponent(0.24)
             self.chatInputPillView?.backgroundColor = UIColor.white.withAlphaComponent(0.14)
@@ -1620,6 +1634,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
+        // ✅ MAIN ASK: editing bitti -> geri dön
+        if textView === askTextView {
+            setMainBarKeyboardMode(false)
+            return
+        }
+
         UIView.animate(withDuration: 0.15) {
             self.chatInputBar?.backgroundColor = UIColor.black.withAlphaComponent(0.18)
             self.chatInputPillView?.backgroundColor = UIColor.white.withAlphaComponent(0.10)
@@ -1659,6 +1679,13 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             })
         } else {
             cleanup()
+        }
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.setMainBarKeyboardMode(false)
+            self.mainBarBottomConstraint?.constant = -14
+            self.chatBarContainer?.superview?.layoutIfNeeded()
         }
     }
 
