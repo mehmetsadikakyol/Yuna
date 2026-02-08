@@ -866,13 +866,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         unityVC.view.addSubview(container)
         unityVC.view.bringSubviewToFront(container)
         
-        let bottom = container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14)
-        self.mainBarBottomConstraint = bottom
+        if #available(iOS 15.0, *) {
+            let bottom = container.bottomAnchor.constraint(equalTo: unityVC.view.keyboardLayoutGuide.topAnchor, constant: -14)
+            self.mainBarBottomConstraint = bottom
+            bottom.isActive = true
+        } else {
+            let bottom = container.bottomAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.bottomAnchor, constant: -14)
+            self.mainBarBottomConstraint = bottom
+            bottom.isActive = true
+        }
 
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             container.trailingAnchor.constraint(equalTo: unityVC.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            bottom,
             container.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
 
             mic.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
