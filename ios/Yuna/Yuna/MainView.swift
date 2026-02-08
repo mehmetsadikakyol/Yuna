@@ -240,7 +240,7 @@ struct MainView: View {
             SettingsView().environmentObject(appState)
         }
         .fullScreenCover(isPresented: $showConfigure) {
-            AvatarConfigureView(avatarId: 0, numberOfAvatars: 2)
+            AvatarConfigureView(avatarId: AvatarConfigRepo.shared.getSelectedAvatarId(), numberOfAvatars: 2)
                 .environmentObject(appState)
         }
     }
@@ -253,6 +253,7 @@ struct MainView: View {
     private func prevAvatar() {
         let all = YunaAvatar.allCases
         avatarIndex = (avatarIndex - 1 + all.count) % all.count
+        UnityBridge.shared.setActiveAvatarId(avatarIndex)
         settings.avatar = currentAvatar
         YunaIdentity.setSettings(settings)
     }
@@ -260,6 +261,7 @@ struct MainView: View {
     private func nextAvatar() {
         let all = YunaAvatar.allCases
         avatarIndex = (avatarIndex + 1) % all.count
+        UnityBridge.shared.setActiveAvatarId(avatarIndex)
         settings.avatar = currentAvatar
         YunaIdentity.setSettings(settings)
     }

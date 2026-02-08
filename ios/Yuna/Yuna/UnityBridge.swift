@@ -2410,11 +2410,15 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             "Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd",
             forHTTPHeaderField: "Authorization"
         )
-
+        var gender = "female"
+        if (activeAvatarId == 1)
+        {
+            gender = "male"
+        }
         let cfg = activeAvatarConfig.persona
         var persona: [String: Any] = [
             "assistantName": activeAvatarConfig.assistantName,
-            "gender": "female"
+            "assistantGender": gender
         ]
         for (k, v) in cfg.asPayload() {
             persona[k] = v
@@ -2643,10 +2647,15 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             forHTTPHeaderField: "Authorization"
         )
 
+        var gender = "female"
+        if (activeAvatarId == 1)
+        {
+            gender = "male"
+        }
         let cfg = activeAvatarConfig.persona
         var persona: [String: Any] = [
             "assistantName": activeAvatarConfig.assistantName,
-            "gender": "female"
+            "assistantGender": gender
         ]
         for (k, v) in cfg.asPayload() {
             persona[k] = v

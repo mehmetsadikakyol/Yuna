@@ -133,8 +133,6 @@ struct AvatarConfigureView: View {
         }
         .onAppear {
             repo.bootstrap(numberOfAvatars: numberOfAvatars)
-
-            let avatarId = AvatarConfigRepo.shared.getSelectedAvatarId()
             draft = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
             costumeIndex =  draft.costume
         }
