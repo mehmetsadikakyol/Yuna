@@ -6,13 +6,13 @@ struct AvatarConfig: Codable, Equatable {
     var assistantName: String
     var answerLanguage: YunaLanguage
     var persona: YunaPersonaConfig
-    var costume: YunaCostume   // Unity tarafında kullanacaksın; backend'e gitmez
+    var costume: Int   // Unity tarafında kullanacaksın; backend'e gitmez
 
     static let `default` = AvatarConfig(
         assistantName: "Yuna",
         answerLanguage: .tr,    // sende hangi case varsa ona göre değiştir
         persona: .default,
-        costume: .defaultOutfit     // sende hangi case varsa ona göre değiştir
+        costume: 0     // sende hangi case varsa ona göre değiştir
     )
 }
 

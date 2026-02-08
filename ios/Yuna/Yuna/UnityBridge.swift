@@ -416,7 +416,29 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         // ✅ STT always-on (unless user muted)
      
-        loadAvatar("yuna_c2") // default avatar
+        let avatarId = AvatarConfigRepo.shared.getSelectedAvatarId()
+        let avatarConf = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
+        
+        if (avatarId == 0) // inori
+        {
+            if (avatarConf.costume == 0)
+            {
+                loadAvatar("yuna_c1")
+            }
+            else {
+                loadAvatar("yuna_c2")
+            }
+        }
+        else{
+            if (avatarConf.costume == 0)
+            {
+                loadAvatar("kevin_c1")
+            }
+            else {
+                loadAvatar("kevin_c2")
+            }
+        }
+        
         
     
     }
@@ -695,9 +717,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.text = "Loading"
+        label.text = NSLocalizedString("Loading", comment: "")
         label.textColor = .white
-        label.font = .systemFont(ofSize: 18, weight: .semibold)
+        label.font = .systemFont(ofSize: 24, weight: .semibold)
         label.textAlignment = .center
         center.addSubview(label)
 
@@ -720,8 +742,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
             iconBox.centerXAnchor.constraint(equalTo: center.centerXAnchor),
             iconBox.topAnchor.constraint(equalTo: center.topAnchor),
-            iconBox.widthAnchor.constraint(equalToConstant: 120),
-            iconBox.heightAnchor.constraint(equalToConstant: 120),
+            iconBox.widthAnchor.constraint(equalToConstant: 90),
+            iconBox.heightAnchor.constraint(equalToConstant: 90),
 
             inIV.leadingAnchor.constraint(equalTo: iconBox.leadingAnchor),
             inIV.trailingAnchor.constraint(equalTo: iconBox.trailingAnchor),
@@ -976,8 +998,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         // 3) Ask Anything pill (NEW)
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.backgroundColor = UIColor.white.withAlphaComponent(0.2)
-        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.32).cgColor
+        pill.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
         pill.layer.borderWidth = 0.5
         pill.layer.cornerRadius = 18
         pill.clipsToBounds = true

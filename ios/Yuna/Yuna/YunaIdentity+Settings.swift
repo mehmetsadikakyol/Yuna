@@ -41,7 +41,7 @@ extension YunaIdentity {
         setSettings(s)
     }
 
-    static func setCostume(_ costume: YunaCostume) {
+    static func setCostume(_ costume: Int) {
         var s = getSettings()
         s.costume = costume
         setSettings(s)

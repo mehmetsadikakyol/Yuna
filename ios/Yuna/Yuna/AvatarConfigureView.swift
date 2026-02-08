@@ -47,7 +47,7 @@ struct AvatarConfigureView: View {
                         card {
                             sectionTitle("Costume")
                             selectorRow(
-                                title: currentCostume.displayName,
+                                title: String(currentCostume),
                                 onPrev: { prevCostume() },
                                 onNext: { nextCostume() }
                             )
@@ -136,26 +136,25 @@ struct AvatarConfigureView: View {
 
             let avatarId = AvatarConfigRepo.shared.getSelectedAvatarId()
             draft = AvatarConfigRepo.shared.getConfig(avatarId: avatarId, numberOfAvatars: 2)
-            costumeIndex = YunaCostume.allCases.firstIndex(of: draft.costume) ?? 0
+            costumeIndex =  draft.costume
         }
         .statusBarHidden(true)
     }
 
     // MARK: - Helpers
 
-    private var currentCostume: YunaCostume {
-        let all = YunaCostume.allCases
-        return all[max(0, min(costumeIndex, all.count - 1))]
+    private var currentCostume: Int {
+        return costumeIndex
     }
 
     private func prevCostume() {
-        let all = YunaCostume.allCases
-        costumeIndex = (costumeIndex - 1 + all.count) % all.count
+        let all = 2
+        costumeIndex = (costumeIndex - 1 + all) % all
     }
 
     private func nextCostume() {
-        let all = YunaCostume.allCases
-        costumeIndex = (costumeIndex + 1) % all.count
+        let all = 2
+        costumeIndex = (costumeIndex + 1) % all
     }
 
     @ViewBuilder

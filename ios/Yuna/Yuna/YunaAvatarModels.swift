@@ -23,19 +23,6 @@ enum YunaAvatar: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-enum YunaCostume: String, CaseIterable, Codable, Identifiable {
-    case defaultOutfit
-    case hoodie
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .defaultOutfit: return "Default"
-        case .hoodie: return "Hoodie"
-        }
-    }
-}
 
 
 /// Cevap dili (UI dilinden ayrı)
@@ -65,7 +52,7 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
 
 struct YunaUserSettings: Codable, Equatable {
     var avatar: YunaAvatar
-    var costume: YunaCostume
+    var costume: Int
 
     var answerLanguage: YunaLanguage
 
@@ -75,7 +62,7 @@ struct YunaUserSettings: Codable, Equatable {
 
     static let `default` = YunaUserSettings(
         avatar: .yunaClassic,
-        costume: .defaultOutfit,
+        costume: 0,
         answerLanguage: .auto,
         assistantName: "Yuna",
         persona: .default
