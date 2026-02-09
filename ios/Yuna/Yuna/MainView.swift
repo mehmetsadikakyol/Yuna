@@ -14,18 +14,18 @@ struct MainView: View {
         ZStack {
             ModernBackground()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
 
                 topBar
-                    .padding(.top, 10)
-                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                    .padding(.horizontal, 18)
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
 
                 languageCard
                     .padding(.horizontal, 16)
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 10)
 
                 avatarCard
                     .padding(.horizontal, 16)
@@ -34,11 +34,11 @@ struct MainView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: 14)
 
                 startButton
 
-                Spacer(minLength: 10)
+                Spacer(minLength: 12)
             }
 
             if showProToast {
@@ -73,11 +73,11 @@ struct MainView: View {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial.opacity(0.25))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(width: 46, height: 46)
+                    .background(.ultraThinMaterial.opacity(0.24))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
             }
@@ -108,8 +108,8 @@ struct MainView: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
+                .padding(.horizontal, 16)
+                .frame(height: 46)
                 .background(
                     LinearGradient(
                         colors: [
@@ -120,12 +120,12 @@ struct MainView: View {
                         endPoint: .trailing
                     )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(Color.white.opacity(0.12), lineWidth: 1)
                 )
-                .shadow(color: Color.black.opacity(0.25), radius: 10, x: 0, y: 6)
+                .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 6)
             }
         }
     }
@@ -136,16 +136,16 @@ struct MainView: View {
                 HStack {
                     Text("Language")
                         .foregroundColor(.white)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
 
                     Spacer()
 
                     Image(systemName: "waveform")
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(.white.opacity(0.65))
                         .font(.system(size: 14, weight: .semibold))
                 }
 
-                HStack(spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Speech & voice")
                             .foregroundColor(.white.opacity(0.85))
@@ -157,7 +157,7 @@ struct MainView: View {
                             .lineLimit(2)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     Picker("", selection: $settings.answerLanguage) {
                         ForEach(YunaLanguage.allCases) { l in
@@ -166,19 +166,18 @@ struct MainView: View {
                     }
                     .pickerStyle(.menu)
                     .tint(.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
                     .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
                 }
             }
         }
         .onChange(of: settings.answerLanguage) { _ in
-            // ✅ aynı davranış
             YunaIdentity.clearConversationId()
             YunaIdentity.setSettings(settings)
         }
@@ -190,7 +189,7 @@ struct MainView: View {
                 HStack {
                     Text("Choose your avatar")
                         .foregroundColor(.white)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
                     Spacer()
                 }
 
@@ -204,26 +203,28 @@ struct MainView: View {
 
                     VStack(spacing: 10) {
                         avatarImage(for: currentAvatar)
-                            .frame(height: 180)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .frame(height: 170) // ⬅️ minör: biraz daha dengeli
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
                                     .stroke(Color.white.opacity(0.08), lineWidth: 1)
                             )
 
-                        Text(AvatarConfigRepo.shared
-                            .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
-                            .assistantName
+                        Text(
+                            AvatarConfigRepo.shared
+                                .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
+                                .assistantName
                         )
                         .foregroundColor(.white.opacity(0.92))
                         .font(.system(size: 14, weight: .semibold))
 
                         avatarControls
+                            .padding(.top, 2)
                     }
                     .padding(.vertical, 14)
                     .padding(.horizontal, 14)
                 }
-                .frame(height: 260)
+                .frame(height: 258) // ⬅️ minör: overall card yüksekliği
             }
         }
     }
@@ -238,14 +239,13 @@ struct MainView: View {
                     .font(.system(size: 16, weight: .bold))
                     .frame(width: 46, height: 46)
                     .background(.ultraThinMaterial.opacity(0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
             }
 
-            // küçük sayfa noktaları (sadece UI, logic yok)
             HStack(spacing: 6) {
                 ForEach(0..<YunaAvatar.allCases.count, id: \.self) { i in
                     Circle()
@@ -264,9 +264,9 @@ struct MainView: View {
                     .font(.system(size: 16, weight: .bold))
                     .frame(width: 46, height: 46)
                     .background(.ultraThinMaterial.opacity(0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
             }
@@ -290,10 +290,10 @@ struct MainView: View {
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.45))
             }
             .padding(.horizontal, 14)
-            .frame(height: 54)
+            .frame(height: 56) // ⬅️ minör: SS’e yakın
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
@@ -305,7 +305,6 @@ struct MainView: View {
 
     private var startButton: some View {
         Button {
-            // ✅ aynı davranış
             settings.avatar = currentAvatar
             YunaIdentity.setSettings(settings)
 
@@ -315,7 +314,7 @@ struct MainView: View {
             Text("Start")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.black)
-                .frame(width: 240, height: 58)
+                .frame(width: 270, height: 60) // ⬅️ minör: daha “CTA” gibi
                 .background(
                     LinearGradient(
                         colors: [.SellColor1, .SellColor2, .SellColor3],
@@ -323,7 +322,7 @@ struct MainView: View {
                         endPoint: .trailing
                     )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: Color.black.opacity(0.30), radius: 14, x: 0, y: 10)
         }
     }
@@ -389,7 +388,6 @@ struct MainView: View {
                 .resizable()
                 .scaledToFit()
         } else {
-            // asset yoksa boş kalmasın (opsiyonel, fonksiyon bozmaz)
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(0.06))
                 .overlay(
@@ -408,7 +406,6 @@ private struct ModernBackground: View {
         ZStack {
             Color.appBackgroundColor.ignoresSafeArea()
 
-            // subtle gradients / blobs (modern look)
             RadialGradient(
                 colors: [
                     Color.white.opacity(0.10),
