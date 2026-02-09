@@ -22,19 +22,28 @@ struct SettingsView: View {
     /// Paylaşılacak link (App Store linkini sonra koyarsın)
     private let shareURL = URL(string: "https://apps.apple.com/app/id6757748187")!
 
+    private let sideInset: CGFloat = 16
+
     var body: some View {
         ZStack {
-            background
+            ModernBackground()
 
-            VStack(spacing: 0) {
+            VStack(spacing: 14) {
+
                 topBar
-                header
-                listSection
+                    .padding(.horizontal, sideInset)
+                    .padding(.top, 12)
+
+                headerCard
+                    .padding(.horizontal, sideInset)
+
+                listCard
+                    .padding(.horizontal, sideInset)
 
                 Spacer(minLength: 0)
 
                 versionText
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 36)
             }
         }
         .statusBarHidden(true)
@@ -70,111 +79,123 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Background
-    private var background: some View {
-        Color.appBackgroundColor
-            .ignoresSafeArea()
-    }
-
     // MARK: - Top Bar (Back + Title)
     private var topBar: some View {
-        ZStack {
-            Text("Settings")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(.white.opacity(0.9))
-
-            HStack {
-                Button {
-                    dismiss()
-                } label: {
+        HStack(spacing: 12) {
+            Button { dismiss() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .bold))
                     Text("Back")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white.opacity(0.9))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(
-                            Capsule()
-                                .fill(Color.white.opacity(0.08))
-                                .overlay(
-                                    Capsule()
-                                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                                )
-                        )
+                        .font(.system(size: 15, weight: .semibold))
                 }
-
-                Spacer()
+                .foregroundColor(.white)
+                .frame(height: 44)
+                .padding(.horizontal, 14)
+                .background(.ultraThinMaterial.opacity(0.24))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
             }
-            .padding(.horizontal, 18)
+
+            Spacer()
+
+            Text("Settings")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(.white)
+
+            Spacer()
+
+            // title centering
+            Color.clear.frame(width: 80, height: 44)
         }
-        .padding(.top, 14)
-        .padding(.bottom, 14)
     }
 
     // MARK: - Header (Icon + App Name + PRO)
-    private var header: some View {
-        ZStack(alignment: .trailing) {
+    private var headerCard: some View {
+        ModernCard {
             HStack(spacing: 14) {
                 Image("appIconColored")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    )
 
-                Text("Yuna")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundColor(.white.opacity(0.95))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Yuna")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundColor(.white.opacity(0.95))
+
+                    Text("Settings & support")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.55))
+                }
 
                 Spacer()
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 18)
 
-            if showProBadge {
-                ProBadge()
-                    .padding(.trailing, 30)
-                    .padding(.top, 4)
+                if showProBadge {
+                    ProBadge()
+                }
             }
+            .padding(.vertical, 2)
         }
     }
 
-    // MARK: - Rows
-    private var listSection: some View {
-        VStack(spacing: 14) {
-            SettingsRow(title: "Rate & Review") {
-                requestReview()
-            }
+    // MARK: - List Card
+    private var listCard: some View {
+        ModernCard {
+            VStack(spacing: 0) {
+                SettingsRowModern(title: "Rate & Review", icon: "star.fill", tint: .yellow) {
+                    requestReview()
+                }
 
-            SettingsRow(title: "Share App") {
-                showShareSheet = true
-            }
+                DividerLine()
 
-            SettingsRow(title: "Contact Us") {
-                openMail()
-            }
+                SettingsRowModern(title: "Share App", icon: "square.and.arrow.up", tint: .white.opacity(0.9)) {
+                    showShareSheet = true
+                }
 
-            SettingsRow(title: "Terms of Use") {
-                UIApplication.shared.open(termsURL)
-            }
+                DividerLine()
 
-            SettingsRow(title: "Privacy Policy") {
-                UIApplication.shared.open(privacyURL)
-            }
+                SettingsRowModern(title: "Contact Us", icon: "envelope.fill", tint: .white.opacity(0.9)) {
+                    openMail()
+                }
 
-            // ✅ Danger Zone (Forget Me)
-            DangerRow(title: "Forget Me") {
-                showForgetConfirm1 = true
+                DividerLine()
+
+                SettingsRowModern(title: "Terms of Use", icon: "doc.text.fill", tint: .white.opacity(0.9)) {
+                    UIApplication.shared.open(termsURL)
+                }
+
+                DividerLine()
+
+                SettingsRowModern(title: "Privacy Policy", icon: "hand.raised.fill", tint: .white.opacity(0.9)) {
+                    UIApplication.shared.open(privacyURL)
+                }
+
+                // spacing before danger
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(height: 10)
+
+                DangerRowModern(title: "Forget Me") {
+                    showForgetConfirm1 = true
+                }
             }
-            .padding(.top, 6)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 18)
     }
 
     // MARK: - Version
     private var versionText: some View {
         Text(appVersionText)
             .font(.system(size: 14, weight: .regular))
-            .foregroundColor(.white.opacity(0.75))
+            .foregroundColor(.white.opacity(0.70))
     }
 
     private var appVersionText: String {
@@ -206,86 +227,106 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - Row Component
-private struct SettingsRow: View {
+// MARK: - Modern Row
+private struct SettingsRowModern: View {
     let title: String
+    let icon: String
+    let tint: Color
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                        )
+                    Image(systemName: icon)
+                        .foregroundColor(tint)
+                        .font(.system(size: 14, weight: .bold))
+                }
+                .frame(width: 40, height: 40)
+
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white.opacity(0.92))
 
                 Spacer()
 
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.55))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 22)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.black.opacity(0.18))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-            )
+            .padding(.horizontal, 14)
+            .frame(height: 64)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Danger Row (Forget Me)
-private struct DangerRow: View {
+// MARK: - Danger Row
+private struct DangerRowModern: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.red.opacity(0.12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.red.opacity(0.22), lineWidth: 1)
+                        )
+                    Image(systemName: "trash")
+                        .foregroundColor(.red.opacity(0.90))
+                        .font(.system(size: 14, weight: .bold))
+                }
+                .frame(width: 40, height: 40)
+
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.red.opacity(0.92))
 
                 Spacer()
-
-                Image(systemName: "trash")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.red.opacity(0.9))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 22)
+            .padding(.horizontal, 14)
+            .frame(height: 66)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.black.opacity(0.18))
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.red.opacity(0.06))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.red.opacity(0.22), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.red.opacity(0.18), lineWidth: 1)
                     )
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, 2)
+        .padding(.bottom, 2)
     }
 }
 
-// MARK: - PRO Badge
+// MARK: - PRO Badge (same vibe)
 private struct ProBadge: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "crown.fill")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundColor(.white)
 
             Text("PRO")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundColor(.white)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .frame(height: 44)
         .background(
             LinearGradient(
                 colors: [
@@ -296,7 +337,65 @@ private struct ProBadge: View {
                 endPoint: .trailing
             )
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.25), radius: 10, x: 0, y: 6)
+    }
+}
+
+// MARK: - Divider
+private struct DividerLine: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 1)
+            .padding(.horizontal, 14)
+    }
+}
+
+// MARK: - Shared modern background + card (same style family)
+private struct ModernBackground: View {
+    var body: some View {
+        ZStack {
+            Color.appBackgroundColor.ignoresSafeArea()
+
+            RadialGradient(
+                colors: [Color.white.opacity(0.10), Color.clear],
+                center: .topTrailing,
+                startRadius: 40,
+                endRadius: 340
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [Color.white.opacity(0.06), Color.clear],
+                center: .bottomLeading,
+                startRadius: 40,
+                endRadius: 360
+            )
+            .ignoresSafeArea()
+        }
+    }
+}
+
+private struct ModernCard<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .padding(16)
+        .background(.ultraThinMaterial.opacity(0.18))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 12)
     }
 }
 
