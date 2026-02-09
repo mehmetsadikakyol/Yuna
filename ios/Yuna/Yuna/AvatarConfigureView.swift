@@ -51,10 +51,6 @@ struct AvatarConfigureView: View {
                                 onPrev: { prevCostume() },
                                 onNext: { nextCostume() }
                             )
-                            Text("Costume is applied in Unity (not sent to backend).")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.white.opacity(0.6))
-                                .padding(.top, 6)
                         }
 
                         // Name
@@ -117,9 +113,11 @@ struct AvatarConfigureView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 54)
                             .background(
-                                LinearGradient(colors: [.yellow, .orange, .pink],
-                                               startPoint: .leading,
-                                               endPoint: .trailing)
+                                LinearGradient(
+                                    colors: [.SellColor1, .SellColor2, .SellColor3],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
                             .cornerRadius(18)
                             .padding(.horizontal, 16)
