@@ -145,7 +145,6 @@ struct AvatarConfigureView: View {
 
             Spacer()
 
-            // balance spacing (keeps title centered)
             Color.clear.frame(width: 46, height: 46)
         }
     }
@@ -161,12 +160,12 @@ struct AvatarConfigureView: View {
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
 
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Button { prevCostume() } label: {
                     Image(systemName: "chevron.left")
                         .foregroundColor(.white)
                         .font(.system(size: 16, weight: .bold))
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .background(.ultraThinMaterial.opacity(0.20))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
@@ -175,9 +174,8 @@ struct AvatarConfigureView: View {
                         )
                 }
 
-                Spacer()
+                Spacer(minLength: 6)
 
-                // ✅ Costume image (asset names are placeholders; you will add them)
                 costumeImage(costumeIndex: currentCostume)
                     .frame(width: 92, height: 92)
                     .background(Color.white.opacity(0.06))
@@ -187,12 +185,11 @@ struct AvatarConfigureView: View {
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
 
-                VStack(alignment: .center, spacing: 4) {
+                VStack(spacing: 6) {
                     Text("Costume \(currentCostume + 1)")
                         .foregroundColor(.white.opacity(0.92))
                         .font(.system(size: 14, weight: .semibold))
 
-                    // minik indicator
                     HStack(spacing: 6) {
                         ForEach(0..<costumeCount, id: \.self) { i in
                             Circle()
@@ -203,14 +200,17 @@ struct AvatarConfigureView: View {
                         }
                     }
                 }
+                // ✅ Minör hizalama: metin/dot grubu görsele göre daha “ortada”
+                .frame(minWidth: 92)
+                .offset(y: -1)
 
-                Spacer()
+                Spacer(minLength: 6)
 
                 Button { nextCostume() } label: {
                     Image(systemName: "chevron.right")
                         .foregroundColor(.white)
                         .font(.system(size: 16, weight: .bold))
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .background(.ultraThinMaterial.opacity(0.20))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
@@ -227,9 +227,6 @@ struct AvatarConfigureView: View {
 
     @ViewBuilder
     private func costumeImage(costumeIndex: Int) -> some View {
-        // ✅ Asset naming convention (you will add these):
-        // avatar_<avatarId>_costume_<costumeIndex>
-        // Example: avatar_0_costume_0, avatar_0_costume_1 ...
         let name = "avatar_\(avatarId)_costume_\(costumeIndex)"
 
         if UIImage(named: name) != nil {
@@ -238,7 +235,6 @@ struct AvatarConfigureView: View {
                 .scaledToFit()
                 .padding(10)
         } else {
-            // placeholder (won't break anything if assets not added yet)
             Image(systemName: "tshirt.fill")
                 .foregroundColor(.white.opacity(0.35))
                 .font(.system(size: 28, weight: .semibold))
@@ -296,7 +292,7 @@ struct AvatarConfigureView: View {
     }
 }
 
-// MARK: - Generic picker row (same functionality, updated visuals)
+// MARK: - Generic picker row
 
 private struct PickerRow<T: Hashable, Content: View>: View {
     let title: String
@@ -327,7 +323,7 @@ private struct PickerRow<T: Hashable, Content: View>: View {
     }
 }
 
-// MARK: - Small divider line
+// MARK: - Divider
 
 private struct DividerLine: View {
     var body: some View {
@@ -338,7 +334,7 @@ private struct DividerLine: View {
     }
 }
 
-// MARK: - Shared modern background + card (same style as MainView)
+// MARK: - Shared modern background + card
 
 private struct ModernBackground: View {
     var body: some View {
