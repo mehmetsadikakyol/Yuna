@@ -9,6 +9,8 @@ struct MainView: View {
 
     @State private var settings: YunaUserSettings = YunaIdentity.getSettings()
     @State private var avatarIndex: Int = 0
+    
+    @State private var avatarName: String = ""
 
     var body: some View {
         ZStack {
@@ -54,7 +56,9 @@ struct MainView: View {
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView().environmentObject(appState)
         }
-        .fullScreenCover(isPresented: $showConfigure) {
+        .fullScreenCover(isPresented: $showConfigure, onDismiss: {
+            refreshAvatarName()
+        }) {
             AvatarConfigureView(
                 avatarId: AvatarConfigRepo.shared.getSelectedAvatarId(),
                 numberOfAvatars: 2
@@ -182,6 +186,12 @@ struct MainView: View {
             YunaIdentity.setSettings(settings)
         }
     }
+    
+    private func refreshAvatarName() {
+        avatarName = AvatarConfigRepo.shared
+            .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
+            .assistantName
+    }
 
     private var avatarCard: some View {
         ModernCard {
@@ -210,13 +220,11 @@ struct MainView: View {
                                     .stroke(Color.white.opacity(0.08), lineWidth: 1)
                             )
 
-                        Text(
-                            AvatarConfigRepo.shared
-                                .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
-                                .assistantName
-                        )
-                        .foregroundColor(.white.opacity(0.92))
-                        .font(.system(size: 14, weight: .semibold))
+                        Text(avatarName)
+                            .foregroundColor(.white.opacity(0.92))
+                            .font(.system(size: 14, weight: .semibold)).onAppear {
+                                refreshAvatarName()
+                            }
 
                         avatarControls
                             .padding(.top, 2)
@@ -371,6 +379,7 @@ struct MainView: View {
         UnityBridge.shared.setActiveAvatarId(avatarIndex)
         settings.avatar = currentAvatar
         YunaIdentity.setSettings(settings)
+        refreshAvatarName()
     }
 
     private func nextAvatar() {
@@ -379,6 +388,7 @@ struct MainView: View {
         UnityBridge.shared.setActiveAvatarId(avatarIndex)
         settings.avatar = currentAvatar
         YunaIdentity.setSettings(settings)
+        refreshAvatarName()
     }
 
     @ViewBuilder
