@@ -61,11 +61,14 @@ struct SearchVideoResponse: Codable {
 }
 
 func speakInUnity(from decoded: YunaResponse) {
+    let userId = YunaIdentity.getOrCreateUserId()
+
     let payload: [String: Any] = [
         "text": decoded.text,
         "emotion": decoded.emotion,
         "speed": decoded.speed,
-        "action": decoded.action
+        "action": decoded.action,
+        "userId": userId              // ✅ NEW
     ]
 
     guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),

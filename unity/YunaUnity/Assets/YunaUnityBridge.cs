@@ -43,7 +43,6 @@ public class YunaUnityBridge : MonoBehaviour
     
     public void SpeakFromiOS(string json)
     {
-
         var data = JsonUtility.FromJson<SpeakPayload>(json);
         if (data == null)
         {
@@ -57,7 +56,12 @@ public class YunaUnityBridge : MonoBehaviour
             return;
         }
 
-
+        // ✅ Debug: iOS’tan userId geliyor mu?
+        if (string.IsNullOrWhiteSpace(data.userId))
+        {
+            Debug.LogError("[YunaUnityBridge] ❌ userId EMPTY in SpeakFromiOS payload! json=" + json);
+            return; // (istersen return etme, ama backend 400 alırsın)
+        }
 
         if (faceAnimator)
         {
@@ -68,7 +72,8 @@ public class YunaUnityBridge : MonoBehaviour
             Debug.LogError("[YunaTTS] faceAnimator is NULL");
         }
 
-        tts.Speak(data.text, data.action, data.emotion, data.speed);
+        // ✅ userId’yi TTS’ye geçir
+        tts.Speak(data.text, data.action, data.emotion, data.speed, data.userId);
     }
 
     [System.Serializable]
@@ -78,5 +83,7 @@ public class YunaUnityBridge : MonoBehaviour
         public string emotion;
         public float speed;
         public string action;
+
+        public string userId; // ✅ NEW
     }
 }

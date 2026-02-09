@@ -20,6 +20,7 @@ import {
   DeleteCommand,
 } from "@aws-sdk/lib-dynamodb";
 
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || "";
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
@@ -40,6 +41,8 @@ const T_MEM   = process.env.DDB_TABLE_USER_MEMORY || "yuna_user_memory";
 // ---- Extra tables (memorywrite) ----
 const T_MEM_EVENTS = process.env.DDB_TABLE_MEMORY_EVENTS || "yuna_memory_events"; // PK user_id, SK event_id
 const T_RATE = process.env.DDB_TABLE_RATE_LIMITS || "yuna_memory_rate";          // PK user_id, SK bucket (Number)
+
+const T_USAGE = process.env.DDB_TABLE_USAGE_DAILY || "yuna_usage_daily";
 
 // ---- Memorywrite rate limit ----
 const MEMWRITE_PER_MIN = Number.isFinite(Number(process.env.MEMWRITE_PER_MIN)) ? Number(process.env.MEMWRITE_PER_MIN) : 20;
@@ -183,11 +186,37 @@ app.post("/chat", async (req, res) => {
 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
+    
+    const now = Date.now();
+    const day = dayKeyUTC(now);
+
+    const plan = await getUserPlan(userId);
+
+    let usage;
+    try {
+      usage = await chargeUsageDaily({
+        userId,
+        plan,
+        day,
+        addVoice: 0,
+        addText: 1
+      });
+    } catch (e) {
+      return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+    }
+
+    if (!usage.ok) {
+      return res.status(429).json({
+        error: "TEXT_LIMIT_REACHED",
+        plan,
+        day
+      });
+    }
+    
 
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
   if (!conversationId) conversationId = makeConversationId(userId);
 
-  const now = Date.now();
 
   // 1) USERS upsert (write)
   // users: PK user_id
@@ -835,6 +864,9 @@ app.post("/tts-elevenlabs", async (req, res) => {
   if (!ELEVENLABS_API_KEY) {
     return res.status(500).json({ error: "Missing ELEVENLABS_API_KEY env var" });
   }
+    
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
 
   const voiceId = input.voiceId;
   const modelId =
@@ -849,6 +881,35 @@ app.post("/tts-elevenlabs", async (req, res) => {
   const text = input.text.trim();
   const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
   const speed = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+    
+    const now = Date.now();
+    const day = dayKeyUTC(now);
+    const plan = await getUserPlan(userId);
+
+    const chars = text.length; // system credit = character count
+
+    let usage;
+    try {
+      usage = await chargeUsageDaily({
+        userId,
+        plan,
+        day,
+        addVoice: chars,
+        addText: 0
+      });
+    } catch (e) {
+      return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+    }
+
+    if (!usage.ok) {
+      return res.status(402).json({
+        error: "VOICE_LIMIT_REACHED",
+        plan,
+        day
+      });
+    }
+    
+    
 
   const stability = emotionToStability(emotion);
 
@@ -2465,4 +2526,120 @@ function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPerSample 
   header.writeUInt32LE(dataSize, 40);
 
   return Buffer.concat([header, pcmBuffer]);
+}
+
+function dayKeyUTC(nowMs) {
+  return new Date(nowMs).toISOString().slice(0, 10); // "YYYY-MM-DD"
+}
+
+function ttlSecondsFromNow(days) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  return nowSec + days * 86400;
+}
+
+async function getUserPlan(userId) {
+  try {
+    const r = await doc.send(new GetCommand({
+      TableName: T_USERS,
+      Key: { user_id: userId }
+    }));
+    const p = String(r?.Item?.plan || "free").toLowerCase();
+    return (p === "plus" || p === "pro") ? p : "free";
+  } catch {
+    return "free";
+  }
+}
+
+function planLimits(plan) {
+  switch (plan) {
+    case "pro":
+      return { voiceLimit: 11000, textLimit: 150 };
+    case "plus":
+      return { voiceLimit: 5000, textLimit: 75 };
+    case "free":
+    default:
+      return { voiceLimit: 500, textLimit: 20 };
+  }
+}
+
+async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
+  const { voiceLimit, textLimit } = planLimits(plan);
+
+  const now = Date.now();
+  const ttl = ttlSecondsFromNow(60); // epoch seconds (senin helper)
+
+  const dv = Number(addVoice) || 0;
+  const dt = Number(addText) || 0;
+
+  // Guard: negatif increment istemiyoruz
+  if (dv < 0 || dt < 0) {
+    throw new Error("Invalid usage increment (negative).");
+  }
+
+  // Guard: tek request, plan limitinin üstünde ise direkt fail
+  // (Bu, ConditionExpression'ı daha güvenli yapar; ilk kullanımda bile limit aşımı olmaz)
+  if (dv > voiceLimit || dt > textLimit) {
+    return { ok: false, code: "LIMIT_REACHED", voiceLimit, textLimit };
+  }
+
+  // DynamoDB ConditionExpression içinde if_not_exists() kullanılamadığı için
+  // "used <= (limit - add)" yaklaşımı kullanıyoruz.
+  const vlimMinusDv = voiceLimit - dv;
+  const tlimMinusDt = textLimit - dt;
+
+  try {
+    const r = await doc.send(
+      new UpdateCommand({
+        TableName: T_USAGE,
+        Key: { user_id: userId, day },
+
+        // ✅ Condition: yoksa geç (ilk kullanım), varsa limit - add içinde olmalı
+        ConditionExpression:
+          "(attribute_not_exists(#vu) OR #vu <= :vlimMinusDv) AND " +
+          "(attribute_not_exists(#tu) OR #tu <= :tlimMinusDt)",
+
+        // ✅ Uygula: sayaçları artır + metadata yaz
+        UpdateExpression:
+          "SET #ua = :now, #ttl = :ttlV " +
+          "ADD #vu :dv, #tu :dt",
+
+        ExpressionAttributeNames: {
+          "#vu": "voice_used",
+          "#tu": "text_used",
+          "#ua": "updated_at",
+          "#ttl": "ttl",
+        },
+        ExpressionAttributeValues: {
+          ":dv": dv,
+          ":dt": dt,
+          ":vlimMinusDv": vlimMinusDv,
+          ":tlimMinusDt": tlimMinusDt,
+          ":now": now,
+          ":ttlV": ttl,
+        },
+
+        ReturnValues: "ALL_NEW",
+      })
+    );
+
+    const attrs = r?.Attributes || {};
+    const voiceUsed = Number(attrs.voice_used || 0);
+    const textUsed = Number(attrs.text_used || 0);
+
+    return {
+      ok: true,
+      voiceUsed,
+      textUsed,
+      voiceRemaining: Math.max(0, voiceLimit - voiceUsed),
+      textRemaining: Math.max(0, textLimit - textUsed),
+      voiceLimit,
+      textLimit,
+    };
+  } catch (e) {
+    // Limit aşıldı -> Dynamo "ConditionalCheckFailedException"
+    if (String(e?.name || "").includes("ConditionalCheckFailed")) {
+      return { ok: false, code: "LIMIT_REACHED", voiceLimit, textLimit };
+    }
+    throw e;
+  }
 }

@@ -37,6 +37,7 @@ public class YunaTTSPlayer : MonoBehaviour
     // Swift: UnitySendMessage("YunaUnityBridge", "SpeakFromiOS", "{\"text\":\"..\",\"emotion\":\"..\",\"speed\":1.0}")
     public void SpeakFromiOS(string json)
     {
+        
         if (string.IsNullOrEmpty(json))
         {
             Debug.LogError("[YunaTTS] ❌ SpeakFromiOS json empty");
@@ -61,7 +62,7 @@ public class YunaTTSPlayer : MonoBehaviour
         }
 
        
-        Speak(payload.text, payload.action, payload.emotion, payload.speed);
+        Speak(payload.text, payload.action, payload.emotion, payload.speed, payload.userId);
     }
 
     [System.Serializable]
@@ -71,6 +72,8 @@ public class YunaTTSPlayer : MonoBehaviour
         public string emotion;
         public float speed = 1f;
         public string action;
+
+        public string userId; // ✅ NEW
     }
 
     private void Awake()
@@ -78,7 +81,7 @@ public class YunaTTSPlayer : MonoBehaviour
         if (!audioSource) audioSource = GetComponent<AudioSource>();
     }
 
-    public void Speak(string text, string action, string emotion = "Neutral", float speed = 1f)
+    public void Speak(string text, string action, string emotion = "Neutral", float speed = 1f, string userId = null)
     {
         if (!audioSource) audioSource = GetComponent<AudioSource>();
         if (!audioSource)
@@ -100,17 +103,18 @@ public class YunaTTSPlayer : MonoBehaviour
         if (speakRoutine != null) StopCoroutine(speakRoutine);
         if (waitRoutine != null) StopCoroutine(waitRoutine);
 
-        speakRoutine = StartCoroutine(SpeakCoroutine(text, action, emotion, speed));
+        speakRoutine = StartCoroutine(SpeakCoroutine(text, action, emotion, speed, userId));    
     }
 
-    IEnumerator SpeakCoroutine(string text, string action, string emotion, float speed)
+    IEnumerator SpeakCoroutine(string text, string action, string emotion, float speed, string userId)
     {
         var payload =
-            "{\"text\":" + JsonEscape(text) +
-            ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
-            ",\"speed\":" + speed.ToString("0.###") +
-            ",\"voiceId\":\"" + EscapePlain(voiceId) + "\"" +
-            "}";
+        "{\"userId\":\"" + EscapePlain(userId) + "\"" +      // ✅ NEW
+        ",\"text\":" + JsonEscape(text) +
+        ",\"emotion\":\"" + EscapePlain(emotion) + "\"" +
+        ",\"speed\":" + speed.ToString("0.###") +
+        ",\"voiceId\":\"" + EscapePlain(voiceId) + "\"" +
+        "}";
 
         using (var req = new UnityWebRequest(workerTtsUrl, "POST"))
         {
