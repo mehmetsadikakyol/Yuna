@@ -177,7 +177,7 @@ struct AvatarConfigureView: View {
                 Spacer()
 
                 costumeImage(costumeIndex: currentCostume)
-                    .frame(width: 92, height: 92)
+                    .frame(width: 54, height: 93)
                     .background(Color.white.opacity(0.06))
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .overlay(
@@ -231,7 +231,6 @@ struct AvatarConfigureView: View {
             Image(name)
                 .resizable()
                 .scaledToFit()
-                .padding(10)
         } else {
             Image(systemName: "tshirt.fill")
                 .foregroundColor(.white.opacity(0.35))
