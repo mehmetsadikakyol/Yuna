@@ -261,7 +261,7 @@ private struct DangerRow: View {
             .padding(.vertical, 22)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.red.opacity(0.10))
+                    .fill(Color.black.opacity(0.18))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(Color.red.opacity(0.22), lineWidth: 1)

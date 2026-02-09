@@ -38,7 +38,7 @@ struct AvatarConfigureView: View {
                                 costumeSelector
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 16) // ✅ burası kenardan boşluğu garantiliyor
 
                         // Name
                         ModernCard {
@@ -61,7 +61,7 @@ struct AvatarConfigureView: View {
                                     .foregroundColor(.white)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 16) // ✅
 
                         // Personality
                         ModernCard {
@@ -101,11 +101,11 @@ struct AvatarConfigureView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 16) // ✅
 
                         // Apply
                         applyButton
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 16) // ✅
                             .padding(.top, 4)
                             .padding(.bottom, 30)
                     }
@@ -160,12 +160,12 @@ struct AvatarConfigureView: View {
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
 
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Button { prevCostume() } label: {
                     Image(systemName: "chevron.left")
                         .foregroundColor(.white)
                         .font(.system(size: 16, weight: .bold))
-                        .frame(width: 48, height: 48)
+                        .frame(width: 46, height: 46)
                         .background(.ultraThinMaterial.opacity(0.20))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
@@ -174,7 +174,7 @@ struct AvatarConfigureView: View {
                         )
                 }
 
-                Spacer(minLength: 6)
+                Spacer()
 
                 costumeImage(costumeIndex: currentCostume)
                     .frame(width: 92, height: 92)
@@ -185,7 +185,7 @@ struct AvatarConfigureView: View {
                             .stroke(Color.white.opacity(0.10), lineWidth: 1)
                     )
 
-                VStack(spacing: 6) {
+                VStack(alignment: .center, spacing: 4) {
                     Text("Costume \(currentCostume + 1)")
                         .foregroundColor(.white.opacity(0.92))
                         .font(.system(size: 14, weight: .semibold))
@@ -200,17 +200,14 @@ struct AvatarConfigureView: View {
                         }
                     }
                 }
-                // ✅ Minör hizalama: metin/dot grubu görsele göre daha “ortada”
-                .frame(minWidth: 92)
-                .offset(y: -1)
 
-                Spacer(minLength: 6)
+                Spacer()
 
                 Button { nextCostume() } label: {
                     Image(systemName: "chevron.right")
                         .foregroundColor(.white)
                         .font(.system(size: 16, weight: .bold))
-                        .frame(width: 48, height: 48)
+                        .frame(width: 46, height: 46)
                         .background(.ultraThinMaterial.opacity(0.20))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
@@ -227,6 +224,7 @@ struct AvatarConfigureView: View {
 
     @ViewBuilder
     private func costumeImage(costumeIndex: Int) -> some View {
+        // Asset convention: avatar_<avatarId>_costume_<costumeIndex>
         let name = "avatar_\(avatarId)_costume_\(costumeIndex)"
 
         if UIImage(named: name) != nil {
@@ -278,7 +276,6 @@ struct AvatarConfigureView: View {
     // MARK: - Helpers (logic unchanged)
 
     private var currentCostume: Int { costumeIndex }
-
     private var costumeCount: Int { 2 }
 
     private func prevCostume() {
@@ -342,10 +339,7 @@ private struct ModernBackground: View {
             Color.appBackgroundColor.ignoresSafeArea()
 
             RadialGradient(
-                colors: [
-                    Color.white.opacity(0.10),
-                    Color.clear
-                ],
+                colors: [Color.white.opacity(0.10), Color.clear],
                 center: .topTrailing,
                 startRadius: 40,
                 endRadius: 340
@@ -353,10 +347,7 @@ private struct ModernBackground: View {
             .ignoresSafeArea()
 
             RadialGradient(
-                colors: [
-                    Color.white.opacity(0.06),
-                    Color.clear
-                ],
+                colors: [Color.white.opacity(0.06), Color.clear],
                 center: .bottomLeading,
                 startRadius: 40,
                 endRadius: 360
