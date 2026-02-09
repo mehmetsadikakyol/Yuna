@@ -189,6 +189,7 @@ struct AvatarConfigureView: View {
                     Text("Costume \(currentCostume + 1)")
                         .foregroundColor(.white.opacity(0.92))
                         .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 90, alignment: .center) // ⬅️ KRİTİK
 
                     HStack(spacing: 6) {
                         ForEach(0..<costumeCount, id: \.self) { i in
@@ -196,7 +197,6 @@ struct AvatarConfigureView: View {
                                 .fill(Color.white.opacity(i == currentCostume ? 0.95 : 0.25))
                                 .frame(width: i == currentCostume ? 7 : 6,
                                        height: i == currentCostume ? 7 : 6)
-                                .animation(.easeOut(duration: 0.18), value: costumeIndex)
                         }
                     }
                 }
