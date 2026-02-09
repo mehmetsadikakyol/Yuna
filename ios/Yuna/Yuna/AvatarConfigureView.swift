@@ -259,8 +259,7 @@ struct AvatarConfigureView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.black)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 60)
+            .frame(width: 270, height: 60)
             .background(
                 LinearGradient(
                     colors: [.SellColor1, .SellColor2, .SellColor3],
