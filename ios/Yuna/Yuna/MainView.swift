@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 struct Spinner: UIViewRepresentable {
     func makeUIView(context: Context) -> UIActivityIndicatorView {
         let v = UIActivityIndicatorView(style: .medium)
@@ -24,9 +23,13 @@ struct MainView: View {
     @State private var avatarName: String = ""
 
     // ✅ Credits UI state
-    @State private var creditsText: String = "—"
+    @State private var creditsTextRemaining: Int? = nil
+    @State private var creditsVoiceRemaining: Int? = nil
     @State private var creditsSubText: String = ""
     @State private var isCreditsLoading: Bool = false
+
+    // ✅ Plan state (FREE / PLUS / PRO / MAX etc.)
+    @State private var creditsPlan: String = ""
 
     var body: some View {
         ZStack {
@@ -69,11 +72,11 @@ struct MainView: View {
             settings = YunaIdentity.getSettings()
             avatarIndex = YunaAvatar.allCases.firstIndex(of: settings.avatar) ?? 0
             refreshAvatarName()
-            Task { await refreshCredits() }   // ✅ page açıldığında
+            Task { await refreshCredits() }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                Task { await refreshCredits() } // ✅ app tekrar aktif olunca
+                Task { await refreshCredits() }
             }
         }
         .fullScreenCover(isPresented: $showSettings) {
@@ -81,7 +84,7 @@ struct MainView: View {
         }
         .fullScreenCover(isPresented: $showConfigure, onDismiss: {
             refreshAvatarName()
-            Task { await refreshCredits() } // ✅ configure'dan dönünce de güncelle
+            Task { await refreshCredits() }
         }) {
             AvatarConfigureView(
                 avatarId: AvatarConfigRepo.shared.getSelectedAvatarId(),
@@ -112,53 +115,75 @@ struct MainView: View {
 
             Spacer()
 
-            // ✅ Daily credits pill (PRO'nun solunda)
+            // ✅ Daily credits pill
             creditsPill
 
-            // ✅ PRO = upgrade button
-            Button {
-                Task {
-                    let proUser = await AppRepo.isProUser()
-                    DispatchQueue.main.async {
-                        ProgressHUD.dismiss()
-                        if proUser {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                                showProToast = true
-                            }
-                        } else {
-                            appState.route = .paywall
+            // ✅ Upgrade button (FREE/PLUS: show) (PRO: hide) (MAX: hide)
+            if shouldShowUpgradeButton {
+                upgradeButton
+            }
+        }
+    }
+
+    private var shouldShowUpgradeButton: Bool {
+        let p = creditsPlan.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+
+        // İleride MAX eklenince: MAX'ta görünmesin.
+        if p == "MAX" { return false }
+
+        // ŞU AN: PRO ise görünmesin.
+        // İleride istersen burada PRO'yu true yapıp sadece MAX'ta kapatırsın.
+        if p == "PRO" { return false }
+
+        // FREE, PLUS, "" (unknown) -> göster
+        return true
+    }
+
+    private var upgradeButton: some View {
+        Button {
+            Task {
+                let proUser = await AppRepo.isProUser()
+                DispatchQueue.main.async {
+                    ProgressHUD.dismiss()
+                    if proUser {
+                        // Pro user zaten upgrade butonu normalde görünmüyor ama
+                        // race condition vs. olursa tatlı bir feedback kalsın.
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            showProToast = true
                         }
+                    } else {
+                        appState.route = .paywall
                     }
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-
-                    Text("PRO")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 46)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 80/255, green: 60/255, blue: 230/255),
-                            Color(red: 255/255, green: 60/255, blue: 140/255)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 6)
             }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.up.right.circle.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+
+                Text("Upgrade")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 46)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(red: 80/255, green: 60/255, blue: 230/255),
+                        Color(red: 255/255, green: 60/255, blue: 140/255)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 6)
         }
     }
 
@@ -174,9 +199,28 @@ struct MainView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(creditsText)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white)
+                HStack(spacing: 6) {
+                    Text(creditsTextRemaining.map(String.init) ?? "—")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+
+                    Image(systemName: "text.bubble.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+
+                    Text("•")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white.opacity(0.65))
+
+                    Text(creditsVoiceRemaining.map(String.init) ?? "—")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+
+                    Image(systemName: "waveform")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                .lineLimit(1)
 
                 if !creditsSubText.isEmpty {
                     Text(creditsSubText)
@@ -195,7 +239,7 @@ struct MainView: View {
                 .stroke(Color.white.opacity(0.10), lineWidth: 1)
         )
         .onTapGesture {
-            Task { await refreshCredits() } // manual refresh (gizli güzel UX)
+            Task { await refreshCredits() }
         }
     }
 
@@ -249,7 +293,7 @@ struct MainView: View {
         .onChange(of: settings.answerLanguage) { _ in
             YunaIdentity.clearConversationId()
             YunaIdentity.setSettings(settings)
-            Task { await refreshCredits() } // dil değişti -> UI güncel kalsın
+            Task { await refreshCredits() }
         }
     }
 
@@ -487,21 +531,13 @@ struct MainView: View {
     }
 
     private func creditsBaseURL() -> String {
-        // fallback (senin backend domainin)
         return "https://yuna-api.coreapps.co"
     }
 
-  
-
     private func currentUserIdSafe() -> String {
-        // Projede userId’nin nerede tutulduğunu en iyi sen biliyorsun.
-        // Büyük olasılıkla mevcut:
-        // - YunaIdentity.getUserId()
-        // Eğer farklıysa burayı senin fonksiyonuna bağla.
         if let fn = (YunaIdentity.getOrCreateUserId as (() -> String)?) {
             return fn()
         }
-        // fallback: boş döndür (UI "—" kalır)
         return ""
     }
 
@@ -509,8 +545,10 @@ struct MainView: View {
     private func refreshCredits() async {
         let userId = currentUserIdSafe().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !userId.isEmpty else {
-            creditsText = "—"
+            creditsTextRemaining = nil
+            creditsVoiceRemaining = nil
             creditsSubText = ""
+            creditsPlan = ""
             return
         }
 
@@ -535,10 +573,11 @@ struct MainView: View {
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return }
 
-            // Unauthorized -> sessizce gösterme
             guard (200...299).contains(http.statusCode) else {
-                creditsText = "—"
+                creditsTextRemaining = nil
+                creditsVoiceRemaining = nil
                 creditsSubText = ""
+                creditsPlan = ""
                 return
             }
 
@@ -548,13 +587,15 @@ struct MainView: View {
             let tRem = decoded.textRemaining ?? max(0, (decoded.textLimit ?? 0) - (decoded.textUsed ?? 0))
             let vRem = decoded.voiceRemaining ?? max(0, (decoded.voiceLimit ?? 0) - (decoded.voiceUsed ?? 0))
 
-            // UI format (kısa)
-            creditsText = "\(tRem) text • \(vRem) voice"
+            creditsPlan = plan
+            creditsTextRemaining = tRem
+            creditsVoiceRemaining = vRem
             creditsSubText = plan.isEmpty ? "" : "Daily • \(plan)"
         } catch {
-            // Fail silently (UI bozulmasın)
-            creditsText = "—"
+            creditsTextRemaining = nil
+            creditsVoiceRemaining = nil
             creditsSubText = ""
+            creditsPlan = ""
         }
     }
 }
