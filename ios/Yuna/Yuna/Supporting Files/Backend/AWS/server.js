@@ -252,7 +252,12 @@ app.post("/iap/claim", async (req, res) => {
   const expiresAtMs = Number(tx?.expiresDate || 0);
   const environment = String(tx?.environment || "").trim();
   const claimEventId = `claim_${originalTxId}_${hashShort(signedTransactionInfo)}`;
-  try { await claimIapEventOnce(claimEventId); } catch {}
+ 
+    const first = await claimIapEventOnce(claimEventId);
+    if (!first) {
+      // idempotent response: mevcut subs kaydını okuyup dönmek en iyisi
+      return res.status(200).json({ ok: true, duplicate: true });
+    }
     
   if (!productId || !originalTxId || !expiresAtMs) {
     return res.status(400).json({ error: "Transaction payload missing fields" });
@@ -457,7 +462,21 @@ app.post("/chat", async (req, res) => {
 
   try {
     // Put overwrite OK (idempotent-ish). created_at her seferinde değişmesin istiyorsan Update ile condition yapılır.
-    await doc.send(new PutCommand({ TableName: T_USERS, Item: userItem }));
+      await doc.send(new UpdateCommand({
+        TableName: T_USERS,
+        Key: { user_id: userId },
+        UpdateExpression: `
+          SET last_seen_at = :now,
+              display_name = :dn,
+              timezone = :tz,
+              created_at = if_not_exists(created_at, :now)
+        `,
+        ExpressionAttributeValues: {
+          ":now": now,
+          ":dn": userItem.display_name ?? null,
+          ":tz": userItem.timezone ?? null,
+        }
+      }));
   } catch (e) {
     return res.status(500).json({ error: "DDB users write failed", details: errText(e) });
   }
@@ -2940,34 +2959,17 @@ function hashShort(s) {
   return (h >>> 0).toString(16);
 }
 
+
 async function claimIapEventOnce(eventId) {
   const now = Date.now();
   const ttl = ttlSecondsFromNow(90);
+
   try {
-   
-      const now2 = Date.now();
-
-      // 1) yoksa create (overwrite yok)
-      try {
-        await doc.send(new PutCommand({
-          TableName: T_USERS,
-          Item: { user_id: userId, created_at: now2, last_seen_at: now2, plan: chosen },
-          ConditionExpression: "attribute_not_exists(user_id)"
-        }));
-      } catch (e) {
-        if (!String(e?.name || "").includes("ConditionalCheckFailed")) throw e;
-      }
-
-      // 2) varsa sadece plan + last_seen update
-      await doc.send(new UpdateCommand({
-        TableName: T_USERS,
-        Key: { user_id: userId },
-        UpdateExpression: "SET #p = :p, #ls = :ls",
-        ExpressionAttributeNames: { "#p": "plan", "#ls": "last_seen_at" },
-        ExpressionAttributeValues: { ":p": chosen, ":ls": now2 },
-      }));
-      
-      
+    await doc.send(new PutCommand({
+      TableName: T_IAP_EVENTS,
+      Item: { event_id: eventId, created_at: now, ttl },
+      ConditionExpression: "attribute_not_exists(event_id)",
+    }));
     return true;
   } catch (e) {
     if (String(e?.name || "").includes("ConditionalCheckFailed")) return false;
@@ -3006,9 +3008,12 @@ async function setUserPlanByRecomputing(userId) {
     await doc.send(new UpdateCommand({
       TableName: T_USERS,
       Key: { user_id: userId },
-      UpdateExpression:
-        "SET #p = :p, last_seen_at = :ls, updated_at_ms = :u " +
-        "SET created_at = if_not_exists(created_at, :c)",
+        UpdateExpression: `
+          SET #p = :p,
+              last_seen_at = :ls,
+              updated_at_ms = :u,
+              created_at = if_not_exists(created_at, :c)
+        `,
       ExpressionAttributeNames: {
         "#p": "plan"
       },
