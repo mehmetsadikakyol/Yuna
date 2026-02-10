@@ -1,7 +1,18 @@
 import SwiftUI
 
+
+struct Spinner: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIActivityIndicatorView {
+        let v = UIActivityIndicatorView(style: .medium)
+        v.startAnimating()
+        return v
+    }
+    func updateUIView(_ uiView: UIActivityIndicatorView, context: Context) {}
+}
+
 struct MainView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSettings = false
     @State private var showConfigure = false
@@ -9,8 +20,13 @@ struct MainView: View {
 
     @State private var settings: YunaUserSettings = YunaIdentity.getSettings()
     @State private var avatarIndex: Int = 0
-    
+
     @State private var avatarName: String = ""
+
+    // ✅ Credits UI state
+    @State private var creditsText: String = "—"
+    @State private var creditsSubText: String = ""
+    @State private var isCreditsLoading: Bool = false
 
     var body: some View {
         ZStack {
@@ -52,12 +68,20 @@ struct MainView: View {
         .onAppear {
             settings = YunaIdentity.getSettings()
             avatarIndex = YunaAvatar.allCases.firstIndex(of: settings.avatar) ?? 0
+            refreshAvatarName()
+            Task { await refreshCredits() }   // ✅ page açıldığında
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                Task { await refreshCredits() } // ✅ app tekrar aktif olunca
+            }
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView().environmentObject(appState)
         }
         .fullScreenCover(isPresented: $showConfigure, onDismiss: {
             refreshAvatarName()
+            Task { await refreshCredits() } // ✅ configure'dan dönünce de güncelle
         }) {
             AvatarConfigureView(
                 avatarId: AvatarConfigRepo.shared.getSelectedAvatarId(),
@@ -88,6 +112,10 @@ struct MainView: View {
 
             Spacer()
 
+            // ✅ Daily credits pill (PRO'nun solunda)
+            creditsPill
+
+            // ✅ PRO = upgrade button
             Button {
                 Task {
                     let proUser = await AppRepo.isProUser()
@@ -131,6 +159,43 @@ struct MainView: View {
                 )
                 .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 6)
             }
+        }
+    }
+
+    private var creditsPill: some View {
+        HStack(spacing: 10) {
+            if isCreditsLoading {
+                Spinner()
+                    .frame(width: 14, height: 14)
+            } else {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(Color.white.opacity(0.9))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(creditsText)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+
+                if !creditsSubText.isEmpty {
+                    Text(creditsSubText)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.62))
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 46)
+        .background(.ultraThinMaterial.opacity(0.20))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .onTapGesture {
+            Task { await refreshCredits() } // manual refresh (gizli güzel UX)
         }
     }
 
@@ -184,9 +249,10 @@ struct MainView: View {
         .onChange(of: settings.answerLanguage) { _ in
             YunaIdentity.clearConversationId()
             YunaIdentity.setSettings(settings)
+            Task { await refreshCredits() } // dil değişti -> UI güncel kalsın
         }
     }
-    
+
     private func refreshAvatarName() {
         avatarName = AvatarConfigRepo.shared
             .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
@@ -213,7 +279,7 @@ struct MainView: View {
 
                     VStack(spacing: 10) {
                         avatarImage(for: currentAvatar)
-                            .frame(height: 170) // ⬅️ minör: biraz daha dengeli
+                            .frame(height: 170)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -222,9 +288,8 @@ struct MainView: View {
 
                         Text(avatarName)
                             .foregroundColor(.white.opacity(0.92))
-                            .font(.system(size: 14, weight: .semibold)).onAppear {
-                                refreshAvatarName()
-                            }
+                            .font(.system(size: 14, weight: .semibold))
+                            .onAppear { refreshAvatarName() }
 
                         avatarControls
                             .padding(.top, 2)
@@ -232,16 +297,14 @@ struct MainView: View {
                     .padding(.vertical, 14)
                     .padding(.horizontal, 14)
                 }
-                .frame(height: 258) // ⬅️ minör: overall card yüksekliği
+                .frame(height: 258)
             }
         }
     }
 
     private var avatarControls: some View {
         HStack(spacing: 12) {
-            Button {
-                prevAvatar()
-            } label: {
+            Button { prevAvatar() } label: {
                 Image(systemName: "chevron.left")
                     .foregroundColor(.white)
                     .font(.system(size: 16, weight: .bold))
@@ -264,9 +327,7 @@ struct MainView: View {
             }
             .padding(.horizontal, 6)
 
-            Button {
-                nextAvatar()
-            } label: {
+            Button { nextAvatar() } label: {
                 Image(systemName: "chevron.right")
                     .foregroundColor(.white)
                     .font(.system(size: 16, weight: .bold))
@@ -301,7 +362,7 @@ struct MainView: View {
                     .foregroundColor(.white.opacity(0.45))
             }
             .padding(.horizontal, 14)
-            .frame(height: 56) // ⬅️ minör: SS’e yakın
+            .frame(height: 56)
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
@@ -322,7 +383,7 @@ struct MainView: View {
             Text("Start")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.black)
-                .frame(width: 270, height: 60) // ⬅️ minör: daha “CTA” gibi
+                .frame(width: 270, height: 60)
                 .background(
                     LinearGradient(
                         colors: [.SellColor1, .SellColor2, .SellColor3],
@@ -405,6 +466,95 @@ struct MainView: View {
                         .foregroundColor(.white.opacity(0.35))
                         .font(.system(size: 28, weight: .semibold))
                 )
+        }
+    }
+
+    // MARK: - Credits Networking
+
+    private struct CreditsResponse: Decodable {
+        let ok: Bool?
+        let userId: String?
+        let day: String?
+        let plan: String?
+
+        let voiceUsed: Int?
+        let textUsed: Int?
+        let voiceLimit: Int?
+        let textLimit: Int?
+
+        let voiceRemaining: Int?
+        let textRemaining: Int?
+    }
+
+    private func creditsBaseURL() -> String {
+        // fallback (senin backend domainin)
+        return "https://yuna-api.coreapps.co"
+    }
+
+  
+
+    private func currentUserIdSafe() -> String {
+        // Projede userId’nin nerede tutulduğunu en iyi sen biliyorsun.
+        // Büyük olasılıkla mevcut:
+        // - YunaIdentity.getUserId()
+        // Eğer farklıysa burayı senin fonksiyonuna bağla.
+        if let fn = (YunaIdentity.getOrCreateUserId as (() -> String)?) {
+            return fn()
+        }
+        // fallback: boş döndür (UI "—" kalır)
+        return ""
+    }
+
+    @MainActor
+    private func refreshCredits() async {
+        let userId = currentUserIdSafe().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !userId.isEmpty else {
+            creditsText = "—"
+            creditsSubText = ""
+            return
+        }
+
+        let base = creditsBaseURL()
+        guard var comps = URLComponents(string: base + "/credits") else { return }
+        comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
+        guard let url = comps.url else { return }
+
+        let token = "<APP_AUTH_TOKEN>"
+
+        isCreditsLoading = true
+        defer { isCreditsLoading = false }
+
+        do {
+            var req = URLRequest(url: url)
+            req.httpMethod = "GET"
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            if !token.isEmpty {
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return }
+
+            // Unauthorized -> sessizce gösterme
+            guard (200...299).contains(http.statusCode) else {
+                creditsText = "—"
+                creditsSubText = ""
+                return
+            }
+
+            let decoded = try JSONDecoder().decode(CreditsResponse.self, from: data)
+
+            let plan = (decoded.plan ?? "").uppercased()
+            let tRem = decoded.textRemaining ?? max(0, (decoded.textLimit ?? 0) - (decoded.textUsed ?? 0))
+            let vRem = decoded.voiceRemaining ?? max(0, (decoded.voiceLimit ?? 0) - (decoded.voiceUsed ?? 0))
+
+            // UI format (kısa)
+            creditsText = "\(tRem) text • \(vRem) voice"
+            creditsSubText = plan.isEmpty ? "" : "Daily • \(plan)"
+        } catch {
+            // Fail silently (UI bozulmasın)
+            creditsText = "—"
+            creditsSubText = ""
         }
     }
 }
