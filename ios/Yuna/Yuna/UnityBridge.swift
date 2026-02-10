@@ -141,6 +141,11 @@ extension YunaIdentity {
     }
 }
 
+enum YunaCreditMode: String, Codable {
+    case voice   // voice chat path (NO text credits)
+    case text    // text-only chat overlay (YES text credits)
+}
+
 // MARK: - Identity
 
 enum YunaIdentity {
@@ -2512,8 +2517,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             "userId": userId,
             "message": message,
             "persona": persona,
-            "timezone": TimeZone.current.identifier
+            "timezone": TimeZone.current.identifier,
         ]
+        
+        body["creditMode"] = YunaCreditMode.voice.rawValue
 
         if let cid = existingConversationId, !cid.isEmpty {
             body["conversationId"] = cid
@@ -2752,6 +2759,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             "timezone": TimeZone.current.identifier
         ]
 
+        body["creditMode"] = YunaCreditMode.text.rawValue
+        
         if let cid = existingConversationId, !cid.isEmpty {
             body["conversationId"] = cid
         }

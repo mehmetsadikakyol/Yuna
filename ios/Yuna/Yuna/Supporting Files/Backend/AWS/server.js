@@ -244,30 +244,44 @@ app.post("/chat", async (req, res) => {
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!message) return res.status(400).json({ error: "Missing message" });
     
+    const creditMode =
+      input.creditMode === "text" || input.creditMode === "voice"
+        ? input.creditMode
+        : "voice"; // default: voice
+    
+    
+    
     const now = Date.now();
     const day = dayKeyUTC(now);
 
     const plan = await getUserPlan(userId);
 
-    let usage;
-    try {
-      usage = await chargeUsageDaily({
-        userId,
-        plan,
-        day,
-        addVoice: 0,
-        addText: 1
-      });
-    } catch (e) {
-      return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
-    }
+    let usage = null;
 
-    if (!usage.ok) {
-      return res.status(429).json({
-        error: "TEXT_LIMIT_REACHED",
-        plan,
-        day
-      });
+    // ✅ SADECE text chat ise text kredisi düş
+    if (creditMode === "text") {
+      try {
+        usage = await chargeUsageDaily({
+          userId,
+          plan,
+          day,
+          addVoice: 0,
+          addText: 1
+        });
+      } catch (e) {
+        return res.status(500).json({
+          error: "Usage charge failed",
+          details: errText(e)
+        });
+      }
+
+      if (!usage.ok) {
+        return res.status(429).json({
+          error: "TEXT_LIMIT_REACHED",
+          plan,
+          day
+        });
+      }
     }
     
 
