@@ -290,16 +290,21 @@ final class SubscriptionViewModel: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
 
-        // fiyatları çek
+        // 1) fiyatları çek
         await AppRepo.checkPrices()
 
-        // planı backend’den çek
-        await AppRepo.refreshPlanFromServer(appState: appState)
+        // 2) planı backend’den "claim" ile güncelle (status endpoint yok)
+        // - App açılışında hızlı olsun diye receipt refresh yapmıyoruz
+        _ = await AppRepo.claimWithServer(appState: appState, allowReceiptRefresh: false)
 
-        // seçimi default ayarla
+        // 3) seçimi default ayarla (Free -> Plus+Pro göster, Plus -> sadece Pro göster)
         let p = AppRepo.cachedPlan()
-        if p == .free { selectedPlan = .pro }    // upsell
-        else if p == .plus { selectedPlan = .pro }
-        else { selectedPlan = .pro }
+        if p == .free {
+            selectedPlan = .plus // free kullanıcıya default Plus göster (istersen .pro yap)
+        } else if p == .plus {
+            selectedPlan = .pro
+        } else {
+            selectedPlan = .pro
+        }
     }
 }

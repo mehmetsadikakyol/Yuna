@@ -3,12 +3,16 @@
 //  Yuna
 //
 //  Updated: Plus/Pro backend-managed subscriptions (Option A)
+//  ✅ Client uses ONLY: POST /iap/claim
+//  - Purchase/Restore -> claim -> cache plan
+//  - App open / paywall open -> (optional) claim (if receipt exists) to refresh plan
 //
 
 import SwiftUI
 import StoreKit
 import SwiftyStoreKit
 
+// MARK: - Receipt refresh (unchanged)
 final class ReceiptRefreshDelegateWrapper: NSObject, SKRequestDelegate {
     let completion: () -> Void
 
@@ -59,7 +63,7 @@ final class AppRepo {
         }
     }
 
-    // MARK: - Product IDs
+    // MARK: - Product IDs (StoreKit)
     static let productPlus = "com.coreapps.yuna.plus"
     static let productPro  = "com.coreapps.yuna.pro"
 
@@ -90,18 +94,13 @@ final class AppRepo {
         UserDefaults.standard.set(plan.rawValue, forKey: udPlanKey)
     }
 
-    // MARK: - Backend endpoints
-    // ✅ Burayı kendi domain’ine göre ayarla
+    // MARK: - Backend endpoints (Option A)
     private static let baseURL = "https://yuna-api.coreapps.co"
-    private static let pathStatus = "/iap/status"
-    private static let pathSync = "/iap/sync"
+    private static let pathClaim = "/iap/claim" // ✅ backend'deki gerçek endpoint
 
-    // ✅ Client auth token (sen zaten backend’de Bearer auth kullanıyorsun)
-    // App tarafında genelde sabit bir token tutuyorsun (APP_AUTH_TOKEN ile eşleşen).
-    // Eğer zaten başka yerde var ise burayı ona bağla.
+    // ✅ Client auth token (backend Bearer auth)
     static var appAuthToken: String {
-        // örnek: UserDefaults’ta tutuyorsan oradan çek
-        return UserDefaults.standard.string(forKey: "appAuthToken") ?? ""
+        return "<APP_AUTH_TOKEN>"
     }
 
     // MARK: - Existing misc helper (unchanged)
@@ -127,20 +126,21 @@ final class AppRepo {
     static func isProUser(appState: AppState) async -> Bool {
         if isManualProActive() { return true }
 
-        // cached plan is enough for fast UI decisions
         let p = cachedPlan()
         if p == .pro { return true }
 
-        // If unsure, refresh once
-        await refreshPlanFromServer(appState: appState)
+        // Try claim once (receipt varsa planı günceller)
+        await claimWithServer(appState: appState, allowReceiptRefresh: false)
         return cachedPlan() == .pro
     }
 
     static func isPlusOrPro(appState: AppState) async -> Bool {
         if isManualProActive() { return true }
+
         let p = cachedPlan()
         if p == .plus || p == .pro { return true }
-        await refreshPlanFromServer(appState: appState)
+
+        await claimWithServer(appState: appState, allowReceiptRefresh: false)
         let p2 = cachedPlan()
         return p2 == .plus || p2 == .pro
     }
@@ -156,14 +156,11 @@ final class AppRepo {
             SwiftyStoreKit.retrieveProductsInfo([productId]) { result in
                 if let product = result.retrievedProducts.first {
                     let priceString = product.localizedPrice ?? ""
-
                     if productId == productPlus {
                         pricePlus = priceString
                     } else if productId == productPro {
                         pricePro = priceString
                     }
-                } else {
-                    // invalid or error -> keep empty
                 }
                 continuation.resume()
             }
@@ -201,10 +198,9 @@ final class AppRepo {
                     return
                 }
 
-                // success or nothing: still attempt sync (user might have active sub)
                 Task {
-                    await syncReceiptToServer(appState: appState)
-                    await refreshPlanFromServer(appState: appState)
+                    // ✅ Restore sonrası: receipt refresh + claim
+                    await claimWithServer(appState: appState, allowReceiptRefresh: true)
 
                     DispatchQueue.main.async {
                         showMessage(
@@ -232,9 +228,8 @@ final class AppRepo {
                     }
 
                     Task {
-                        // ✅ Receipt’i server’a gönder, planı yenile
-                        await syncReceiptToServer(appState: appState)
-                        await refreshPlanFromServer(appState: appState)
+                        // ✅ Purchase sonrası: receipt refresh + claim
+                        await claimWithServer(appState: appState, allowReceiptRefresh: true)
 
                         DispatchQueue.main.async {
                             showMessage(
@@ -280,32 +275,33 @@ final class AppRepo {
         }
     }
 
-    // MARK: - Server sync/status
-    /// Purchase/restore sonrası çağır: receipt'i server'a gönderir.
-    static func syncReceiptToServer(appState: AppState) async {
-        // manual pro aktifse sync şart değil
-        if isManualProActive() { return }
-
-        // userId: AppState’te nerede ise ona bağla.
-        // Senin projende genelde appState.userId gibi bir şey var.
-        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if userId.isEmpty { return }
-
-        // receipt yoksa refresh dene
-        var receiptData = readReceiptBase64()
-        if receiptData == nil {
-            await SubscriptionManager.shared.refreshReceipt()
-            receiptData = readReceiptBase64()
+    // MARK: - Server: claim (the only call)
+    /// - allowReceiptRefresh: purchase/restore sonrası true; app açılışında false (hızlı)
+    @discardableResult
+    static func claimWithServer(appState: AppState, allowReceiptRefresh: Bool) async -> Plan? {
+        if isManualProActive() {
+            setCachedPlan(.pro)
+            return .pro
         }
-        guard let receiptB64 = receiptData, !receiptB64.isEmpty else { return }
 
-        guard let url = URL(string: baseURL + pathSync) else { return }
+        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if userId.isEmpty { return nil }
+
+        // receipt base64
+        var receiptB64 = readReceiptBase64()
+        if (receiptB64 == nil || receiptB64!.isEmpty), allowReceiptRefresh {
+            await SubscriptionManager.shared.refreshReceipt()
+            receiptB64 = readReceiptBase64()
+        }
+
+        // Receipt yoksa claim anlamsız -> silent return
+        guard let receipt = receiptB64, !receipt.isEmpty else { return nil }
+        guard let url = URL(string: baseURL + pathClaim) else { return nil }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        // Bearer auth (backend’de APP_AUTH_TOKEN ile kontrol ediyorsun)
         let token = appAuthToken
         if !token.isEmpty {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -313,57 +309,27 @@ final class AppRepo {
 
         let body: [String: Any] = [
             "userId": userId,
-            "receipt": receiptB64
+            "receipt": receipt
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
 
         do {
-            let (_, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code < 200 || code >= 300 {
-                // silent fail (client purchase flow bozulmasın)
-                return
-            }
-        } catch {
-            return
-        }
-    }
-
-    /// App açılışında / paywall açılınca çağır: planı backend’den çeker.
-    static func refreshPlanFromServer(appState: AppState) async {
-        if isManualProActive() {
-            setCachedPlan(.pro)
-            return
-        }
-
-        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if userId.isEmpty { return }
-
-        guard var comps = URLComponents(string: baseURL + pathStatus) else { return }
-        comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
-        guard let url = comps.url else { return }
-
-        var req = URLRequest(url: url)
-        req.httpMethod = "GET"
-        let token = appAuthToken
-        if !token.isEmpty {
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-
-        do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code < 200 || code >= 300 { return }
+            if code < 200 || code >= 300 { return nil }
 
-            // expected: { "plan": "free"|"plus"|"pro" }
+            // Expected minimal: { "plan": "free"|"plus"|"pro" }
+            // (Backend ekstra alan dönse bile burada umursamıyoruz)
             if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let p = String(obj["plan"] as? String ?? "free").lowercased()
                 if let plan = Plan(rawValue: p) {
                     setCachedPlan(plan)
+                    return plan
                 }
             }
+            return nil
         } catch {
-            return
+            return nil
         }
     }
 
