@@ -1,41 +1,35 @@
 import SwiftUI
 import AVKit
+import Foundation
+import Combine
 
-// MARK: - Purchase Types
-
-// MARK: - Paywall View
+// MARK: - Paywall View (Plus / Pro only)
 struct SubscriptionPaywallView: View {
 
     @EnvironmentObject var appState: AppState
-    @ObservedObject var vm = SubscriptionViewModel.shared
+    @ObservedObject private var vm = SubscriptionViewModel.shared
 
     private let bgColor = Color.appBackgroundColor
     private let selectedBG = Color(red: 28/255, green: 42/255, blue: 47/255)
 
-    
-    
     private var videoSize: (width: CGFloat, height: CGFloat) {
-
         var h = (WindowSize.width * 5) / 4
         h = min(h, WindowSize.height - 350)
-
         let w = (h / 5) * 4
-
         return (w, h)
     }
-    
-    
+
     var body: some View {
         ZStack(alignment: .top) {
 
             Color.appBackgroundColor
                 .ignoresSafeArea()
-            
-            // 🎥 Video (safe area dahil)
+
+            // 🎥 Video
             LoopingVideoView(videoName: "paywall")
                 .ignoresSafeArea(edges: .top)
                 .frame(height: videoSize.height)
-           
+
             LinearGradient(
                 gradient: Gradient(stops: [
                     .init(color: .clear, location: 0.0),
@@ -44,89 +38,38 @@ struct SubscriptionPaywallView: View {
                 ]),
                 startPoint: .top,
                 endPoint: .bottom
-            ).frame(height: videoSize.height)
-            
-         
+            )
+            .frame(height: videoSize.height)
 
-            VStack(spacing: 20) {
+            VStack(spacing: 18) {
 
                 Spacer()
 
-                // Title
-                Text("Get unlimited access")
+                Text(vm.titleText)
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 30)
 
-                // Description
-                Text("Talk without limits, deeper connection, and full customization with Yuna.")
+                Text(vm.subtitleText)
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.horizontal, 18)
 
-                // Free Trial Toggle
-                
-                if (AppRepo.freeTrialAvailable)
-                {
-                    freeTrialToggle
+                // Plans
+                ForEach(vm.visiblePlans, id: \.self) { plan in
+                    planRow(
+                        title: plan.displayTitle,
+                        price: vm.priceText(for: plan),
+                        selected: vm.selectedPlan == plan,
+                        isPopular: plan == .pro
+                    )
+                    .onTapGesture { vm.selectedPlan = plan }
                 }
 
-                // Weekly
-                planRow(
-                    title: "Weekly",
-                    price: vm.freeTrialEnabled
-                        ? "Then " + AppRepo.priceWeekly + "/week"
-                        : AppRepo.priceWeeklyDirect + "/week",
-                    selected: vm.selectedPurchaseType == .weekly || vm.selectedPurchaseType == .weeklyDirect, isPopular: true, isTrialEnabled: vm.freeTrialEnabled
-                )
-                .onTapGesture {
-                    vm.selectWeekly()
-                }
-
-                // Yearly
-                planRow(
-                    title: "Yearly",
-                    price: vm.freeTrialEnabled
-                        ? "Then " + AppRepo.priceYearly + "/year"
-                        : AppRepo.priceYearlyDirect + "/year",
-                    selected: vm.selectedPurchaseType == .yearly || vm.selectedPurchaseType == .yearlyDirect, isPopular: false, isTrialEnabled: vm.freeTrialEnabled
-                )
-                .onTapGesture {
-                    vm.selectYearly()
-                }
-
-                // Continue Button
                 Button {
-                    print("PURCHASE:", vm.selectedPurchaseType)
-                    
-                    ProgressHUD.colorBackground = UIColor.init(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.3)
-                    ProgressHUD.colorHUD = UIColor.init(red: 26.0/255.0, green: 28.0/255.0, blue: 36.0/255.0, alpha: 1.0)
-                    ProgressHUD.colorProgress = .gray
-                    ProgressHUD.colorAnimation = .gray
-                    ProgressHUD.colorStatus = .white
-                    ProgressHUD.animate(NSLocalizedString("Purchase in Progress…", comment: ""), interaction: false)
-                    
-                    
-                    if (vm.selectedPurchaseType == .weekly)
-                    {
-                        AppRepo.purchase(AppRepo.purchaseWeekly, appState: appState)
-                    }
-                    else if (vm.selectedPurchaseType == .yearly)
-                    {
-                        AppRepo.purchase(AppRepo.purchaseYearly, appState: appState)
-                    }
-                    else if (vm.selectedPurchaseType == .weeklyDirect)
-                    {
-                        AppRepo.purchase(AppRepo.purchaseWeeklyDirect, appState: appState)
-                    }
-                    else if (vm.selectedPurchaseType == .yearlyDirect)
-                    {
-                        AppRepo.purchase(AppRepo.purchaseYearlyDirect, appState: appState)
-                    }
-                    
-                    
+                    purchaseSelected()
                 } label: {
-                    Text("Continue")
+                    Text(vm.ctaText)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.black)
                         .frame(maxWidth: .infinity, minHeight: 60)
@@ -141,11 +84,49 @@ struct SubscriptionPaywallView: View {
                 }
                 .padding(.horizontal, 30)
                 .padding(.bottom, 40)
+                .disabled(vm.isLoading)
+                .opacity(vm.isLoading ? 0.7 : 1.0)
             }
         }
         .background(bgColor)
-        .overlay(alignment: .top) {
-            topBar
+        .overlay(alignment: .top) { topBar }
+        .onAppear {
+            // Pro ise burayı açmamalı; açıldıysa kapat.
+            Task {
+                await vm.bootstrapIfNeeded(appState: appState)
+
+                if await AppRepo.isProUser(appState: appState) {
+                    DispatchQueue.main.async {
+                        appState.route = .main
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Actions
+    private func purchaseSelected() {
+        guard !vm.isLoading else { return }
+
+        ProgressHUD.colorBackground = UIColor(red: 0, green: 0, blue: 0, alpha: 0.3)
+        ProgressHUD.colorHUD = UIColor(red: 26/255, green: 28/255, blue: 36/255, alpha: 1.0)
+        ProgressHUD.colorProgress = .gray
+        ProgressHUD.colorAnimation = .gray
+        ProgressHUD.colorStatus = .white
+        ProgressHUD.animate(NSLocalizedString("Purchase in Progress…", comment: ""), interaction: false)
+
+        Task {
+            vm.isLoading = true
+            defer { vm.isLoading = false }
+
+            switch vm.selectedPlan {
+            case .plus:
+                await AppRepo.purchasePlus(appState: appState)
+            case .pro:
+                await AppRepo.purchasePro(appState: appState)
+            case .free:
+                break
+            }
         }
     }
 
@@ -153,10 +134,8 @@ struct SubscriptionPaywallView: View {
     private var topBar: some View {
         HStack(alignment: .top) {
 
-            // ❌ Close (sol üst)
             Button {
-                // main view'e dön
-                appState.route = .main   // <- sende route farklıysa değiştir
+                appState.route = .main
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .bold))
@@ -167,30 +146,28 @@ struct SubscriptionPaywallView: View {
 
             Spacer()
 
-            // Sağ üst linkler
             VStack(alignment: .trailing, spacing: 10) {
 
                 Button {
-                    ProgressHUD.colorBackground = UIColor.init(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.3)
-                    ProgressHUD.colorHUD = UIColor.init(red: 26.0/255.0, green: 28.0/255.0, blue: 36.0/255.0, alpha: 1.0)
+                    ProgressHUD.colorBackground = UIColor(red: 0, green: 0, blue: 0, alpha: 0.3)
+                    ProgressHUD.colorHUD = UIColor(red: 26/255, green: 28/255, blue: 36/255, alpha: 1.0)
                     ProgressHUD.colorProgress = .gray
                     ProgressHUD.colorAnimation = .gray
                     ProgressHUD.colorStatus = .white
                     ProgressHUD.animate(NSLocalizedString("Restore in Progress…", comment: ""), interaction: false)
-                    
-                    AppRepo.restorePurchases(appState: appState)
+
+                    Task {
+                        await AppRepo.restorePurchases(appState: appState)
+                    }
                 } label: {
                     Text("Restore")
                         .font(.system(size: 14, weight: .regular))
                         .foregroundColor(.white)
                         .underline()
                 }
-                
-                if (AppRepo.checkFixed() == false)
-                {
-                    
+
+                if (AppRepo.checkFixed() == false) {
                     Button {
-                        // Privacy
                         if let url = URL(string: "http://yuna.coreapps.co/privacy-policy.html") {
                             UIApplication.shared.open(url)
                         }
@@ -200,9 +177,8 @@ struct SubscriptionPaywallView: View {
                             .foregroundColor(.white)
                             .underline()
                     }
-                    
+
                     Button {
-                        // Terms
                         if let url = URL(string: "http://yuna.coreapps.co/terms-of-use.html") {
                             UIApplication.shared.open(url)
                         }
@@ -216,76 +192,19 @@ struct SubscriptionPaywallView: View {
             }
             .padding(.trailing, 30)
         }
-        .padding(.top, 2) // safe area ile birlikte çalışır
+        .padding(.top, 2)
         .padding(.leading, 26)
-        
     }
 
-    // Safe area top padding (status bar / notch)
-    private var safeAreaTopPadding: CGFloat {
-        // iOS 26 UIScreen.main kullanmadan:
-        // SwiftUI içinde safe area ölçmek için küçük bir hack: default 0 bırakıp üst padding'i biraz artırmak yeterli.
-        // İstersen bunu GeometryReader ile çok net hale de getiririz.
-        24
-    }
-
-    // MARK: - Free Trial Toggle
-    private var freeTrialToggle: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-
-                if vm.freeTrialEnabled {
-                    Text("Free access enabled!")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-
-                    Text(AppRepo.priceTrialWeekly + " due today")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.yellow)
-                } else {
-                    Text("Not sure yet?")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-
-                    Text("Enable Free Access")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.6))
-                }
-            }
-
-            Spacer()
-
-            Image(systemName: vm.freeTrialEnabled ? "checkmark.circle.fill" : "circle")
-                .foregroundColor(vm.freeTrialEnabled ? Color.MidSellColor : .gray)
-                .font(.system(size: 22))
-        }
-        .padding()
-        .contentShape(Rectangle()) // ✅ boşluklar dahil tüm satır tıklanır
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(vm.freeTrialEnabled ? selectedBG : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(vm.freeTrialEnabled ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
-        )
-        .padding(.horizontal, 30)
-        .onTapGesture {
-            vm.toggleFreeTrial()
-        }
-    }
-    
     // MARK: - Plan Row
     private func planRow(
         title: String,
         price: String,
         selected: Bool,
-        isPopular: Bool,
-        isTrialEnabled: Bool
+        isPopular: Bool
     ) -> some View {
 
         ZStack(alignment: .topLeading) {
-
             HStack {
                 Text(title)
                     .foregroundColor(.white)
@@ -293,15 +212,13 @@ struct SubscriptionPaywallView: View {
 
                 Spacer()
 
-                // ✅ Sadece fiyat (tek satır) -> yükseklik sabit kalır
                 Text(price)
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.trailing, 16)
-                    .offset(y: isTrialEnabled ? 10 : 0) // trial varsa fiyat biraz aşağı
             }
             .padding()
-            .frame(height: 60) // ✅ SABİT YÜKSEKLİK (ClipIt gibi)
+            .frame(height: 60)
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 14)
@@ -311,28 +228,78 @@ struct SubscriptionPaywallView: View {
                 RoundedRectangle(cornerRadius: 14)
                     .stroke(selected ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
             )
-            // ✅ Trial yazısı yer kaplamadan üstte görünür
-            .overlay(alignment: .trailing) {
-                if isTrialEnabled {
-                    Text("Free for 3 days")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.trailing, 32)
-                        .padding(.top, -22)
-                }
-            }
 
-            // ⭐ MOST POPULAR
             if isPopular {
-                Text("MOST POPULAR")
+                Text("BEST VALUE")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.init(red: 128/255.0, green: 64/255.0, blue: 255/255.0)))
+                    .background(Capsule().fill(Color(red: 128/255, green: 64/255, blue: 255/255)))
                     .offset(x: 20, y: -10)
             }
         }
         .padding(.horizontal, 30)
+    }
+}
+
+// MARK: - ViewModel (minimal, shared)
+final class SubscriptionViewModel: ObservableObject {
+    static let shared = SubscriptionViewModel()
+
+    @Published var selectedPlan: AppRepo.Plan = .pro
+    @Published var isLoading: Bool = false
+
+    private var didBootstrap = false
+
+    var titleText: String {
+        "Get unlimited access"
+    }
+
+    var subtitleText: String {
+        "Talk without limits, deeper connection, and full customization with Yuna."
+    }
+
+    var ctaText: String {
+        selectedPlan == .pro ? "Continue (Pro)" : "Continue (Plus)"
+    }
+
+    var visiblePlans: [AppRepo.Plan] {
+        // free -> plus + pro
+        // plus -> pro only
+        // pro -> none (paywall should close)
+        let p = AppRepo.cachedPlan()
+        if p == .pro { return [] }
+        if p == .plus { return [.pro] }
+        return [.plus, .pro]
+    }
+
+    func priceText(for plan: AppRepo.Plan) -> String {
+        switch plan {
+        case .plus:
+            return AppRepo.pricePlus.isEmpty ? "…" : AppRepo.pricePlus
+        case .pro:
+            return AppRepo.pricePro.isEmpty ? "…" : AppRepo.pricePro
+        case .free:
+            return ""
+        }
+    }
+
+    @MainActor
+    func bootstrapIfNeeded(appState: AppState) async {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+
+        // fiyatları çek
+        await AppRepo.checkPrices()
+
+        // planı backend’den çek
+        await AppRepo.refreshPlanFromServer(appState: appState)
+
+        // seçimi default ayarla
+        let p = AppRepo.cachedPlan()
+        if p == .free { selectedPlan = .pro }    // upsell
+        else if p == .plus { selectedPlan = .pro }
+        else { selectedPlan = .pro }
     }
 }

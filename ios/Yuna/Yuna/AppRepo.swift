@@ -2,736 +2,392 @@
 //  AppRepo.swift
 //  Yuna
 //
-//
+//  Updated: Plus/Pro backend-managed subscriptions (Option A)
 //
 
 import SwiftUI
 import StoreKit
 import SwiftyStoreKit
 
-enum PremiumStatus {
-    case initial
-    case free
-    case premium
-}
-
-
-enum PurchaseType {
-    case weekly
-    case yearly
-    case weeklyDirect
-    case yearlyDirect
-}
-
-class ReceiptRefreshDelegateWrapper: NSObject, SKRequestDelegate {
+final class ReceiptRefreshDelegateWrapper: NSObject, SKRequestDelegate {
     let completion: () -> Void
-    
+
     init(completion: @escaping () -> Void) {
         self.completion = completion
     }
-    
+
     func requestDidFinish(_ request: SKRequest) {
-        print("Receipt refresh done.")
         completion()
     }
-    
+
     func request(_ request: SKRequest, didFailWithError error: Error) {
-        print("Receipt refresh failed: \(error)")
         completion()
     }
 }
 
-
-class SubscriptionManager: NSObject {
+final class SubscriptionManager: NSObject {
     static let shared = SubscriptionManager()
-    
-    
+
     func refreshReceipt() async {
         await withCheckedContinuation { continuation in
             let request = SKReceiptRefreshRequest()
             let delegate = ReceiptRefreshDelegateWrapper {
                 continuation.resume()
             }
-            // request ile delegate’i retain et
             objc_setAssociatedObject(request, "delegate", delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-
             request.delegate = delegate
             request.start()
         }
     }
-    
 }
 
+// MARK: - AppRepo
+final class AppRepo {
 
-class AppRepo {
-    static var priceWeekly: String = ""
-    static var priceYearly: String = ""
-    
-    static var priceWeeklyDirect: String = ""
-    static var priceYearlyDirect: String = ""
-    
-    static var priceTrialWeekly: String = ""
-    static var priceTrialYearly: String = ""
+    // MARK: - Plans
+    enum Plan: String, Codable {
+        case free
+        case plus
+        case pro
 
-    
-    static let appBundleId = "com.coreapps.yuna"
-    
-    static let purchaseWeekly = "weekly"
-    static let purchaseYearly = "yearly"
-    
-    static let purchaseWeeklyDirect = "weeklydirect"
-    static let purchaseYearlyDirect = "yearlydirect"
-    
+        var displayTitle: String {
+            switch self {
+            case .free: return "Free"
+            case .plus: return "Plus"
+            case .pro:  return "Pro"
+            }
+        }
+    }
 
-    public static var checkingProUser = false
-    
-    static var weeklyPurchasedBefore = false
-    static var weeklyDirectPurchasedBefore = false
-    static var yearlyPurchasedBefore = false
-    static var yearlyDirectPurchasedBefore = false
-    
-    
-    
-    static var weeklyPremiumStatus:PremiumStatus = .initial
-    static var weeklyDirectPremiumStatus:PremiumStatus = .initial
-    static var yearlyPremiumStatus:PremiumStatus = .initial
-    static var yearlyDirectPremiumStatus:PremiumStatus = .initial
-    
-    static var priceTrialWeeklyDecimal:NSDecimalNumber = NSDecimalNumber(value: 1)
-    static var priceTrialYearlyDecimal:NSDecimalNumber = NSDecimalNumber(value: 1)
-   
-    static public var freeTrialAvailable: Bool = false
-    
-    @EnvironmentObject var appState: AppState
-   
-    
-    public static func checkFixed() -> Bool
-    {
-           //Ref date
+    // MARK: - Product IDs
+    static let productPlus = "com.coreapps.yuna.plus"
+    static let productPro  = "com.coreapps.yuna.pro"
+
+    // MARK: - Prices (shown in UI)
+    static var pricePlus: String = ""
+    static var pricePro: String = ""
+
+    // MARK: - Manual Pro (keep)
+    // UserDefaults key: manualProExpiryDate -> Date
+    // if Date() < expiry => treat as PRO regardless of server
+    static func isManualProActive() -> Bool {
+        if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
+            return Date() < expiry
+        }
+        return false
+    }
+
+    // MARK: - Cached plan (server)
+    private static let udPlanKey = "yuna_plan_cached"
+
+    static func cachedPlan() -> Plan {
+        if isManualProActive() { return .pro }
+        let raw = (UserDefaults.standard.string(forKey: udPlanKey) ?? "free").lowercased()
+        return Plan(rawValue: raw) ?? .free
+    }
+
+    static func setCachedPlan(_ plan: Plan) {
+        UserDefaults.standard.set(plan.rawValue, forKey: udPlanKey)
+    }
+
+    // MARK: - Backend endpoints
+    // ✅ Burayı kendi domain’ine göre ayarla
+    private static let baseURL = "https://yuna-api.coreapps.co"
+    private static let pathStatus = "/iap/status"
+    private static let pathSync = "/iap/sync"
+
+    // ✅ Client auth token (sen zaten backend’de Bearer auth kullanıyorsun)
+    // App tarafında genelde sabit bir token tutuyorsun (APP_AUTH_TOKEN ile eşleşen).
+    // Eğer zaten başka yerde var ise burayı ona bağla.
+    static var appAuthToken: String {
+        // örnek: UserDefaults’ta tutuyorsan oradan çek
+        return UserDefaults.standard.string(forKey: "appAuthToken") ?? ""
+    }
+
+    // MARK: - Existing misc helper (unchanged)
+    public static func checkFixed() -> Bool {
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "MM/dd/yyyy"
-           
-           
-        //Get calendar
-        let calendar = NSCalendar.current
-           
-        //Get just MM/dd/yyyy from current date
-        let flags: Set<Calendar.Component> = [Calendar.Component.day, Calendar.Component.month, Calendar.Component.year]
+
+        let calendar = Calendar.current
+        let flags: Set<Calendar.Component> = [.day, .month, .year]
         let components = calendar.dateComponents(flags, from: Date())
-           
-        // subat 9
-        if let today = calendar.date(from: components), let someDate = dateFormatter.date(from: "02/09/2026"), someDate.timeIntervalSince(today).sign == .minus {
+
+        if let today = calendar.date(from: components),
+           let someDate = dateFormatter.date(from: "02/09/2026"),
+           someDate.timeIntervalSince(today).sign == .minus {
             return true
         } else {
             return false
         }
     }
-    
-    static public func checkProUser() async {
-        // Aynı anda birden fazla doğrulama başlatmayı engelle
-        guard checkingProUser == false else {
-            return
-        }
-        
-        checkingProUser = true
-        defer { checkingProUser = false } // Her exit noktasında flag'i sıfırlar
 
-        let status = await AppRepo.verifyPurchase()
-        
-        if (AppRepo.weeklyPurchasedBefore == false &&
-            AppRepo.yearlyPurchasedBefore == false &&
-            AppRepo.priceTrialYearlyDecimal.compare(NSDecimalNumber.zero) == .orderedSame &&
-            AppRepo.priceTrialWeeklyDecimal.compare(NSDecimalNumber.zero) == .orderedSame
-            )
-        {
-         
-            AppRepo.freeTrialAvailable = true
-        }
-        
-        // Eğer doğrulama başarısızsa
-        if status == false {
-            if AppRepo.weeklyPremiumStatus == .initial &&
-                AppRepo.yearlyPremiumStatus == .initial &&
-                AppRepo.yearlyDirectPremiumStatus == .initial &&
-                AppRepo.weeklyDirectPremiumStatus == .initial {
-                
-                // 🔹 Burada Apple hatalarına karşı geçici premium davranışı düşünülüyor
-                let previousPurchaseMaybeValid = checkPreviousPurchaseValidity()
-                
-                if previousPurchaseMaybeValid {
-                    AppRepo.weeklyPremiumStatus = .premium
-                }
-            }
-        }
-    }
-    
-    static func verifyPurchase() async -> Bool {
-        // 1️⃣ Receipt URL kontrolü
-        var receiptURL = Bundle.main.appStoreReceiptURL
-        var fileExists = false
-        
-        if let url = receiptURL {
-            fileExists = FileManager.default.fileExists(atPath: url.path)
-        }
-        
-        // 2️⃣ Receipt yok veya dosya eksikse refresh yap
-        if !fileExists {
-            print("Receipt not found or file missing. Attempting to refresh...")
-            await SubscriptionManager.shared.refreshReceipt()
-            
-            // Refresh sonrası tekrar kontrol
-            receiptURL = Bundle.main.appStoreReceiptURL
-            if let url = receiptURL {
-                fileExists = FileManager.default.fileExists(atPath: url.path)
-            }
-            
-            // Hala yoksa false dön
-            if !fileExists {
-                print("Receipt still not available after refresh.")
-                return false
-            }
-        }
-        
-        // 3️⃣ Receipt var, doğrulamayı yap
-        let success = await verifyReceiptAndSubs()
-       
-        
-        return success
+    // MARK: - Public: gating
+    static func isProUser(appState: AppState) async -> Bool {
+        if isManualProActive() { return true }
+
+        // cached plan is enough for fast UI decisions
+        let p = cachedPlan()
+        if p == .pro { return true }
+
+        // If unsure, refresh once
+        await refreshPlanFromServer(appState: appState)
+        return cachedPlan() == .pro
     }
 
-    static func checkPreviousPurchaseValidity() -> Bool {
-        if let expiryYearly = UserDefaults.standard.object(forKey: "lastYearlyProExpiryDate") as? Date {
-            if expiryYearly > Date() {
-                print("✅ Offline check: previous purchase still valid until \(expiryYearly)")
-                return true
-            }
-        }
-        if let expiryYearlyDirect = UserDefaults.standard.object(forKey: "lastYearlyDirectProExpiryDate") as? Date {
-            if expiryYearlyDirect > Date() {
-                print("✅ Offline check: previous purchase still valid until \(expiryYearlyDirect)")
-                return true
-            }
-        }
-       
-        if let expiryWeekly = UserDefaults.standard.object(forKey: "lastWeeklyProExpiryDate") as? Date {
-            if expiryWeekly > Date() {
-                print("✅ Offline check: previous purchase still valid until \(expiryWeekly)")
-                return true
-            }
-        }
-        if let expiryWeeklyDirect = UserDefaults.standard.object(forKey: "lastWeeklyDirectProExpiryDate") as? Date {
-            if expiryWeeklyDirect > Date() {
-                print("✅ Offline check: previous purchase still valid until \(expiryWeeklyDirect)")
-                return true
-            }
-        }
-        print("❌ Offline check: no valid previous purchase found")
-        return false
+    static func isPlusOrPro(appState: AppState) async -> Bool {
+        if isManualProActive() { return true }
+        let p = cachedPlan()
+        if p == .plus || p == .pro { return true }
+        await refreshPlanFromServer(appState: appState)
+        let p2 = cachedPlan()
+        return p2 == .plus || p2 == .pro
     }
 
-    
-    static func verifyReceipt(completion: @escaping (VerifyReceiptResult) -> Void) {
-        
-        let appleValidator = AppleReceiptValidator(service: .production, sharedSecret: "<APP_STORE_SHARED_SECRET>")
-        SwiftyStoreKit.verifyReceipt(using: appleValidator, completion: completion)
+    // MARK: - Prices
+    static func checkPrices() async {
+        await getInfo(productPlus)
+        await getInfo(productPro)
     }
-    
-    static func verifySubs(_ receipt:ReceiptInfo, _ productId:String, _ expireSaveKey:String) -> VerifySubscriptionResult
-    {
-        let purchaseResult = SwiftyStoreKit.verifySubscription(
-            ofType: .autoRenewable,
-            productId: productId,
-            inReceipt: receipt)
-        
-        
-        switch purchaseResult {
-        case .purchased(let expiryDate, let items):
-            print("product is valid until \(expiryDate)\n\(items)\n")
-            
-                let savedExpiry = UserDefaults.standard.object(forKey: expireSaveKey) as? Date
 
-                // Eğer mevcut kayıt yoksa veya yeni tarih daha ileri ise güncelle
-                if savedExpiry == nil {
-                    UserDefaults.standard.set(expiryDate, forKey: expireSaveKey)
-                } else if expiryDate > savedExpiry! {
-                    UserDefaults.standard.set(expiryDate, forKey: expireSaveKey)
-                }
-            
-            
-        case .expired(let expiryDate, let items):
-            print("product is expired since \(expiryDate)\n\(items)\n")
-            
-            if UserDefaults.standard.object(forKey: expireSaveKey) != nil {
-                UserDefaults.standard.removeObject(forKey: expireSaveKey)
-            }
-            
-            
-            
-        case .notPurchased:
-            print("This product has never been purchased")
-            
-            
-            
-        }
-        
-        return purchaseResult
-        
-    }
-    
-    static func verifyReceiptAndSubs() async -> Bool {
+    private static func getInfo(_ productId: String) async {
         await withCheckedContinuation { continuation in
-            verifyReceipt { result in
-                
-                switch result {
-                case .success(let receipt):
-                    
-                    // weekly
-                    let productIdWeekly = AppRepo.appBundleId + "." + AppRepo.purchaseWeekly
-                    let purchaseResultWeekly = AppRepo.verifySubs(receipt, productIdWeekly, "lastWeeklyProExpiryDate")
-                    
-                    switch purchaseResultWeekly {
-                    case .purchased(let expiryDate, let items):
-                        AppRepo.weeklyPremiumStatus = .premium
-                        AppRepo.weeklyPurchasedBefore = true
-                    case .expired(let expiryDate, let items):
-                        if (AppRepo.weeklyPremiumStatus == .initial) {
-                            AppRepo.weeklyPremiumStatus = .free
-                            AppRepo.weeklyPurchasedBefore = true
-                        }
-                    case .notPurchased:
-                        if (AppRepo.weeklyPremiumStatus == .initial){
-                            AppRepo.weeklyPremiumStatus = .free
-                        }
-                    }
-                    
-                    // weekly direct
-                    let productIdWeeklyDirect = AppRepo.appBundleId + "." + AppRepo.purchaseWeeklyDirect
-                    let purchaseResultWeeklyDirect = AppRepo.verifySubs(receipt, productIdWeeklyDirect, "lastWeeklyDirectProExpiryDate")
-                    
-                    switch purchaseResultWeeklyDirect {
-                    case .purchased(let expiryDate, let items):
-                        AppRepo.weeklyDirectPremiumStatus = .premium
-                        AppRepo.weeklyDirectPurchasedBefore = true
-                    case .expired(let expiryDate, let items):
-                        if (AppRepo.weeklyDirectPremiumStatus == .initial) {
-                            AppRepo.weeklyDirectPremiumStatus = .free
-                            AppRepo.weeklyDirectPurchasedBefore = true
-                        }
-                    case .notPurchased:
-                        if (AppRepo.weeklyDirectPremiumStatus == .initial){
-                            AppRepo.weeklyDirectPremiumStatus = .free
-                        }
-                    }
-                    
-                    // yearly
-                    let productIdYearly = AppRepo.appBundleId + "." + AppRepo.purchaseYearly
-                    let purchaseResultYearly = AppRepo.verifySubs(receipt, productIdYearly, "lastYearlyProExpiryDate")
-                    
-                    switch purchaseResultYearly {
-                    case .purchased(let expiryDate, let items):
-                        AppRepo.yearlyPremiumStatus = .premium
-                        AppRepo.yearlyPurchasedBefore = true
-                    case .expired(let expiryDate, let items):
-                        if (AppRepo.yearlyPremiumStatus == .initial) {
-                            AppRepo.yearlyPremiumStatus = .free
-                            AppRepo.yearlyPurchasedBefore = true
-                        }
-                    case .notPurchased:
-                        if (AppRepo.yearlyPremiumStatus == .initial){
-                            AppRepo.yearlyPremiumStatus = .free
-                        }
-                    }
-                    
-                    // yearly direct
-                    let productIdYearlyDirect = AppRepo.appBundleId + "." + AppRepo.purchaseYearlyDirect
-                    let purchaseResultYearlyDirect = AppRepo.verifySubs(receipt, productIdYearlyDirect, "lastYearlyDirectProExpiryDate")
-                    
-                    switch purchaseResultYearlyDirect {
-                    case .purchased(let expiryDate, let items):
-                        AppRepo.yearlyDirectPremiumStatus = .premium
-                        AppRepo.yearlyDirectPurchasedBefore = true
-                    case .expired(let expiryDate, let items):
-                        if (AppRepo.yearlyDirectPremiumStatus == .initial) {
-                            AppRepo.yearlyDirectPremiumStatus = .free
-                            AppRepo.yearlyDirectPurchasedBefore = true
-                        }
-                    case .notPurchased:
-                        if (AppRepo.yearlyDirectPremiumStatus == .initial){
-                            AppRepo.yearlyDirectPremiumStatus = .free
-                        }
-                    }
-                 
-                    continuation.resume(returning: true) // ✅ Başarılı
-                    
-                    
-                case .error(let error):
-                    print(error)
-                    continuation.resume(returning: false) // basarisiz
-                }
-                
-            }
-        }
-    }
-    
-    static public func isProUserFastQueryWithoutCheck() -> Bool
-    {
-        
-        if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
-            if Date() < expiry {
-                return true
-            }
-        }
-            
-            
-        if (AppRepo.weeklyPremiumStatus == .premium ||
-            AppRepo.yearlyPremiumStatus == .premium ||
-            AppRepo.yearlyDirectPremiumStatus == .premium ||
-            AppRepo.weeklyDirectPremiumStatus == .premium)
-        {
-            return true
-        }
-        
-        return false
-    }
-        
-        
-    static public func isProUser() async -> Bool
-    {
-        // test_premium
-        //AppRepo.weeklyPremiumStatus = .premium
-        
-        if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
-            if Date() < expiry {
-                return true
-            }
-        }
-            
-        if (AppRepo.weeklyPremiumStatus == .premium ||
-            AppRepo.yearlyPremiumStatus == .premium ||
-            AppRepo.yearlyDirectPremiumStatus == .premium ||
-            AppRepo.weeklyDirectPremiumStatus == .premium)
-        {
-            return true
-        }
-        
-        if (AppRepo.weeklyPremiumStatus == .free &&
-            AppRepo.yearlyPremiumStatus == .free &&
-            AppRepo.yearlyDirectPremiumStatus == .free &&
-            AppRepo.weeklyDirectPremiumStatus == .free)
-        {
-            return false
-        }
-        
-        if (AppRepo.priceWeekly == "" &&
-            AppRepo.priceYearly == "")
-        {
-            await AppRepo.checkPrices()
-        }
-        
-        // .error || .initial
-        if (AppRepo.weeklyPremiumStatus == .initial &&
-            AppRepo.yearlyPremiumStatus == .initial &&
-            AppRepo.yearlyDirectPremiumStatus == .initial &&
-            AppRepo.weeklyDirectPremiumStatus == .initial)
-        {
-            await AppRepo.checkProUser()
-        }
-        
-        if (AppRepo.weeklyPremiumStatus == .premium ||
-            AppRepo.yearlyPremiumStatus == .premium ||
-            AppRepo.yearlyDirectPremiumStatus == .premium ||
-            AppRepo.weeklyDirectPremiumStatus == .premium)
-        {
-            return true
-        }
-        
-        return false
-        
-    }
-    
-    static public func checkPrices() async {
-
-        await getInfo(AppRepo.purchaseWeekly)
-        
-        await getInfo(AppRepo.purchaseWeeklyDirect)
-        
-        await getInfo(AppRepo.purchaseYearly)
-        
-        await getInfo(AppRepo.purchaseYearlyDirect)
-        
-    }
-    
-    static func getInfo(_ purchase: String) async {
-        await withCheckedContinuation { continuation in
-            
-            SwiftyStoreKit.retrieveProductsInfo([AppRepo.appBundleId + "." + purchase]) { result in
-                
+            SwiftyStoreKit.retrieveProductsInfo([productId]) { result in
                 if let product = result.retrievedProducts.first {
-                    
-                    let price = product.price as NSDecimalNumber  // Ürünün fiyatını al
-                    
-                    // Para birimi formatlayıcı
-                    let formatter = NumberFormatter()
-                    formatter.numberStyle = .currency
-                    formatter.locale = product.priceLocale  // Kullanıcının bölgesine uygun format
-                    
-                    
-                    let priceString = product.localizedPrice!
-                    
-                    
-                    if (purchase == AppRepo.purchaseWeekly)
-                    {
-                        AppRepo.priceWeekly = priceString
-                        
-                        if let introPrice = product.introductoryPrice {
-                            if let trialPrice = introPrice.localizedPrice
-                            {
-                                AppRepo.priceTrialWeekly = trialPrice
-                                AppRepo.priceTrialWeeklyDecimal = introPrice.price as NSDecimalNumber
-                            }
-                        }
-                        
-                        
-                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
-                        {
-                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
-                        }*/
-                        
+                    let priceString = product.localizedPrice ?? ""
+
+                    if productId == productPlus {
+                        pricePlus = priceString
+                    } else if productId == productPro {
+                        pricePro = priceString
                     }
-                    else if (purchase == AppRepo.purchaseWeeklyDirect)
-                    {
-                        AppRepo.priceWeeklyDirect = priceString
-                        
-                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
-                        {
-                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
-                        }*/
-                        
-                    }
-                    else if (purchase == AppRepo.purchaseYearly)
-                    {
-                        AppRepo.priceYearly = priceString
-                        
-                        if let introPrice = product.introductoryPrice {
-                            if let trialPrice = introPrice.localizedPrice
-                            {
-                                AppRepo.priceTrialYearly = trialPrice
-                                AppRepo.priceTrialYearlyDecimal = introPrice.price as NSDecimalNumber
-                            }
-                        }
-                        
-                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
-                        {
-                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
-                        }*/
-                        
-                    }
-                    else if (purchase == AppRepo.purchaseYearlyDirect)
-                    {
-                        AppRepo.priceYearlyDirect = priceString
-                        
-                        /*if (SubscriptionViewController.latestSubscriptionViewController != nil)
-                        {
-                            SubscriptionViewController.latestSubscriptionViewController?.refreshUI()
-                        }*/
-                        
-                    }
-                    
-                    
-                } else if let invalidProductId = result.invalidProductIDs.first {
-                    
-                    print(invalidProductId)
-                    // invalidProductId
                 } else {
-                    let errorString = result.error?.localizedDescription ?? "Unknown error. Please contact support"
-                    print(errorString)
+                    // invalid or error -> keep empty
                 }
-                
                 continuation.resume()
             }
         }
     }
-    
-    static func showMessage(question: String, text: String, showCancel: Bool, completion:@escaping (_ result: Bool)->Void)
-    {
-        
+
+    // MARK: - Purchase / Restore
+    static func purchasePlus(appState: AppState) async {
+        await purchase(productPlus, appState: appState)
+    }
+
+    static func purchasePro(appState: AppState) async {
+        await purchase(productPro, appState: appState)
+    }
+
+    static func restorePurchases(appState: AppState) async {
+        await withCheckedContinuation { continuation in
+            SwiftyStoreKit.restorePurchases(atomically: true) { results in
+
+                for purchase in results.restoredPurchases where purchase.needsFinishTransaction {
+                    SwiftyStoreKit.finishTransaction(purchase.transaction)
+                }
+
+                if results.restoreFailedPurchases.count > 0 {
+                    DispatchQueue.main.async {
+                        showMessage(
+                            question: NSLocalizedString("Restore failed", comment: ""),
+                            text: NSLocalizedString("Unknown error. Please contact support.", comment: ""),
+                            showCancel: false
+                        ) { _ in
+                            ProgressHUD.dismiss()
+                        }
+                    }
+                    continuation.resume()
+                    return
+                }
+
+                // success or nothing: still attempt sync (user might have active sub)
+                Task {
+                    await syncReceiptToServer(appState: appState)
+                    await refreshPlanFromServer(appState: appState)
+
+                    DispatchQueue.main.async {
+                        showMessage(
+                            question: NSLocalizedString("Purchases Restored", comment: ""),
+                            text: NSLocalizedString("Your subscription status has been refreshed.", comment: ""),
+                            showCancel: false
+                        ) { _ in
+                            appState.route = .main
+                            ProgressHUD.dismiss()
+                        }
+                    }
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    private static func purchase(_ productId: String, appState: AppState) async {
+        await withCheckedContinuation { continuation in
+            SwiftyStoreKit.purchaseProduct(productId, atomically: true) { result in
+
+                if case .success(let purchase) = result {
+                    if purchase.needsFinishTransaction {
+                        SwiftyStoreKit.finishTransaction(purchase.transaction)
+                    }
+
+                    Task {
+                        // ✅ Receipt’i server’a gönder, planı yenile
+                        await syncReceiptToServer(appState: appState)
+                        await refreshPlanFromServer(appState: appState)
+
+                        DispatchQueue.main.async {
+                            showMessage(
+                                question: NSLocalizedString("Thank you", comment: ""),
+                                text: NSLocalizedString("Your purchase was successful.", comment: ""),
+                                showCancel: false
+                            ) { _ in
+                                appState.route = .main
+                                ProgressHUD.dismiss()
+                            }
+                        }
+
+                        continuation.resume()
+                    }
+                    return
+                }
+
+                switch result {
+                case .error(let error):
+                    print("Purchase Failed:", error)
+                    DispatchQueue.main.async {
+                        showMessage(
+                            question: NSLocalizedString("Purchase failed", comment: ""),
+                            text: NSLocalizedString("Unknown error. Please contact support.", comment: ""),
+                            showCancel: false
+                        ) { _ in
+                            ProgressHUD.dismiss()
+                        }
+                    }
+                    continuation.resume()
+
+                case .deferred:
+                    DispatchQueue.main.async {
+                        appState.route = .main
+                        ProgressHUD.dismiss()
+                    }
+                    continuation.resume()
+
+                default:
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    // MARK: - Server sync/status
+    /// Purchase/restore sonrası çağır: receipt'i server'a gönderir.
+    static func syncReceiptToServer(appState: AppState) async {
+        // manual pro aktifse sync şart değil
+        if isManualProActive() { return }
+
+        // userId: AppState’te nerede ise ona bağla.
+        // Senin projende genelde appState.userId gibi bir şey var.
+        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if userId.isEmpty { return }
+
+        // receipt yoksa refresh dene
+        var receiptData = readReceiptBase64()
+        if receiptData == nil {
+            await SubscriptionManager.shared.refreshReceipt()
+            receiptData = readReceiptBase64()
+        }
+        guard let receiptB64 = receiptData, !receiptB64.isEmpty else { return }
+
+        guard let url = URL(string: baseURL + pathSync) else { return }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        // Bearer auth (backend’de APP_AUTH_TOKEN ile kontrol ediyorsun)
+        let token = appAuthToken
+        if !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let body: [String: Any] = [
+            "userId": userId,
+            "receipt": receiptB64
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
+
+        do {
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code < 200 || code >= 300 {
+                // silent fail (client purchase flow bozulmasın)
+                return
+            }
+        } catch {
+            return
+        }
+    }
+
+    /// App açılışında / paywall açılınca çağır: planı backend’den çeker.
+    static func refreshPlanFromServer(appState: AppState) async {
+        if isManualProActive() {
+            setCachedPlan(.pro)
+            return
+        }
+
+        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if userId.isEmpty { return }
+
+        guard var comps = URLComponents(string: baseURL + pathStatus) else { return }
+        comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
+        guard let url = comps.url else { return }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        let token = appAuthToken
+        if !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code < 200 || code >= 300 { return }
+
+            // expected: { "plan": "free"|"plus"|"pro" }
+            if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let p = String(obj["plan"] as? String ?? "free").lowercased()
+                if let plan = Plan(rawValue: p) {
+                    setCachedPlan(plan)
+                }
+            }
+        } catch {
+            return
+        }
+    }
+
+    private static func readReceiptBase64() -> String? {
+        guard let url = Bundle.main.appStoreReceiptURL,
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return data.base64EncodedString()
+    }
+
+    // MARK: - UI helpers (unchanged)
+    static func showMessage(question: String, text: String, showCancel: Bool, completion: @escaping (_ result: Bool) -> Void) {
         let alert = AVmixAlertViewController(
             title: question,
             message: text,
             showCancel: showCancel,
-            okColor: UIColor.init(red: 0.0 / 255.0, green: 202.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0),
-            cancelColor: UIColor.init(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
+            okColor: UIColor(red: 0.0/255.0, green: 202.0/255.0, blue: 255.0/255.0, alpha: 1.0),
+            cancelColor: UIColor(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
         ) { result in
-            if result {
-                completion(true)
-            } else {
-                completion(false)
-            }
+            completion(result)
         }
+
         if let topVC = UIApplication.shared.topMostViewController() {
             topVC.present(alert, animated: true)
         }
-        
-        
-        
     }
-    
-    static func restorePurchases(appState: AppState) {
-        
-        SwiftyStoreKit.restorePurchases(atomically: true) { results in
-            
-            for purchase in results.restoredPurchases where purchase.needsFinishTransaction {
-                // Deliver content from server, then:
-                SwiftyStoreKit.finishTransaction(purchase.transaction)
-            }
-            
-            if results.restoreFailedPurchases.count > 0 {
-                print("Restore Failed: \(results.restoreFailedPurchases)")
-                
-                DispatchQueue.main.async {
-                    
-                    
-                    
-                    self.showMessage(question: NSLocalizedString("Restore failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
-                        
-                       
-                        ProgressHUD.dismiss()
-                    })
-                    
-                    
-                }
-                
-            } else if results.restoredPurchases.count > 0 {
-                print("Restore Success: \(results.restoredPurchases)")
-                
-                DispatchQueue.main.async {
-                    
-                     
-                    self.showMessage(question: NSLocalizedString("Purchases Restored", comment: ""), text: NSLocalizedString("All purchases have been restored.", comment: ""), showCancel: false, completion:  { (result) in
-                        
-                        appState.route = .main
-                        
-                        ProgressHUD.dismiss()
-                    })
-                    
-                    Task {
-                        await AppRepo.checkProUser()
-                       }
-                    
-                    
-                    
-                }
-                
-            } else {
-                print("Nothing to Restore")
-                
-                DispatchQueue.main.async {
-                    
-                    
-                    self.showMessage(question: NSLocalizedString("Nothing to restore", comment: ""), text: NSLocalizedString("No previous purchases were found.", comment: ""), showCancel: false, completion:  { (result) in
-                        
-                        
-                        ProgressHUD.dismiss()
-                    })
-                    
-                    
-                }
-                
-                
-            }
-        }
-    }
-    
-    
-    static func purchase(_ purchase: String, appState: AppState) {
-        
-        SwiftyStoreKit.purchaseProduct(AppRepo.appBundleId + "." + purchase, atomically: true) { result in
-            
-            if case .success(let purchase) = result {
-                // Deliver content from server, then:
-                if purchase.needsFinishTransaction {
-                    SwiftyStoreKit.finishTransaction(purchase.transaction)
-                }
-                
-                Task {
-                    await AppRepo.checkProUser()
-                   }
-            }
-            
-            switch result {
-            case .success(let purchase):
-                
-                print("Purchase Success: \(purchase.productId)")
-                 
-                
-                if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseWeekly)
-                {
-                    AppRepo.weeklyPremiumStatus = .premium
-                }
-                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseWeeklyDirect)
-                {
-                    AppRepo.weeklyDirectPremiumStatus = .premium
-                }
-                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseYearly)
-                {
-                    AppRepo.yearlyPremiumStatus = .premium
-                }
-                else if (purchase.productId == AppRepo.appBundleId + "." + AppRepo.purchaseYearlyDirect)
-                {
-                    AppRepo.yearlyDirectPremiumStatus = .premium
-                }
-                
-                DispatchQueue.main.async {
-                    AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful. Enjoy pro features.", comment: ""), showCancel: false, completion:  { (result) in
-                        
-                        
-                        appState.route = .main
-                        
-                        ProgressHUD.dismiss()
-                        
-                        
-                        
-                    })
-                }
-                
-                
-                
-                
-            case .error(let error):
-                print("Purchase Failed: \(error)")
-                DispatchQueue.main.async {
-                    
-                    
-                    
-                    self.showMessage(question: NSLocalizedString("Purchase failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in
-                        
-                       
-                        ProgressHUD.dismiss()
-                    })
-                    
-                    
-                }
-                
-            case .deferred(purchase: let purchase):
-                print("TODO : deferred")
-                DispatchQueue.main.async {
-                    
-                    appState.route = .main
-                    
-                    ProgressHUD.dismiss()
-                    
-                }
-                
-                
-            }
-            
-            
-            
-            
-        }
-    }
-    
-
 }
-

@@ -146,10 +146,10 @@ struct SettingsView: View {
                 if shouldShowUpgradeButton {
                     Button {
                         Task {
-                            let proUser = await AppRepo.isProUser()
+                            let p = await AppRepo.cachedPlan()
                             DispatchQueue.main.async {
                                 ProgressHUD.dismiss()
-                                if proUser {
+                                if p != .free {
                                     // Normalde PRO'da zaten buton görünmüyor.
                                     // Race condition olursa sessizce kapat.
                                     creditsPlan = "PRO"

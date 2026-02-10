@@ -110,11 +110,11 @@ struct StartAnimationView: View {
             ProgressHUD.animate(NSLocalizedString("Loading profile", comment: "") + "...", interaction: false)
             
             Task {
-                let proUser = await AppRepo.isProUser()
+                let p = await AppRepo.cachedPlan()
                 DispatchQueue.main.async {
                     ProgressHUD.dismiss()
                     
-                    if (proUser)
+                    if (p != .free)
                     {
                         appState.route = .main
                     }
