@@ -23,6 +23,7 @@ import {
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 
 import * as jose from "jose";
+import * as crypto from "crypto";
 
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || "";
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
