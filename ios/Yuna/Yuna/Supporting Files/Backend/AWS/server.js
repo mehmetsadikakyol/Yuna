@@ -22,6 +22,15 @@ import {
 
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 
+import * as jose from "jose";
+
+const APPLE_ROOT_KEYS_URL = "https://appleid.apple.com/auth/keys";
+
+let appleJwks = null;
+let appleJwksFetchedAt = 0;
+
+
+
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || "";
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
 const VERTEX_MODEL = process.env.VERTEX_GEMINI_MODEL || "gemini-2.0-flash";
@@ -43,6 +52,9 @@ const T_MEM_EVENTS = process.env.DDB_TABLE_MEMORY_EVENTS || "yuna_memory_events"
 const T_RATE = process.env.DDB_TABLE_RATE_LIMITS || "yuna_memory_rate";          // PK user_id, SK bucket (Number)
 
 const T_USAGE = process.env.DDB_TABLE_USAGE_DAILY || "yuna_usage_daily";
+
+const T_SUBS = process.env.DDB_TABLE_SUBSCRIPTIONS || "yuna_subscriptions";
+const T_IAP_EVENTS = process.env.DDB_TABLE_IAP_EVENTS || "yuna_iap_events";
 
 // ---- Memorywrite rate limit ----
 const MEMWRITE_PER_MIN = Number.isFinite(Number(process.env.MEMWRITE_PER_MIN)) ? Number(process.env.MEMWRITE_PER_MIN) : 20;
@@ -220,6 +232,148 @@ app.get("/credits", async (req, res) => {
     ttl
   });
 });
+
+app.post("/iap/claim", async (req, res) => {
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const signedTransactionInfo = typeof input.signedTransactionInfo === "string" ? input.signedTransactionInfo.trim() : "";
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!signedTransactionInfo) return res.status(400).json({ error: "Missing signedTransactionInfo" });
+
+  let tx;
+  try {
+    tx = await verifyAndDecodeAppleJws(signedTransactionInfo);
+  } catch (e) {
+    return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
+  }
+
+  const productId = String(tx?.productId || "").trim();
+  const originalTxId = String(tx?.originalTransactionId || "").trim();
+  const expiresAtMs = Number(tx?.expiresDate || 0);
+  const environment = String(tx?.environment || "").trim();
+
+  if (!productId || !originalTxId || !expiresAtMs) {
+    return res.status(400).json({ error: "Transaction payload missing fields" });
+  }
+
+  const active = isSubscriptionActiveFromTxPayload(tx);
+  const status = active ? "active" : "expired";
+
+  try {
+    await upsertSubscriptionAndUserPlan({
+      userId,
+      originalTxId,
+      productId,
+      expiresAtMs,
+      environment,
+      status
+    });
+  } catch (e) {
+    return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
+  }
+
+  return res.json({
+    ok: true,
+    userId,
+    plan: planFromProductId(productId),
+    productId,
+    originalTransactionId: originalTxId,
+    expiresAtMs,
+    active
+  });
+});
+
+app.post("/iap/notifications", async (req, res) => {
+  const signedPayload = typeof req.body?.signedPayload === "string" ? req.body.signedPayload.trim() : "";
+  if (!signedPayload) return res.status(400).json({ error: "Missing signedPayload" });
+
+  // 1) verify notification JWS
+  let notif;
+  try {
+    notif = await verifyAndDecodeAppleJws(signedPayload);
+  } catch (e) {
+    return res.status(400).json({ error: "Invalid signedPayload", details: errText(e) });
+  }
+
+  const notificationUUID = String(notif?.notificationUUID || "").trim();
+  const eventId = notificationUUID || `h_${hashShort(signedPayload)}`;
+
+  // 2) idempotency
+  try {
+    const first = await claimIapEventOnce(eventId);
+    if (!first) return res.status(200).json({ ok: true, duplicate: true });
+  } catch (e) {
+    return res.status(500).json({ error: "Idempotency failed", details: errText(e) });
+  }
+
+  // 3) get signedTransactionInfo and verify
+  const signedTx = String(notif?.data?.signedTransactionInfo || "").trim();
+  if (!signedTx) return res.status(200).json({ ok: true, note: "No signedTransactionInfo" });
+
+  let tx;
+  try {
+    tx = await verifyAndDecodeAppleJws(signedTx);
+  } catch (e) {
+    return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
+  }
+
+  const originalTxId = String(tx?.originalTransactionId || "").trim();
+  const productId = String(tx?.productId || "").trim();
+  const expiresAtMs = Number(tx?.expiresDate || 0);
+  const environment = String(tx?.environment || "").trim();
+
+  if (!originalTxId) return res.status(200).json({ ok: true, note: "Missing originalTransactionId" });
+
+  // 4) resolve userId via GSI
+  let userId = "";
+  try {
+    const r = await doc.send(new QueryCommand({
+      TableName: T_SUBS,
+      IndexName: "gsi_original_tx",
+      KeyConditionExpression: "original_tx_id = :o",
+      ExpressionAttributeValues: { ":o": originalTxId },
+      Limit: 1,
+      ScanIndexForward: false
+    }));
+    userId = String(r?.Items?.[0]?.user_id || "").trim();
+  } catch (e) {
+    console.warn("[iap] gsi lookup failed:", errText(e));
+  }
+
+  // Eğer user mapping yoksa: /claim hiç gelmemiş demektir (ya eski kullanıcı ya da bug).
+  // Bu durumda event’i ACK’le ama logla; client restore akışında /claim’e göndereceğiz.
+  if (!userId) {
+    console.warn("[iap] no user mapping for originalTxId:", originalTxId);
+    return res.status(200).json({ ok: true, note: "No user mapping yet" });
+  }
+
+  const active = isSubscriptionActiveFromTxPayload(tx);
+  const status = active ? "active" : "expired";
+
+  try {
+    await upsertSubscriptionAndUserPlan({
+      userId,
+      originalTxId,
+      productId,
+      expiresAtMs,
+      environment,
+      status
+    });
+  } catch (e) {
+    return res.status(500).json({ error: "Subscription update failed", details: errText(e) });
+  }
+
+  return res.status(200).json({ ok: true });
+});
+
+
 // --------------------
 // Chat (Gemini + DDB write)
 // --------------------
@@ -2714,3 +2868,124 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
     throw e;
   }
 }
+
+
+
+async function getAppleJwks() {
+  const now = Date.now();
+  if (appleJwks && (now - appleJwksFetchedAt) < 6 * 60 * 60 * 1000) return appleJwks;
+
+  const r = await fetch(APPLE_ROOT_KEYS_URL);
+  const jwks = await r.json();
+  appleJwks = jwks;
+  appleJwksFetchedAt = now;
+  return jwks;
+}
+
+async function verifyAndDecodeAppleJws(jws) {
+  const jwks = await getAppleJwks();
+  const keyStore = jose.createLocalJWKSet(jwks);
+  const { payload } = await jose.jwtVerify(jws, keyStore);
+  return payload || {};
+}
+
+function planFromProductId(productId) {
+  const p = String(productId || "").trim();
+  if (p === "com.coreapps.yuna.pro") return "pro";
+  if (p === "com.coreapps.yuna.plus") return "plus";
+  return "free";
+}
+
+function isSubscriptionActiveFromTxPayload(tx) {
+  const now = Date.now();
+  const expiresMs = Number(tx?.expiresDate || 0);
+  const revocationMs = Number(tx?.revocationDate || 0);
+  if (revocationMs && revocationMs > 0) return false;
+  if (!expiresMs || !Number.isFinite(expiresMs)) return false;
+  return expiresMs > now;
+}
+
+function hashShort(s) {
+  const str = String(s || "");
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+async function claimIapEventOnce(eventId) {
+  const now = Date.now();
+  const ttl = ttlSecondsFromNow(90);
+  try {
+    await doc.send(new PutCommand({
+      TableName: T_IAP_EVENTS,
+      Item: { event_id: eventId, created_at_ms: now, ttl },
+      ConditionExpression: "attribute_not_exists(event_id)"
+    }));
+    return true;
+  } catch (e) {
+    if (String(e?.name || "").includes("ConditionalCheckFailed")) return false;
+    throw e;
+  }
+}
+
+async function setUserPlanByRecomputing(userId) {
+  let items = [];
+  try {
+    const r = await doc.send(new QueryCommand({
+      TableName: T_SUBS,
+      KeyConditionExpression: "user_id = :u",
+      ExpressionAttributeValues: { ":u": userId }
+    }));
+    items = Array.isArray(r?.Items) ? r.Items : [];
+  } catch {
+    items = [];
+  }
+
+  const now = Date.now();
+  const active = items.filter(it =>
+    String(it?.status) === "active" &&
+    Number(it?.expires_at_ms || 0) > now
+  );
+
+  const rank = (p) => (p === "max" ? 3 : p === "pro" ? 2 : p === "plus" ? 1 : 0);
+
+  let chosen = "free";
+  for (const it of active) {
+    const p = String(it?.plan || "free");
+    if (rank(p) > rank(chosen)) chosen = p;
+  }
+
+  // user row yoksa create et (purchase chatten önce olabilir)
+  await doc.send(new PutCommand({
+    TableName: T_USERS,
+    Item: { user_id: userId, created_at: Date.now(), last_seen_at: Date.now(), plan: chosen }
+  }));
+
+  // Üstüne Update ile planı setlemek istersen (created_at overwrite istemiyorsan):
+  // await doc.send(new UpdateCommand({ ... }))
+}
+
+async function upsertSubscriptionAndUserPlan({ userId, originalTxId, productId, expiresAtMs, environment, status }) {
+  const now = Date.now();
+  const plan = planFromProductId(productId);
+
+  await doc.send(new PutCommand({
+    TableName: T_SUBS,
+    Item: {
+      user_id: userId,
+      original_tx_id: originalTxId,
+      product_id: productId,
+      plan,
+      status,
+      expires_at_ms: Number(expiresAtMs) || 0,
+      environment: String(environment || ""),
+      updated_at_ms: now
+    }
+  }));
+
+  await setUserPlanByRecomputing(userId);
+}
+
