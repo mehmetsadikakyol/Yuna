@@ -4,9 +4,7 @@ import StoreKit
 struct SettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
-
-    /// Şimdilik manuel. Sonra pro durumuna bağlarız.
-    var showProBadge: Bool = true
+    @EnvironmentObject var appState: AppState
 
     @State private var showShareSheet = false
 
@@ -15,11 +13,14 @@ struct SettingsView: View {
     @State private var showForgetConfirm2 = false
     @State private var showForgetDone = false
 
-    // MARK: - URLs (şimdilik placeholder)
+    // ✅ Plan state (FREE / PLUS / PRO / MAX ...)
+    @State private var creditsPlan: String = ""
+
+    // MARK: - URLs
     private let termsURL = URL(string: "https://yuna.coreapps.co/terms-of-use.html")!
     private let privacyURL = URL(string: "https://yuna.coreapps.co/privacy-policy.html")!
 
-    /// Paylaşılacak link (App Store linkini sonra koyarsın)
+    /// Paylaşılacak link
     private let shareURL = URL(string: "https://apps.apple.com/app/id6757748187")!
 
     private let sideInset: CGFloat = 16
@@ -47,6 +48,9 @@ struct SettingsView: View {
             }
         }
         .statusBarHidden(true)
+        .onAppear {
+            Task { await refreshCreditsPlan() }
+        }
         .sheet(isPresented: $showShareSheet) {
             ShareSheet(activityItems: [shareURL])
         }
@@ -113,7 +117,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Header (Icon + App Name + PRO)
+    // MARK: - Header (Icon + App Name + Upgrade)
     private var headerCard: some View {
         ModernCard {
             HStack(spacing: 14) {
@@ -139,12 +143,44 @@ struct SettingsView: View {
 
                 Spacer()
 
-                if showProBadge {
-                    ProBadge()
+                if shouldShowUpgradeButton {
+                    Button {
+                        Task {
+                            let proUser = await AppRepo.isProUser()
+                            DispatchQueue.main.async {
+                                ProgressHUD.dismiss()
+                                if proUser {
+                                    // Normalde PRO'da zaten buton görünmüyor.
+                                    // Race condition olursa sessizce kapat.
+                                    creditsPlan = "PRO"
+                                } else {
+                                    appState.route = .paywall
+                                }
+                            }
+                        }
+                    } label: {
+                        UpgradeBadge()
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private var shouldShowUpgradeButton: Bool {
+        let p = creditsPlan.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+
+        // MAX'ta görünmesin
+        if p == "MAX" { return false }
+
+        // ŞU AN: PRO'da görünmesin
+        // İleride "PRO'da da görünsün, MAX'ta görünmesin" dersen:
+        // bu satırı kaldırman yeterli.
+        if p == "PRO" { return false }
+
+        // FREE, PLUS, "" (unknown) -> göster
+        return true
     }
 
     // MARK: - List Card
@@ -219,11 +255,62 @@ struct SettingsView: View {
     }
 
     private func doForgetMe() {
-        // ✅ Server delete + local conversationId clear (senin UnityBridge.forgetMe() bunu yapıyor)
         UnityBridge.shared.forgetMe()
-
-        // UI feedback (biz server dönüşünü beklemiyoruz; basit UX)
         showForgetDone = true
+    }
+
+    // MARK: - Credits (plan only)
+    private struct CreditsResponse: Decodable {
+        let ok: Bool?
+        let plan: String?
+    }
+
+    private func creditsBaseURL() -> String {
+        return "https://yuna-api.coreapps.co"
+    }
+
+    private func currentUserIdSafe() -> String {
+        if let fn = (YunaIdentity.getOrCreateUserId as (() -> String)?) {
+            return fn()
+        }
+        return ""
+    }
+
+    @MainActor
+    private func refreshCreditsPlan() async {
+        let userId = currentUserIdSafe().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !userId.isEmpty else {
+            creditsPlan = ""
+            return
+        }
+
+        let base = creditsBaseURL()
+        guard var comps = URLComponents(string: base + "/credits") else { return }
+        comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
+        guard let url = comps.url else { return }
+
+        let token = "<APP_AUTH_TOKEN>"
+
+        do {
+            var req = URLRequest(url: url)
+            req.httpMethod = "GET"
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            if !token.isEmpty {
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return }
+            guard (200...299).contains(http.statusCode) else {
+                creditsPlan = ""
+                return
+            }
+
+            let decoded = try JSONDecoder().decode(CreditsResponse.self, from: data)
+            creditsPlan = (decoded.plan ?? "").uppercased()
+        } catch {
+            creditsPlan = ""
+        }
     }
 }
 
@@ -313,15 +400,15 @@ private struct DangerRowModern: View {
     }
 }
 
-// MARK: - PRO Badge (same vibe)
-private struct ProBadge: View {
+// MARK: - Upgrade Badge (same vibe)
+private struct UpgradeBadge: View {
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "crown.fill")
+            Image(systemName: "arrow.up.right.circle.fill")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(.white)
 
-            Text("PRO")
+            Text("Upgrade")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundColor(.white)
         }
@@ -356,7 +443,7 @@ private struct DividerLine: View {
     }
 }
 
-// MARK: - Shared modern background + card (same style family)
+// MARK: - Shared modern background + card
 private struct ModernBackground: View {
     var body: some View {
         ZStack {
