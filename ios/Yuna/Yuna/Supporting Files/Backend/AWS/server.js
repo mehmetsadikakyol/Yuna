@@ -24,13 +24,6 @@ import { GetCommand } from "@aws-sdk/lib-dynamodb";
 
 import * as jose from "jose";
 
-const APPLE_ROOT_KEYS_URL = "https://appleid.apple.com/auth/keys";
-
-let appleJwks = null;
-let appleJwksFetchedAt = 0;
-
-
-
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || "";
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
 const VERTEX_MODEL = process.env.VERTEX_GEMINI_MODEL || "gemini-2.0-flash";
@@ -249,7 +242,7 @@ app.post("/iap/claim", async (req, res) => {
 
   let tx;
   try {
-    tx = await verifyAndDecodeAppleJws(signedTransactionInfo);
+    tx = await verifyAndDecodeStoreKitJws(signedTransactionInfo);
   } catch (e) {
     return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
   }
@@ -258,7 +251,9 @@ app.post("/iap/claim", async (req, res) => {
   const originalTxId = String(tx?.originalTransactionId || "").trim();
   const expiresAtMs = Number(tx?.expiresDate || 0);
   const environment = String(tx?.environment || "").trim();
-
+  const claimEventId = `claim_${originalTxId}_${hashShort(signedTransactionInfo)}`;
+  try { await claimIapEventOnce(claimEventId); } catch {}
+    
   if (!productId || !originalTxId || !expiresAtMs) {
     return res.status(400).json({ error: "Transaction payload missing fields" });
   }
@@ -297,7 +292,7 @@ app.post("/iap/notifications", async (req, res) => {
   // 1) verify notification JWS
   let notif;
   try {
-    notif = await verifyAndDecodeAppleJws(signedPayload);
+    notif = await verifyAndDecodeStoreKitJws(signedPayload);
   } catch (e) {
     return res.status(400).json({ error: "Invalid signedPayload", details: errText(e) });
   }
@@ -319,15 +314,22 @@ app.post("/iap/notifications", async (req, res) => {
 
   let tx;
   try {
-    tx = await verifyAndDecodeAppleJws(signedTx);
+    tx = await verifyAndDecodeStoreKitJws(signedTx);
   } catch (e) {
     return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
   }
 
-  const originalTxId = String(tx?.originalTransactionId || "").trim();
-  const productId = String(tx?.productId || "").trim();
-  const expiresAtMs = Number(tx?.expiresDate || 0);
-  const environment = String(tx?.environment || "").trim();
+    const productId =
+      String(tx?.productId || tx?.product_id || "").trim();
+
+    const originalTxId =
+      String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
+
+    const expiresAtMs =
+      Number(tx?.expiresDate || tx?.expires_date || 0);
+
+    const environment =
+      String(tx?.environment || "").trim();
 
   if (!originalTxId) return res.status(200).json({ ok: true, note: "Missing originalTransactionId" });
 
@@ -374,6 +376,52 @@ app.post("/iap/notifications", async (req, res) => {
 });
 
 
+app.get("/iap/jwks_diag", async (req, res) => {
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const urls = [
+    STOREKIT_JWKS_PROD,
+    STOREKIT_JWKS_SANDBOX,
+  ];
+
+  const out = [];
+  for (const url of urls) {
+    const started = Date.now();
+    try {
+      const r = await fetch(url, {
+        method: "GET",
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "yuna-api/1.0",
+        },
+      });
+
+      const ct = String(r.headers.get("content-type") || "");
+      const body = await r.text().catch(() => "");
+      out.push({
+        url,
+        ms: Date.now() - started,
+        ok: r.ok,
+        status: r.status,
+        contentType: ct,
+        bodyPreview: body.slice(0, 300),
+      });
+    } catch (e) {
+      out.push({
+        url,
+        ms: Date.now() - started,
+        ok: false,
+        error: errText(e),
+      });
+    }
+  }
+
+  return res.json({ ok: true, results: out });
+});
 // --------------------
 // Chat (Gemini + DDB write)
 // --------------------
@@ -2763,6 +2811,14 @@ function ttlSecondsFromNow(days) {
 }
 
 async function getUserPlan(userId) {
+  // Her plan okumasında planı expiry'e göre recompute et
+  // (notifications gelmese bile plan düşer)
+  try {
+    await setUserPlanByRecomputing(userId);
+  } catch (e) {
+    console.warn("[plan] recompute failed:", errText(e));
+  }
+
   try {
     const r = await doc.send(new GetCommand({
       TableName: T_USERS,
@@ -2870,24 +2926,39 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
 }
 
 
-
-async function getAppleJwks() {
-  const now = Date.now();
-  if (appleJwks && (now - appleJwksFetchedAt) < 6 * 60 * 60 * 1000) return appleJwks;
-
-  const r = await fetch(APPLE_ROOT_KEYS_URL);
-  const jwks = await r.json();
-  appleJwks = jwks;
-  appleJwksFetchedAt = now;
-  return jwks;
+function derB64ToPem(derB64) {
+  const b64 = String(derB64 || "").replace(/\s+/g, "");
+  const lines = b64.match(/.{1,64}/g) || [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----\n`;
 }
 
-async function verifyAndDecodeAppleJws(jws) {
-  const jwks = await getAppleJwks();
-  const keyStore = jose.createLocalJWKSet(jwks);
-  const { payload } = await jose.jwtVerify(jws, keyStore);
-  return payload || {};
+async function verifyAndDecodeStoreKitJws(compactJws) {
+  const jws = String(compactJws || "").trim();
+  if (!jws) throw new Error("Empty JWS");
+
+  // 0) Header'ı decode et (verify yapmadan)
+  const hdr = jose.decodeProtectedHeader(jws);
+
+  // Debug log (ECS loglarına düşer)
+  console.log("[iap] hdr kid=", hdr?.kid, "alg=", hdr?.alg, "x5cLen=", Array.isArray(hdr?.x5c) ? hdr.x5c.length : 0);
+
+  // 1) x5c ile offline verify
+  if (Array.isArray(hdr?.x5c) && hdr.x5c.length > 0) {
+    const leafPem = derB64ToPem(hdr.x5c[0]);          // leaf cert
+    const pubKey = await jose.importX509(leafPem, "ES256");
+
+    const { payload } = await jose.compactVerify(jws, pubKey, {
+      algorithms: ["ES256"],
+    });
+
+    const json = JSON.parse(Buffer.from(payload).toString("utf8"));
+    return json;
+  }
+
+  // 2) x5c yoksa (nadir)
+  throw new Error("Missing x5c in JWS header; cannot verify offline");
 }
+
 
 function planFromProductId(productId) {
   const p = String(productId || "").trim();
@@ -2898,8 +2969,8 @@ function planFromProductId(productId) {
 
 function isSubscriptionActiveFromTxPayload(tx) {
   const now = Date.now();
-  const expiresMs = Number(tx?.expiresDate || 0);
-  const revocationMs = Number(tx?.revocationDate || 0);
+  const expiresMs = Number(tx?.expiresDate || tx?.expires_date || 0);
+  const revocationMs = Number(tx?.revocationDate || tx?.revocation_date || 0);
   if (revocationMs && revocationMs > 0) return false;
   if (!expiresMs || !Number.isFinite(expiresMs)) return false;
   return expiresMs > now;
@@ -2919,11 +2990,30 @@ async function claimIapEventOnce(eventId) {
   const now = Date.now();
   const ttl = ttlSecondsFromNow(90);
   try {
-    await doc.send(new PutCommand({
-      TableName: T_IAP_EVENTS,
-      Item: { event_id: eventId, created_at_ms: now, ttl },
-      ConditionExpression: "attribute_not_exists(event_id)"
-    }));
+   
+      const now2 = Date.now();
+
+      // 1) yoksa create (overwrite yok)
+      try {
+        await doc.send(new PutCommand({
+          TableName: T_USERS,
+          Item: { user_id: userId, created_at: now2, last_seen_at: now2, plan: chosen },
+          ConditionExpression: "attribute_not_exists(user_id)"
+        }));
+      } catch (e) {
+        if (!String(e?.name || "").includes("ConditionalCheckFailed")) throw e;
+      }
+
+      // 2) varsa sadece plan + last_seen update
+      await doc.send(new UpdateCommand({
+        TableName: T_USERS,
+        Key: { user_id: userId },
+        UpdateExpression: "SET #p = :p, #ls = :ls",
+        ExpressionAttributeNames: { "#p": "plan", "#ls": "last_seen_at" },
+        ExpressionAttributeValues: { ":p": chosen, ":ls": now2 },
+      }));
+      
+      
     return true;
   } catch (e) {
     if (String(e?.name || "").includes("ConditionalCheckFailed")) return false;
@@ -2950,7 +3040,7 @@ async function setUserPlanByRecomputing(userId) {
     Number(it?.expires_at_ms || 0) > now
   );
 
-  const rank = (p) => (p === "max" ? 3 : p === "pro" ? 2 : p === "plus" ? 1 : 0);
+    const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
 
   let chosen = "free";
   for (const it of active) {
@@ -2959,10 +3049,22 @@ async function setUserPlanByRecomputing(userId) {
   }
 
   // user row yoksa create et (purchase chatten önce olabilir)
-  await doc.send(new PutCommand({
-    TableName: T_USERS,
-    Item: { user_id: userId, created_at: Date.now(), last_seen_at: Date.now(), plan: chosen }
-  }));
+    await doc.send(new UpdateCommand({
+      TableName: T_USERS,
+      Key: { user_id: userId },
+      UpdateExpression:
+        "SET #p = :p, last_seen_at = :ls, updated_at_ms = :u " +
+        "SET created_at = if_not_exists(created_at, :c)",
+      ExpressionAttributeNames: {
+        "#p": "plan"
+      },
+      ExpressionAttributeValues: {
+        ":p": chosen,
+        ":ls": Date.now(),
+        ":u": Date.now(),
+        ":c": Date.now()
+      }
+    }));
 
   // Üstüne Update ile planı setlemek istersen (created_at overwrite istemiyorsan):
   // await doc.send(new UpdateCommand({ ... }))
