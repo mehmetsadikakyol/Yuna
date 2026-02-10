@@ -1924,17 +1924,64 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         Task { [weak self] in
             guard let self else { return }
             do {
-                let out = try await self.callBackendChatTextOnly(message: text)
-                let assistantText = self.resolveText(out.parsed)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.appendChat(.assistant, assistantText)
-
-                    // actions follow-ups in chat overlay (text-only)
-                    self.handleTextChatActionsIfNeeded(userMessage: text, decoded: out.parsed)
-
-                    self.setChatSending(false)
+                
+                var wontOpenVideo = false
+                if isVideoPickerActive, !lastVideoLinks.isEmpty {
+                    
+                    Task { [weak self] in
+                        guard let self else { return }
+                        do {
+                            let r = try await self.callBackendCommandVideo(
+                                userMessage: text,
+                                conversationId: YunaIdentity.getConversationId(),
+                                candidates: self.lastVideoLinks
+                            )
+                            
+                            DispatchQueue.main.async { [weak self] in
+                                guard let self else { return }
+                                self.hideHeardOverlay()
+                                
+                                switch r.command {
+                                case "Open", "Open_1":
+                                    self.openVideoAtIndex(0)
+                                case "Open_2":
+                                    self.openVideoAtIndex(1)
+                                case "Open_3":
+                                    self.openVideoAtIndex(2)
+                                case "Open_4":
+                                    self.openVideoAtIndex(3)
+                                case "Open_5":
+                                    self.openVideoAtIndex(4)
+                                case "Nothing":
+                                    wontOpenVideo = true
+                                default:
+                                    wontOpenVideo = true
+                                }
+                            }
+                            
+                        } catch {
+                            wontOpenVideo = true
+                        }
+                    }
+                        
                 }
+                
+                if (!isVideoPickerActive || wontOpenVideo)
+                {
+                    let out = try await self.callBackendChatTextOnly(message: text)
+                    let assistantText = self.resolveText(out.parsed)
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.appendChat(.assistant, assistantText)
+
+                        // actions follow-ups in chat overlay (text-only)
+                        self.handleTextChatActionsIfNeeded(userMessage: text, decoded: out.parsed)
+
+                        self.setChatSending(false)
+                    }
+                }
+                
+               
             } catch {
                 DispatchQueue.main.async { [weak self] in
                     self?.appendChat(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
@@ -2182,6 +2229,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             } catch {
                 print("❌ AVAudioSession error:", error)
             }
+            
+            
+            self?.setChatSending(false)
         }
 
         web.onUserInteraction = { [weak self] in

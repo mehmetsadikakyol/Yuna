@@ -164,6 +164,63 @@ app.get("/diag", async (_req, res) => {
 });
 
 // --------------------
+// Credits (daily remaining)
+// GET /credits?userId=...
+// --------------------
+app.get("/credits", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const userId = String(req.query.userId || "").trim();
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+
+  const now = Date.now();
+  const day = dayKeyUTC(now);
+
+  // plan (users tablosundan)
+  const plan = await getUserPlan(userId);
+  const { voiceLimit, textLimit } = planLimits(plan);
+
+  let voiceUsed = 0;
+  let textUsed = 0;
+  let updatedAt = 0;
+  let ttl = 0;
+
+  try {
+    const r = await doc.send(new GetCommand({
+      TableName: T_USAGE,
+      Key: { user_id: userId, day }
+    }));
+
+    const it = r?.Item || {};
+    voiceUsed = Number(it.voice_used || 0);
+    textUsed = Number(it.text_used || 0);
+    updatedAt = Number(it.updated_at || 0);
+    ttl = Number(it.ttl || 0);
+  } catch (e) {
+    return res.status(500).json({ error: "Usage read failed", details: errText(e) });
+  }
+
+  return res.json({
+    ok: true,
+    userId,
+    day,
+    plan,
+    voiceUsed,
+    textUsed,
+    voiceLimit,
+    textLimit,
+    voiceRemaining: Math.max(0, voiceLimit - voiceUsed),
+    textRemaining: Math.max(0, textLimit - textUsed),
+    updatedAt,
+    ttl
+  });
+});
+// --------------------
 // Chat (Gemini + DDB write)
 // --------------------
 app.post("/chat", async (req, res) => {
