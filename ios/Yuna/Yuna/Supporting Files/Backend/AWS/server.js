@@ -376,52 +376,6 @@ app.post("/iap/notifications", async (req, res) => {
 });
 
 
-app.get("/iap/jwks_diag", async (req, res) => {
-  const auth = String(req.headers.authorization || "");
-  const expected = `Bearer ${APP_AUTH_TOKEN}`;
-  if (!APP_AUTH_TOKEN || auth !== expected) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
-  const urls = [
-    STOREKIT_JWKS_PROD,
-    STOREKIT_JWKS_SANDBOX,
-  ];
-
-  const out = [];
-  for (const url of urls) {
-    const started = Date.now();
-    try {
-      const r = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "yuna-api/1.0",
-        },
-      });
-
-      const ct = String(r.headers.get("content-type") || "");
-      const body = await r.text().catch(() => "");
-      out.push({
-        url,
-        ms: Date.now() - started,
-        ok: r.ok,
-        status: r.status,
-        contentType: ct,
-        bodyPreview: body.slice(0, 300),
-      });
-    } catch (e) {
-      out.push({
-        url,
-        ms: Date.now() - started,
-        ok: false,
-        error: errText(e),
-      });
-    }
-  }
-
-  return res.json({ ok: true, results: out });
-});
 // --------------------
 // Chat (Gemini + DDB write)
 // --------------------

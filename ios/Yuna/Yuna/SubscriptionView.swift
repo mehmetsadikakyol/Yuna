@@ -1,9 +1,16 @@
+//
+//  SubscriptionPaywallView.swift
+//  Yuna
+//
+//  ✅ Free: Plus + Pro göster
+//  ✅ Plus: sadece Pro göster
+//  ✅ Pro: paywall açılmamalı (açılırsa kapat)
+//
+
 import SwiftUI
 import AVKit
-import Foundation
 import Combine
 
-// MARK: - Paywall View (Plus / Pro only)
 struct SubscriptionPaywallView: View {
 
     @EnvironmentObject var appState: AppState
@@ -25,7 +32,6 @@ struct SubscriptionPaywallView: View {
             Color.appBackgroundColor
                 .ignoresSafeArea()
 
-            // 🎥 Video
             LoopingVideoView(videoName: "paywall")
                 .ignoresSafeArea(edges: .top)
                 .frame(height: videoSize.height)
@@ -55,7 +61,6 @@ struct SubscriptionPaywallView: View {
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.horizontal, 18)
 
-                // Plans
                 ForEach(vm.visiblePlans, id: \.self) { plan in
                     planRow(
                         title: plan.displayTitle,
@@ -84,27 +89,24 @@ struct SubscriptionPaywallView: View {
                 }
                 .padding(.horizontal, 30)
                 .padding(.bottom, 40)
-                .disabled(vm.isLoading)
-                .opacity(vm.isLoading ? 0.7 : 1.0)
+                .disabled(vm.isLoading || vm.visiblePlans.isEmpty)
+                .opacity((vm.isLoading || vm.visiblePlans.isEmpty) ? 0.7 : 1.0)
             }
         }
         .background(bgColor)
         .overlay(alignment: .top) { topBar }
         .onAppear {
-            // Pro ise burayı açmamalı; açıldıysa kapat.
             Task {
                 await vm.bootstrapIfNeeded(appState: appState)
 
+                // Pro ise burayı açmamalı
                 if await AppRepo.isProUser(appState: appState) {
-                    DispatchQueue.main.async {
-                        appState.route = .main
-                    }
+                    await MainActor.run { appState.route = .main }
                 }
             }
         }
     }
 
-    // MARK: - Actions
     private func purchaseSelected() {
         guard !vm.isLoading else { return }
 
@@ -116,8 +118,9 @@ struct SubscriptionPaywallView: View {
         ProgressHUD.animate(NSLocalizedString("Purchase in Progress…", comment: ""), interaction: false)
 
         Task {
-            vm.isLoading = true
-            defer { vm.isLoading = false }
+            await MainActor.run { vm.isLoading = true }
+            defer { Task { @MainActor in vm.isLoading = false
+                ProgressHUD.dismiss() } }
 
             switch vm.selectedPlan {
             case .plus:
@@ -127,10 +130,16 @@ struct SubscriptionPaywallView: View {
             case .free:
                 break
             }
+
+            // satın alma sonrası plan cache değişmiş olmalı
+            await MainActor.run {
+                vm.forceRefreshUI()
+                ProgressHUD.dismiss()
+            }
         }
     }
 
-    // MARK: - Top Bar (Close + Restore + Links)
+    // MARK: - Top Bar
     private var topBar: some View {
         HStack(alignment: .top) {
 
@@ -158,6 +167,11 @@ struct SubscriptionPaywallView: View {
 
                     Task {
                         await AppRepo.restorePurchases(appState: appState)
+
+                        await MainActor.run {
+                            vm.forceRefreshUI()
+                            ProgressHUD.dismiss()
+                        }
                     }
                 } label: {
                     Text("Restore")
@@ -243,31 +257,25 @@ struct SubscriptionPaywallView: View {
     }
 }
 
-// MARK: - ViewModel (minimal, shared)
+// MARK: - ViewModel (shared)
 final class SubscriptionViewModel: ObservableObject {
     static let shared = SubscriptionViewModel()
 
-    @Published var selectedPlan: AppRepo.Plan = .pro
+    @Published var selectedPlan: AppRepo.Plan = .plus
     @Published var isLoading: Bool = false
 
     private var didBootstrap = false
+    private var uiRefreshTick: Int = 0 // görünür plan listesi cachedPlan'a bağlı; refresh için
 
-    var titleText: String {
-        "Get unlimited access"
-    }
-
-    var subtitleText: String {
-        "Talk without limits, deeper connection, and full customization with Yuna."
-    }
+    var titleText: String { "Get unlimited access" }
+    var subtitleText: String { "Talk without limits, deeper connection, and full customization with Yuna." }
 
     var ctaText: String {
         selectedPlan == .pro ? "Continue (Pro)" : "Continue (Plus)"
     }
 
     var visiblePlans: [AppRepo.Plan] {
-        // free -> plus + pro
-        // plus -> pro only
-        // pro -> none (paywall should close)
+        _ = uiRefreshTick // depends
         let p = AppRepo.cachedPlan()
         if p == .pro { return [] }
         if p == .plus { return [.pro] }
@@ -285,6 +293,16 @@ final class SubscriptionViewModel: ObservableObject {
         }
     }
 
+    func forceRefreshUI() {
+        uiRefreshTick += 1
+        // seçimi de kurala göre düzelt
+        let p = AppRepo.cachedPlan()
+        if p == .free { selectedPlan = .plus }
+        else if p == .plus { selectedPlan = .pro }
+        else { selectedPlan = .pro }
+    }
+
+
     @MainActor
     func bootstrapIfNeeded(appState: AppState) async {
         guard !didBootstrap else { return }
@@ -293,18 +311,13 @@ final class SubscriptionViewModel: ObservableObject {
         // 1) fiyatları çek
         await AppRepo.checkPrices()
 
-        // 2) planı backend’den "claim" ile güncelle (status endpoint yok)
-        // - App açılışında hızlı olsun diye receipt refresh yapmıyoruz
-        _ = await AppRepo.claimWithServer(appState: appState, allowReceiptRefresh: false)
+        // 2) app açılışında entitlement claim yap (restore/purchase sonrası planı yakalar)
+        _ = await AppRepo.claimCurrentEntitlements(appState: appState)
 
-        // 3) seçimi default ayarla (Free -> Plus+Pro göster, Plus -> sadece Pro göster)
+        // 3) seçim
         let p = AppRepo.cachedPlan()
-        if p == .free {
-            selectedPlan = .plus // free kullanıcıya default Plus göster (istersen .pro yap)
-        } else if p == .plus {
-            selectedPlan = .pro
-        } else {
-            selectedPlan = .pro
-        }
+        if p == .free { selectedPlan = .pro } // upsell istiyorsan pro
+        else if p == .plus { selectedPlan = .pro }
+        else { selectedPlan = .pro }
     }
 }

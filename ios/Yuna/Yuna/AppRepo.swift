@@ -2,57 +2,23 @@
 //  AppRepo.swift
 //  Yuna
 //
-//  Updated: Plus/Pro backend-managed subscriptions (Option A)
+//  ✅ StoreKit 2 + Backend-managed subscriptions
 //  ✅ Client uses ONLY: POST /iap/claim
-//  - Purchase/Restore -> claim -> cache plan
-//  - App open / paywall open -> (optional) claim (if receipt exists) to refresh plan
+//
+//  Purchase: Product.purchase() -> VerificationResult.jwsRepresentation -> /iap/claim -> cache plan
+//  Restore:  AppStore.sync() + Transaction.currentEntitlements -> result.jwsRepresentation -> /iap/claim
+//  App open/paywall: Transaction.currentEntitlements -> claim -> cache plan
 //
 
-import SwiftUI
+import Foundation
 import StoreKit
-import SwiftyStoreKit
+import SwiftUI
 
-// MARK: - Receipt refresh (unchanged)
-final class ReceiptRefreshDelegateWrapper: NSObject, SKRequestDelegate {
-    let completion: () -> Void
-
-    init(completion: @escaping () -> Void) {
-        self.completion = completion
-    }
-
-    func requestDidFinish(_ request: SKRequest) {
-        completion()
-    }
-
-    func request(_ request: SKRequest, didFailWithError error: Error) {
-        completion()
-    }
-}
-
-final class SubscriptionManager: NSObject {
-    static let shared = SubscriptionManager()
-
-    func refreshReceipt() async {
-        await withCheckedContinuation { continuation in
-            let request = SKReceiptRefreshRequest()
-            let delegate = ReceiptRefreshDelegateWrapper {
-                continuation.resume()
-            }
-            objc_setAssociatedObject(request, "delegate", delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            request.delegate = delegate
-            request.start()
-        }
-    }
-}
-
-// MARK: - AppRepo
 final class AppRepo {
 
     // MARK: - Plans
-    enum Plan: String, Codable {
-        case free
-        case plus
-        case pro
+    enum Plan: String, Codable, Hashable {
+        case free, plus, pro
 
         var displayTitle: String {
             switch self {
@@ -63,17 +29,15 @@ final class AppRepo {
         }
     }
 
-    // MARK: - Product IDs (StoreKit)
+    // MARK: - Product IDs
     static let productPlus = "com.coreapps.yuna.plus"
     static let productPro  = "com.coreapps.yuna.pro"
 
-    // MARK: - Prices (shown in UI)
+    // MARK: - Prices (UI)
     static var pricePlus: String = ""
     static var pricePro: String = ""
 
     // MARK: - Manual Pro (keep)
-    // UserDefaults key: manualProExpiryDate -> Date
-    // if Date() < expiry => treat as PRO regardless of server
     static func isManualProActive() -> Bool {
         if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
             return Date() < expiry
@@ -81,7 +45,7 @@ final class AppRepo {
         return false
     }
 
-    // MARK: - Cached plan (server)
+    // MARK: - Cached plan
     private static let udPlanKey = "yuna_plan_cached"
 
     static func cachedPlan() -> Plan {
@@ -94,16 +58,249 @@ final class AppRepo {
         UserDefaults.standard.set(plan.rawValue, forKey: udPlanKey)
     }
 
-    // MARK: - Backend endpoints (Option A)
+    // MARK: - Backend
     private static let baseURL = "https://yuna-api.coreapps.co"
-    private static let pathClaim = "/iap/claim" // ✅ backend'deki gerçek endpoint
+    private static let pathClaim = "/iap/claim"
 
-    // ✅ Client auth token (backend Bearer auth)
     static var appAuthToken: String {
+        // sende sabit token var
         return "<APP_AUTH_TOKEN>"
     }
 
-    // MARK: - Existing misc helper (unchanged)
+    // MARK: - Public: gating
+    static func isProUser(appState: AppState) async -> Bool {
+        if isManualProActive() { return true }
+        if cachedPlan() == .pro { return true }
+        _ = await claimCurrentEntitlements(appState: appState)
+        return cachedPlan() == .pro
+    }
+
+    static func isPlusOrPro(appState: AppState) async -> Bool {
+        if isManualProActive() { return true }
+        let p = cachedPlan()
+        if p == .plus || p == .pro { return true }
+        _ = await claimCurrentEntitlements(appState: appState)
+        let p2 = cachedPlan()
+        return p2 == .plus || p2 == .pro
+    }
+
+    // MARK: - Prices
+    static func checkPrices() async {
+        do {
+            let products = try await Product.products(for: [productPlus, productPro])
+            for p in products {
+                if p.id == productPlus { pricePlus = p.displayPrice }
+                if p.id == productPro  { pricePro  = p.displayPrice }
+            }
+        } catch {
+            // silent
+        }
+    }
+
+    // MARK: - Purchase
+    static func purchasePlus(appState: AppState) async {
+        await purchase(productId: productPlus, appState: appState)
+    }
+
+    static func purchasePro(appState: AppState) async {
+        await purchase(productId: productPro, appState: appState)
+    }
+
+    private static func purchase(productId: String, appState: AppState) async {
+        if isManualProActive() {
+            setCachedPlan(.pro)
+            return
+        }
+
+        let userId = normalizedUserId(from: appState)
+        guard !userId.isEmpty else { return }
+
+        do {
+            let products = try await Product.products(for: [productId])
+            guard let product = products.first else { return }
+
+            let result = try await product.purchase()
+
+            switch result {
+            case .success(let verificationResult):
+                switch verificationResult {
+                case .verified(let transaction):
+                    // ✅ JWS string burada (DOĞRU YER)
+                    let jws = verificationResult.jwsRepresentation
+
+                    _ = await claimSignedTransactionInfo(
+                        userId: userId,
+                        signedTransactionInfo: jws
+                    )
+
+                    // Finish
+                    await transaction.finish()
+
+                    // optional: entitlements’ı da claim et (yenileme vs yakalar)
+                    _ = await claimCurrentEntitlements(appState: appState)
+
+                case .unverified(_, _):
+                    // Verification failed
+                    break
+                }
+
+            case .pending:
+                break
+            case .userCancelled:
+                break
+            @unknown default:
+                break
+            }
+        } catch {
+            return
+        }
+    }
+
+    // MARK: - Restore
+    static func restorePurchases(appState: AppState) async {
+        if isManualProActive() {
+            setCachedPlan(.pro)
+            return
+        }
+
+        do { try await AppStore.sync() } catch { /* ignore */ }
+
+        _ = await claimCurrentEntitlements(appState: appState)
+    }
+
+    // MARK: - Claim current entitlements
+    @discardableResult
+    static func claimCurrentEntitlements(appState: AppState) async -> Plan? {
+        if isManualProActive() {
+            setCachedPlan(.pro)
+            return .pro
+        }
+
+        let userId = normalizedUserId(from: appState)
+        guard !userId.isEmpty else { return nil }
+
+        var best: Plan? = nil
+
+        for await result in Transaction.currentEntitlements {
+            // result = VerificationResult<Transaction>
+            guard case .verified(let t) = result else { continue }
+
+            // sadece bizim productlar
+            if t.productID != productPlus && t.productID != productPro { continue }
+            if t.revocationDate != nil { continue }
+
+            // ✅ JWS string burada da result'tan alınır (Transaction'dan DEĞİL)
+            let jws = result.jwsRepresentation
+
+            if let p = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws) {
+                best = maxPlan(best, p)
+            }
+        }
+
+        return best
+    }
+    
+    // MARK: - StoreKit2 transaction listener (MUST)
+    private static var updatesTask: Task<Void, Never>?
+
+    /// Call ONCE at app launch (e.g. App init / AppState init)
+    static func startTransactionListener(appState: AppState) {
+        guard updatesTask == nil else { return }
+
+        updatesTask = Task(priority: .background) {
+            for await update in Transaction.updates {
+                guard case .verified(let transaction) = update else { continue }
+
+                // Only our products
+                if transaction.productID != productPlus && transaction.productID != productPro {
+                    await transaction.finish()
+                    continue
+                }
+
+                // Claim (requires userId)
+                let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !userId.isEmpty {
+                    // We cannot use Transaction.jwsRepresentation (doesn't exist).
+                    // Updates stream gives VerificationResult<Transaction> => update.jwsRepresentation exists.
+                    let jws = update.jwsRepresentation
+                    _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
+                }
+
+                await transaction.finish()
+
+                // Optional: refresh entitlements to converge
+                _ = await claimCurrentEntitlements(appState: appState)
+            }
+        }
+    }
+
+    static func showMessage(question: String, text: String, showCancel: Bool, completion: @escaping (_ result: Bool) -> Void) {
+        let alert = AVmixAlertViewController(
+            title: question,
+            message: text,
+            showCancel: showCancel,
+            okColor: UIColor(red: 0.0/255.0, green: 202.0/255.0, blue: 255.0/255.0, alpha: 1.0),
+            cancelColor: UIColor(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
+        ) { result in
+            completion(result)
+        }
+    }
+    // MARK: - Backend call: /iap/claim
+    @discardableResult
+    private static func claimSignedTransactionInfo(userId: String, signedTransactionInfo: String) async -> Plan? {
+        guard let url = URL(string: baseURL + pathClaim) else { return nil }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let token = appAuthToken
+        if !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let body: [String: Any] = [
+            "userId": userId,
+            "signedTransactionInfo": signedTransactionInfo
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code < 200 || code >= 300 {
+                // debug etmek istersen:
+                print("claim failed", code, String(data: data, encoding: .utf8) ?? "")
+                return nil
+            }
+
+            if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let raw = String(obj["plan"] as? String ?? "free").lowercased()
+                if let plan = Plan(rawValue: raw) {
+                    setCachedPlan(plan)
+                    return plan
+                }
+            }
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Helpers
+    private static func normalizedUserId(from appState: AppState) -> String {
+        let id = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return id
+    }
+
+    private static func maxPlan(_ a: Plan?, _ b: Plan) -> Plan {
+        guard let a else { return b }
+        if a == .pro || b == .pro { return .pro }
+        if a == .plus || b == .plus { return .plus }
+        return .free
+    }
+
+    // MARK: - UI helper (senin eski helperın)
     public static func checkFixed() -> Bool {
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
@@ -119,241 +316,6 @@ final class AppRepo {
             return true
         } else {
             return false
-        }
-    }
-
-    // MARK: - Public: gating
-    static func isProUser(appState: AppState) async -> Bool {
-        if isManualProActive() { return true }
-
-        let p = cachedPlan()
-        if p == .pro { return true }
-
-        // Try claim once (receipt varsa planı günceller)
-        await claimWithServer(appState: appState, allowReceiptRefresh: false)
-        return cachedPlan() == .pro
-    }
-
-    static func isPlusOrPro(appState: AppState) async -> Bool {
-        if isManualProActive() { return true }
-
-        let p = cachedPlan()
-        if p == .plus || p == .pro { return true }
-
-        await claimWithServer(appState: appState, allowReceiptRefresh: false)
-        let p2 = cachedPlan()
-        return p2 == .plus || p2 == .pro
-    }
-
-    // MARK: - Prices
-    static func checkPrices() async {
-        await getInfo(productPlus)
-        await getInfo(productPro)
-    }
-
-    private static func getInfo(_ productId: String) async {
-        await withCheckedContinuation { continuation in
-            SwiftyStoreKit.retrieveProductsInfo([productId]) { result in
-                if let product = result.retrievedProducts.first {
-                    let priceString = product.localizedPrice ?? ""
-                    if productId == productPlus {
-                        pricePlus = priceString
-                    } else if productId == productPro {
-                        pricePro = priceString
-                    }
-                }
-                continuation.resume()
-            }
-        }
-    }
-
-    // MARK: - Purchase / Restore
-    static func purchasePlus(appState: AppState) async {
-        await purchase(productPlus, appState: appState)
-    }
-
-    static func purchasePro(appState: AppState) async {
-        await purchase(productPro, appState: appState)
-    }
-
-    static func restorePurchases(appState: AppState) async {
-        await withCheckedContinuation { continuation in
-            SwiftyStoreKit.restorePurchases(atomically: true) { results in
-
-                for purchase in results.restoredPurchases where purchase.needsFinishTransaction {
-                    SwiftyStoreKit.finishTransaction(purchase.transaction)
-                }
-
-                if results.restoreFailedPurchases.count > 0 {
-                    DispatchQueue.main.async {
-                        showMessage(
-                            question: NSLocalizedString("Restore failed", comment: ""),
-                            text: NSLocalizedString("Unknown error. Please contact support.", comment: ""),
-                            showCancel: false
-                        ) { _ in
-                            ProgressHUD.dismiss()
-                        }
-                    }
-                    continuation.resume()
-                    return
-                }
-
-                Task {
-                    // ✅ Restore sonrası: receipt refresh + claim
-                    await claimWithServer(appState: appState, allowReceiptRefresh: true)
-
-                    DispatchQueue.main.async {
-                        showMessage(
-                            question: NSLocalizedString("Purchases Restored", comment: ""),
-                            text: NSLocalizedString("Your subscription status has been refreshed.", comment: ""),
-                            showCancel: false
-                        ) { _ in
-                            appState.route = .main
-                            ProgressHUD.dismiss()
-                        }
-                    }
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    private static func purchase(_ productId: String, appState: AppState) async {
-        await withCheckedContinuation { continuation in
-            SwiftyStoreKit.purchaseProduct(productId, atomically: true) { result in
-
-                if case .success(let purchase) = result {
-                    if purchase.needsFinishTransaction {
-                        SwiftyStoreKit.finishTransaction(purchase.transaction)
-                    }
-
-                    Task {
-                        // ✅ Purchase sonrası: receipt refresh + claim
-                        await claimWithServer(appState: appState, allowReceiptRefresh: true)
-
-                        DispatchQueue.main.async {
-                            showMessage(
-                                question: NSLocalizedString("Thank you", comment: ""),
-                                text: NSLocalizedString("Your purchase was successful.", comment: ""),
-                                showCancel: false
-                            ) { _ in
-                                appState.route = .main
-                                ProgressHUD.dismiss()
-                            }
-                        }
-
-                        continuation.resume()
-                    }
-                    return
-                }
-
-                switch result {
-                case .error(let error):
-                    print("Purchase Failed:", error)
-                    DispatchQueue.main.async {
-                        showMessage(
-                            question: NSLocalizedString("Purchase failed", comment: ""),
-                            text: NSLocalizedString("Unknown error. Please contact support.", comment: ""),
-                            showCancel: false
-                        ) { _ in
-                            ProgressHUD.dismiss()
-                        }
-                    }
-                    continuation.resume()
-
-                case .deferred:
-                    DispatchQueue.main.async {
-                        appState.route = .main
-                        ProgressHUD.dismiss()
-                    }
-                    continuation.resume()
-
-                default:
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    // MARK: - Server: claim (the only call)
-    /// - allowReceiptRefresh: purchase/restore sonrası true; app açılışında false (hızlı)
-    @discardableResult
-    static func claimWithServer(appState: AppState, allowReceiptRefresh: Bool) async -> Plan? {
-        if isManualProActive() {
-            setCachedPlan(.pro)
-            return .pro
-        }
-
-        let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if userId.isEmpty { return nil }
-
-        // receipt base64
-        var receiptB64 = readReceiptBase64()
-        if (receiptB64 == nil || receiptB64!.isEmpty), allowReceiptRefresh {
-            await SubscriptionManager.shared.refreshReceipt()
-            receiptB64 = readReceiptBase64()
-        }
-
-        // Receipt yoksa claim anlamsız -> silent return
-        guard let receipt = receiptB64, !receipt.isEmpty else { return nil }
-        guard let url = URL(string: baseURL + pathClaim) else { return nil }
-
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let token = appAuthToken
-        if !token.isEmpty {
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-
-        let body: [String: Any] = [
-            "userId": userId,
-            "receipt": receipt
-        ]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
-
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code < 200 || code >= 300 { return nil }
-
-            // Expected minimal: { "plan": "free"|"plus"|"pro" }
-            // (Backend ekstra alan dönse bile burada umursamıyoruz)
-            if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                let p = String(obj["plan"] as? String ?? "free").lowercased()
-                if let plan = Plan(rawValue: p) {
-                    setCachedPlan(plan)
-                    return plan
-                }
-            }
-            return nil
-        } catch {
-            return nil
-        }
-    }
-
-    private static func readReceiptBase64() -> String? {
-        guard let url = Bundle.main.appStoreReceiptURL,
-              FileManager.default.fileExists(atPath: url.path) else { return nil }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return data.base64EncodedString()
-    }
-
-    // MARK: - UI helpers (unchanged)
-    static func showMessage(question: String, text: String, showCancel: Bool, completion: @escaping (_ result: Bool) -> Void) {
-        let alert = AVmixAlertViewController(
-            title: question,
-            message: text,
-            showCancel: showCancel,
-            okColor: UIColor(red: 0.0/255.0, green: 202.0/255.0, blue: 255.0/255.0, alpha: 1.0),
-            cancelColor: UIColor(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
-        ) { result in
-            completion(result)
-        }
-
-        if let topVC = UIApplication.shared.topMostViewController() {
-            topVC.present(alert, animated: true)
         }
     }
 }

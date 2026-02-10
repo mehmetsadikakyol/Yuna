@@ -145,7 +145,7 @@ struct MainView: View {
                 let p = await AppRepo.cachedPlan()
                 DispatchQueue.main.async {
                     ProgressHUD.dismiss()
-                    if p != .free {
+                    if p == .pro {
                         // Pro user zaten upgrade butonu normalde görünmüyor ama
                         // race condition vs. olursa tatlı bir feedback kalsın.
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
