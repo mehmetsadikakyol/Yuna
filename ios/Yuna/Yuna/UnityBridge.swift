@@ -242,6 +242,12 @@ enum VideoCommand: Equatable {
 
 final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate  {
 
+    struct BackendLimitError: Decodable {
+        let error: String
+        let plan: String?
+        let day: String?
+    }
+    
     static let shared = UnityBridge()
 
     private var ufw: UnityFramework?
@@ -522,7 +528,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard let hostRootVC = hostRootVC else { return }
 
         closeVideoIfOpen()
-        closeChatOverlayIfOpen(animated: false)
+        closeChatOverlayIfOpen(animated: false, isTearingDown: true)
       
         chatMessages.removeAll()
         chatTableView?.reloadData()
@@ -1252,6 +1258,18 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
     private func setMainBarKeyboardMode(_ keyboardVisible: Bool) {
 
+        guard chatBarContainer != nil,
+              askPillBackgroundView != nil,
+              pillLeadingToMic != nil,
+              pillTrailingToChat != nil,
+              pillLeadingToContainer != nil,
+              pillTrailingToContainer != nil
+        else { return }
+        
+        guard let pill = askPillBackgroundView,
+              pill.window != nil
+        else { return }
+        
         let hideSideButtons = {
             self.micButton?.isHidden = true
             self.chatOpenButton?.isHidden = true
@@ -1876,7 +1894,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
     }
     
-    private func closeChatOverlayIfOpen(animated: Bool) {
+    private func closeChatOverlayIfOpen(animated: Bool, isTearingDown: Bool = false) {
         stopObservingKeyboard()
         
         guard isChatOverlayOpen else { return }
@@ -1910,10 +1928,14 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             cleanup()
         }
         
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.setMainBarKeyboardMode(false)
-            self.chatBarContainer?.superview?.layoutIfNeeded()
+        if !isTearingDown {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                // chatBar hâlâ hayattaysa toggle yap
+                guard self.chatBarContainer != nil else { return }
+                self.setMainBarKeyboardMode(false)
+                self.chatBarContainer?.superview?.layoutIfNeeded()
+            }
         }
     }
 
@@ -1984,6 +2006,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                 if (!isVideoPickerActive || wontOpenVideo)
                 {
                     let out = try await self.callBackendChatTextOnly(message: text)
+                    
+                    print(out.parsed.fallbackCode)
                     let assistantText = self.resolveText(out.parsed)
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
@@ -2784,11 +2808,21 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
 
         let raw = String(data: data, encoding: .utf8) ?? ""
-        if !(200...299).contains(http.statusCode) {
-            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
-                NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
-            ])
+        
+        if http.statusCode == 429 {
+            if let limit = try? JSONDecoder().decode(BackendLimitError.self, from: data),
+               limit.error == "TEXT_LIMIT_REACHED" {
+
+                
+                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve used all your free messages for today. Upgrade to keep chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
+                  
+                    DispatchQueue.main.async { self.hideUnity() }
+                    
+                })
+                
+            }
         }
+        
 
         let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
 
