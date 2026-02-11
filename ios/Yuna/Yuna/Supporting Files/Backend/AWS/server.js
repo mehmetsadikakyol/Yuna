@@ -18,9 +18,8 @@ import {
   UpdateCommand,
   QueryCommand,
   DeleteCommand,
+  GetCommand,
 } from "@aws-sdk/lib-dynamodb";
-
-import { GetCommand } from "@aws-sdk/lib-dynamodb";
 
 import * as jose from "jose";
 import * as crypto from "crypto";
@@ -138,6 +137,7 @@ async function getAccessToken() {
   if (!token) throw new Error("Missing GCP access token");
   return token;
 }
+
 
 // --------------------
 // Health
@@ -279,7 +279,7 @@ app.post("/iap/claim", async (req, res) => {
   // 4) Required fields
   const productId = String(tx?.productId || tx?.product_id || "").trim();
   const originalTxId = String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
-  const expiresAtMs = Number(tx?.expiresDate || tx?.expires_date || 0);
+  const expiresAtMs = normalizeEpochMs(tx?.expiresDate || tx?.expires_date || 0);
   const environment = String(tx?.environment || "").trim();
 
   if (!productId || !originalTxId || !expiresAtMs) {
@@ -330,12 +330,7 @@ app.post("/iap/claim", async (req, res) => {
 // IAP NOTIFICATIONS (Apple -> server)
 // =====================
 app.post("/iap/notifications", async (req, res) => {
-  // ✅ Auth (critical) — keep same token as other endpoints
-  const auth = String(req.headers.authorization || "");
-  const expected = `Bearer ${APP_AUTH_TOKEN}`;
-  if (!APP_AUTH_TOKEN || auth !== expected) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+
 
   const signedPayload =
     typeof req.body?.signedPayload === "string" ? req.body.signedPayload.trim() : "";
@@ -382,7 +377,7 @@ app.post("/iap/notifications", async (req, res) => {
   // 5) Parse fields (support snake_case too)
   const productId = String(tx?.productId || tx?.product_id || "").trim();
   const originalTxId = String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
-  const expiresAtMs = Number(tx?.expiresDate || tx?.expires_date || 0);
+  const expiresAtMs = normalizeEpochMs(tx?.expiresDate || tx?.expires_date || 0);
   const environment = String(tx?.environment || "").trim();
 
   if (!originalTxId) return res.status(200).json({ ok: true, note: "Missing originalTransactionId" });
@@ -543,40 +538,45 @@ app.post("/chat", async (req, res) => {
 
   // 2) CONVERSATIONS upsert (write)
   // conversations: PK user_id, SK conversation_id
-  try {
-    await doc.send(
-      new PutCommand({
-        TableName: T_CONV,
-        Item: {
-          user_id: userId,
-          conversation_id: conversationId,
-          created_at: now,
-          last_active_at: now,
-          title: undefined,
-        },
-      })
-    );
-  } catch (e) {
-    return res.status(500).json({ error: "DDB conversations write failed", details: errText(e) });
-  }
+    // 2) CONVERSATIONS upsert (write) — don't overwrite created_at
+    try {
+      await doc.send(
+        new UpdateCommand({
+          TableName: T_CONV,
+          Key: { user_id: userId, conversation_id: conversationId },
+          UpdateExpression: `
+            SET last_active_at = :now,
+                created_at = if_not_exists(created_at, :now),
+                title = if_not_exists(title, :title)
+          `,
+          ExpressionAttributeValues: {
+            ":now": now,
+            ":title": null, // title hiç set edilmediyse null kalsın (istersen kaldırırız)
+          },
+        })
+      );
+    } catch (e) {
+      return res.status(500).json({ error: "DDB conversations write failed", details: errText(e) });
+    }
 
-  // 3) MESSAGES write (user)
-  // messages: PK conversation_id, SK created_at (Number)
-  try {
-    await doc.send(
-      new PutCommand({
-        TableName: T_MSG,
-        Item: {
-          conversation_id: conversationId,
-          created_at: now,
-          role: "user",
-          content: message,
-        },
-      })
-    );
-  } catch (e) {
-    return res.status(500).json({ error: "DDB messages write failed (user)", details: errText(e) });
-  }
+    // 3) MESSAGES write (user) — unique created_at
+    const userMsgTs = uniqMs(now);
+
+    try {
+      await doc.send(
+        new PutCommand({
+          TableName: T_MSG,
+          Item: {
+            conversation_id: conversationId,
+            created_at: userMsgTs,
+            role: "user",
+            content: message,
+          },
+        })
+      );
+    } catch (e) {
+      return res.status(500).json({ error: "DDB messages write failed (user)", details: errText(e) });
+    }
 
   
   // 5) Load memory + history (parallel)
@@ -692,12 +692,14 @@ app.post("/chat", async (req, res) => {
           ? parsed.text
           : (parsed?.fallbackCode ? `[${String(parsed.fallbackCode).trim()}]` : "[FALLBACK]");
 
+        const assistantMsgTs = uniqMs(Date.now());
+        
       await doc.send(
         new PutCommand({
           TableName: T_MSG,
           Item: {
             conversation_id: conversationId,
-            created_at: Date.now(),
+            created_at: assistantMsgTs,
             role: "assistant",
             content: storedText,
           },
@@ -1558,13 +1560,14 @@ app.post("/search", async (req, res) => {
     });
 
     // (Optional) store assistant message to history (aynı kalsın)
+      const assistantMsgTs = uniqMs(Date.now());
     try {
       await doc.send(
         new PutCommand({
           TableName: T_MSG,
           Item: {
             conversation_id: conversationId,
-            created_at: Date.now(),
+            created_at: assistantMsgTs,
             role: "assistant",
             content: out.text,
           },
@@ -1659,16 +1662,13 @@ async function mergeKeyList(userId, memKey, add) {
     // Read existing value for this memKey and merge as a small unique list
   let prev = "";
   try {
-    const r = await doc.send(
-      new QueryCommand({
-        TableName: T_MEM,
-        KeyConditionExpression: "user_id = :u AND mem_key = :k",
-        ExpressionAttributeValues: { ":u": userId, ":k": memKey },
-        Limit: 1,
-      })
-    );
-    const it = Array.isArray(r?.Items) ? r.Items[0] : null;
-    prev = it?.value ? String(it.value) : "";
+      const r = await doc.send(
+        new GetCommand({
+          TableName: T_MEM,
+          Key: { user_id: userId, mem_key: String(memKey) },
+        })
+      );
+      prev = r?.Item?.value ? String(r.Item.value) : "";
   } catch {
     prev = "";
   }
@@ -2186,16 +2186,13 @@ Return ONLY JSON matching the schema.
   async function upsertMemoryMaxConfidence(userId, memKey, value, confidence, now) {
     let prevConf = 0;
     try {
-      const r = await doc.send(
-        new QueryCommand({
-          TableName: T_MEM,
-          KeyConditionExpression: "user_id = :u AND mem_key = :k",
-          ExpressionAttributeValues: { ":u": userId, ":k": String(memKey) },
-          Limit: 1,
-        })
-      );
-      const it = Array.isArray(r?.Items) ? r.Items[0] : null;
-      prevConf = Number(it?.confidence || 0) || 0;
+        const r = await doc.send(
+          new GetCommand({
+            TableName: T_MEM,
+            Key: { user_id: userId, mem_key: String(memKey) },
+          })
+        );
+        prevConf = Number(r?.Item?.confidence || 0) || 0;
     } catch {}
 
     const nextConf = Math.max(prevConf, Number(confidence) || 0);
@@ -2971,6 +2968,10 @@ async function verifyAndDecodeStoreKitJws(compactJws) {
 
   // 0) Header'ı decode et (verify yapmadan)
   const hdr = jose.decodeProtectedHeader(jws);
+    
+    if (hdr?.alg !== "ES256") {
+      throw new Error("INVALID_JWS_ALG");
+    }
 
   // Debug log (ECS loglarına düşer)
   console.log("[iap] hdr kid=", hdr?.kid, "alg=", hdr?.alg, "x5cLen=", Array.isArray(hdr?.x5c) ? hdr.x5c.length : 0);
@@ -3002,8 +3003,8 @@ function planFromProductId(productId) {
 
 function isSubscriptionActiveFromTxPayload(tx) {
   const now = Date.now();
-  const expiresMs = Number(tx?.expiresDate || tx?.expires_date || 0);
-  const revocationMs = Number(tx?.revocationDate || tx?.revocation_date || 0);
+  const expiresMs = normalizeEpochMs(tx?.expiresDate || tx?.expires_date || 0);
+  const revocationMs = normalizeEpochMs(tx?.revocationDate || tx?.revocation_date || 0);
   if (revocationMs && revocationMs > 0) return false;
   if (!expiresMs || !Number.isFinite(expiresMs)) return false;
   return expiresMs > now;
@@ -3131,3 +3132,15 @@ function normalizeUuidString(s) {
   const v = String(s || "").trim().toLowerCase();
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) ? v : "";
 }
+
+function normalizeEpochMs(n) {
+  const x = Number(n || 0);
+  if (!Number.isFinite(x) || x <= 0) return 0;
+  return x < 1e12 ? x * 1000 : x; // saniye ise ms’e çevir
+}
+// ---------- Unique timestamp helper (prevents DDB overwrite on same ms) ----------
+function uniqMs(nowMs = Date.now()) {
+  // 1ms içinde bile çakışmayı pratikte yok eder (1..1023)
+  return nowMs * 1024 + (Math.floor(Math.random() * 1024));
+}
+
