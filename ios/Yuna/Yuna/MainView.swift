@@ -535,10 +535,7 @@ struct MainView: View {
     }
 
     private func currentUserIdSafe() -> String {
-        if let fn = (YunaIdentity.getOrCreateUserId as (() -> String)?) {
-            return fn()
-        }
-        return ""
+        return YunaIdentity.getOrCreateUserId()
     }
 
     @MainActor
@@ -552,6 +549,8 @@ struct MainView: View {
             return
         }
 
+        print("🧠 refreshCredits userId=", userId)
+        
         let base = creditsBaseURL()
         guard var comps = URLComponents(string: base + "/credits") else { return }
         comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
@@ -591,6 +590,8 @@ struct MainView: View {
             creditsTextRemaining = tRem
             creditsVoiceRemaining = vRem
             creditsSubText = plan.isEmpty ? "" : "Daily • \(plan)"
+            
+            print("🧾 credits response plan=", decoded.plan ?? "nil", "respUserId=", decoded.userId ?? "nil")
         } catch {
             creditsTextRemaining = nil
             creditsVoiceRemaining = nil

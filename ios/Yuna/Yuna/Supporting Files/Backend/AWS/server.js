@@ -178,6 +178,11 @@ app.get("/diag", async (_req, res) => {
 // Credits (daily remaining)
 // GET /credits?userId=...
 // --------------------
+// --------------------
+// Credits (daily remaining)
+// GET /credits?userId=...
+// SOURCE OF TRUTH: yuna_subscriptions (NOT users.plan)
+// --------------------
 app.get("/credits", async (req, res) => {
   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
@@ -192,20 +197,54 @@ app.get("/credits", async (req, res) => {
   const now = Date.now();
   const day = dayKeyUTC(now);
 
-  // plan (users tablosundan)
-  const plan = await getUserPlan(userId);
+  // 1) Plan: compute from subscriptions table (authoritative)
+  let plan = "free";
+  try {
+    const r = await doc.send(
+      new QueryCommand({
+        TableName: T_SUBS,
+        KeyConditionExpression: "user_id = :u",
+        ExpressionAttributeValues: { ":u": userId },
+      })
+    );
+
+    const items = Array.isArray(r?.Items) ? r.Items : [];
+
+    // active & not expired
+    const active = items.filter((it) =>
+      String(it?.status || "") === "active" &&
+      Number(it?.expires_at_ms || 0) > now
+    );
+
+    // pick best plan among active subs (pro > plus > free)
+    const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
+    let chosen = "free";
+    for (const it of active) {
+      const p = String(it?.plan || "free").toLowerCase();
+      if (rank(p) > rank(chosen)) chosen = p;
+    }
+
+    plan = (chosen === "plus" || chosen === "pro") ? chosen : "free";
+  } catch (e) {
+    console.warn("[credits] subs query failed:", errText(e));
+    plan = "free";
+  }
+
   const { voiceLimit, textLimit } = planLimits(plan);
 
+  // 2) Read usage (today)
   let voiceUsed = 0;
   let textUsed = 0;
   let updatedAt = 0;
   let ttl = 0;
 
   try {
-    const r = await doc.send(new GetCommand({
-      TableName: T_USAGE,
-      Key: { user_id: userId, day }
-    }));
+    const r = await doc.send(
+      new GetCommand({
+        TableName: T_USAGE,
+        Key: { user_id: userId, day },
+      })
+    );
 
     const it = r?.Item || {};
     voiceUsed = Number(it.voice_used || 0);
@@ -216,11 +255,27 @@ app.get("/credits", async (req, res) => {
     return res.status(500).json({ error: "Usage read failed", details: errText(e) });
   }
 
+  // (Optional) cache plan into users table for other places (safe best-effort)
+  // İstersen açık kalsın. İstemiyorsan kaldır.
+  try {
+    await doc.send(
+      new UpdateCommand({
+        TableName: T_USERS,
+        Key: { user_id: userId },
+        UpdateExpression: "SET #p = :p, last_seen_at = :ls, created_at = if_not_exists(created_at, :c)",
+        ExpressionAttributeNames: { "#p": "plan" },
+        ExpressionAttributeValues: { ":p": plan, ":ls": now, ":c": now },
+      })
+    );
+  } catch (e) {
+    console.warn("[credits] users plan cache failed:", errText(e));
+  }
+
   return res.json({
     ok: true,
     userId,
     day,
-    plan,
+    plan: String(plan).toUpperCase(), // client UI senin gibi upper bekliyorsa
     voiceUsed,
     textUsed,
     voiceLimit,
@@ -228,10 +283,9 @@ app.get("/credits", async (req, res) => {
     voiceRemaining: Math.max(0, voiceLimit - voiceUsed),
     textRemaining: Math.max(0, textLimit - textUsed),
     updatedAt,
-    ttl
+    ttl,
   });
 });
-
 // =====================
 // IAP CLAIM (client -> server)
 // =====================
@@ -523,9 +577,12 @@ app.post("/chat", async (req, res) => {
         UpdateExpression: `
           SET last_seen_at = :now,
               display_name = :dn,
-              timezone = :tz,
+              #tz = :tz,
               created_at = if_not_exists(created_at, :now)
         `,
+        ExpressionAttributeNames: {
+          "#tz": "timezone",
+        },
         ExpressionAttributeValues: {
           ":now": now,
           ":dn": userItem.display_name ?? null,
@@ -726,14 +783,18 @@ app.post("/chat", async (req, res) => {
 });
 
 
+
 // --------------------
-// Forget (DELETE ALL user data) — full wipe endpoint
-// - Deletes: memory, messages (all conversations), conversations, user row, idempotency, rate counters
-// --------------------
-// --------------------
-// Forget (DELETE ALL user data) — full wipe endpoint (PAGINATION SAFE)
-// - Deletes: memory, messages (all conversations), conversations, user row, idempotency, rate counters
-// - ✅ Query pagination: asla "1MB'de kesilip yarım silme" olmaz
+// Forget (DELETE ALL user data) — full wipe endpoint (PAGINATION SAFE, NO RAM ACCUMULATION)
+// - Deletes (best-effort):
+//   - messages (all conversations)
+//   - conversations
+//   - memory rows
+//   - memory idempotency events
+//   - rate limit counters
+//   - usage daily rows (if table key supports query by user_id)
+//   - subscriptions rows (if table key supports query by user_id)
+//   - users row
 // --------------------
 app.post("/user/forget", async (req, res) => {
   const auth = String(req.headers.authorization || "");
@@ -749,87 +810,100 @@ app.post("/user/forget", async (req, res) => {
   const startedAt = Date.now();
 
   const counters = {
-    mem_deleted: 0,
-    msg_deleted: 0,
-    conv_deleted: 0,
-    user_deleted: 0,
-    mem_events_deleted: 0,
-    rate_deleted: 0,
     conversations_seen: 0,
     messages_seen: 0,
+
+    msg_deleted: 0,
+    conv_deleted: 0,
+
+    mem_deleted: 0,
+    mem_events_deleted: 0,
+    rate_deleted: 0,
+
+    usage_deleted: 0,
+    subs_deleted: 0,
+
+    user_deleted: 0,
   };
 
-  // -------- pagination helper (Query) --------
-  async function queryAll(params) {
-    let items = [];
+  // -------- Query+Delete helper (page-by-page, no accumulation) --------
+  async function queryAndDeleteAll({ queryParams, keyOf, onPage }) {
     let lastKey = undefined;
+    let seen = 0;
+    let deleted = 0;
 
     do {
       const r = await doc.send(
         new QueryCommand({
-          ...params,
+          ...queryParams,
           ExclusiveStartKey: lastKey,
         })
       );
 
-      if (Array.isArray(r?.Items) && r.Items.length) items.push(...r.Items);
+      const items = Array.isArray(r?.Items) ? r.Items : [];
+      seen += items.length;
+
+      if (typeof onPage === "function") {
+        await onPage(items);
+      } else {
+        for (const it of items) {
+          const key = keyOf(it);
+          if (!key) continue;
+
+          await doc.send(
+            new DeleteCommand({
+              TableName: queryParams.TableName,
+              Key: key,
+            })
+          );
+          deleted++;
+        }
+      }
+
       lastKey = r?.LastEvaluatedKey;
     } while (lastKey);
 
-    return items;
+    return { seen, deleted };
   }
 
   try {
-    // 1) Load ALL conversations for this user (pagination safe)
-    let convItems = [];
-    try {
-      convItems = await queryAll({
-        TableName: T_CONV,
-        KeyConditionExpression: "user_id = :u",
-        ExpressionAttributeValues: { ":u": userId },
-      });
-      counters.conversations_seen = convItems.length;
-    } catch (e) {
-      console.warn("[forget] conversations query failed:", errText(e));
-      convItems = [];
-    }
+    // 1) Conversations -> for each conversation delete ALL messages -> delete conversation row
+    let convLastKey = undefined;
 
-    const conversationIds = convItems
-      .map((x) => String(x?.conversation_id || "").trim())
-      .filter(Boolean);
+    do {
+      const convRes = await doc.send(
+        new QueryCommand({
+          TableName: T_CONV,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+          ExclusiveStartKey: convLastKey,
+        })
+      );
 
-    // 2) Delete ALL messages for each conversation_id (pagination safe)
-    for (const cid of conversationIds) {
-      try {
-        const msgItems = await queryAll({
-          TableName: T_MSG,
-          KeyConditionExpression: "conversation_id = :c",
-          ExpressionAttributeValues: { ":c": cid },
-        });
+      const convItems = Array.isArray(convRes?.Items) ? convRes.Items : [];
+      counters.conversations_seen += convItems.length;
 
-        counters.messages_seen += msgItems.length;
-
-        for (const m of msgItems) {
-          if (m?.created_at == null) continue;
-          await doc.send(
-            new DeleteCommand({
-              TableName: T_MSG,
-              Key: { conversation_id: cid, created_at: Number(m.created_at) },
-            })
-          );
-          counters.msg_deleted++;
-        }
-      } catch (e) {
-        console.warn("[forget] messages delete failed cid=", cid, errText(e));
-      }
-    }
-
-    // 3) Delete conversations rows (use the already loaded convItems)
-    try {
-      for (const it of convItems) {
-        const cid = String(it?.conversation_id || "").trim();
+      for (const c of convItems) {
+        const cid = String(c?.conversation_id || "").trim();
         if (!cid) continue;
 
+        // 1a) Delete messages for this conversation (pagination safe)
+        const rMsg = await queryAndDeleteAll({
+          queryParams: {
+            TableName: T_MSG,
+            KeyConditionExpression: "conversation_id = :c",
+            ExpressionAttributeValues: { ":c": cid },
+          },
+          keyOf: (m) => {
+            if (m?.created_at == null) return null;
+            return { conversation_id: cid, created_at: Number(m.created_at) };
+          },
+        });
+
+        counters.messages_seen += rMsg.seen;
+        counters.msg_deleted += rMsg.deleted;
+
+        // 1b) Delete conversation row itself
         await doc.send(
           new DeleteCommand({
             TableName: T_CONV,
@@ -838,82 +912,101 @@ app.post("/user/forget", async (req, res) => {
         );
         counters.conv_deleted++;
       }
-    } catch (e) {
-      console.warn("[forget] conversations delete failed:", errText(e));
-    }
 
-    // 4) Delete memory rows (pagination safe)
-    try {
-      const memItems = await queryAll({
-        TableName: T_MEM,
-        KeyConditionExpression: "user_id = :u",
-        ExpressionAttributeValues: { ":u": userId },
+      convLastKey = convRes?.LastEvaluatedKey;
+    } while (convLastKey);
+
+    // 2) Delete memory rows (T_MEM: PK user_id, SK mem_key)
+    {
+      const rMem = await queryAndDeleteAll({
+        queryParams: {
+          TableName: T_MEM,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        },
+        keyOf: (it) => {
+          const k = String(it?.mem_key || "").trim();
+          if (!k) return null;
+          return { user_id: userId, mem_key: k };
+        },
       });
-
-      for (const it of memItems) {
-        const k = String(it?.mem_key || "").trim();
-        if (!k) continue;
-
-        await doc.send(
-          new DeleteCommand({
-            TableName: T_MEM,
-            Key: { user_id: userId, mem_key: k },
-          })
-        );
-        counters.mem_deleted++;
-      }
-    } catch (e) {
-      console.warn("[forget] memory delete failed:", errText(e));
+      counters.mem_deleted += rMem.deleted;
     }
 
-    // 5) Delete memory idempotency events (pagination safe)
-    try {
-      const evItems = await queryAll({
-        TableName: T_MEM_EVENTS,
-        KeyConditionExpression: "user_id = :u",
-        ExpressionAttributeValues: { ":u": userId },
+    // 3) Delete memory idempotency events (T_MEM_EVENTS: PK user_id, SK event_id)
+    {
+      const rEv = await queryAndDeleteAll({
+        queryParams: {
+          TableName: T_MEM_EVENTS,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        },
+        keyOf: (it) => {
+          const eid = String(it?.event_id || "").trim();
+          if (!eid) return null;
+          return { user_id: userId, event_id: eid };
+        },
       });
-
-      for (const it of evItems) {
-        const eid = String(it?.event_id || "").trim();
-        if (!eid) continue;
-
-        await doc.send(
-          new DeleteCommand({
-            TableName: T_MEM_EVENTS,
-            Key: { user_id: userId, event_id: eid },
-          })
-        );
-        counters.mem_events_deleted++;
-      }
-    } catch (e) {
-      console.warn("[forget] mem_events delete failed:", errText(e));
+      counters.mem_events_deleted += rEv.deleted;
     }
 
-    // 6) Delete rate limit counters (pagination safe)
-    try {
-      const rateItems = await queryAll({
-        TableName: T_RATE,
-        KeyConditionExpression: "user_id = :u",
-        ExpressionAttributeValues: { ":u": userId },
+    // 4) Delete rate limit counters (T_RATE: PK user_id, SK bucket(Number))
+    {
+      const rRate = await queryAndDeleteAll({
+        queryParams: {
+          TableName: T_RATE,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        },
+        keyOf: (it) => {
+          if (it?.bucket == null) return null;
+          return { user_id: userId, bucket: Number(it.bucket) };
+        },
       });
-
-      for (const it of rateItems) {
-        if (it?.bucket == null) continue;
-
-        await doc.send(
-          new DeleteCommand({
-            TableName: T_RATE,
-            Key: { user_id: userId, bucket: Number(it.bucket) },
-          })
-        );
-        counters.rate_deleted++;
-      }
-    } catch (e) {
-      console.warn("[forget] rate delete failed:", errText(e));
+      counters.rate_deleted += rRate.deleted;
     }
 
-    // 7) Delete user row itself
+    // 5) Delete usage daily rows (T_USAGE: PK user_id, SK day) — if your table supports this query
+    // If your T_USAGE key is NOT (user_id, day), remove this block.
+    try {
+      const rUsage = await queryAndDeleteAll({
+        queryParams: {
+          TableName: T_USAGE,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        },
+        keyOf: (it) => {
+          const day = String(it?.day || "").trim();
+          if (!day) return null;
+          return { user_id: userId, day };
+        },
+      });
+      counters.usage_deleted += rUsage.deleted;
+    } catch (e) {
+      console.warn("[forget] usage delete skipped/failed:", errText(e));
+    }
+
+    // 6) Delete subscriptions rows (T_SUBS: PK user_id, SK original_tx_id) — if your table supports this query
+    // If your T_SUBS key is NOT (user_id, original_tx_id), remove this block.
+    try {
+      const rSubs = await queryAndDeleteAll({
+        queryParams: {
+          TableName: T_SUBS,
+          KeyConditionExpression: "user_id = :u",
+          ExpressionAttributeValues: { ":u": userId },
+        },
+        keyOf: (it) => {
+          const originalTxId = String(it?.original_tx_id || "").trim();
+          if (!originalTxId) return null;
+          return { user_id: userId, original_tx_id: originalTxId };
+        },
+      });
+      counters.subs_deleted += rSubs.deleted;
+    } catch (e) {
+      console.warn("[forget] subs delete skipped/failed:", errText(e));
+    }
+
+    // 7) Delete user row (T_USERS: PK user_id)
     try {
       await doc.send(
         new DeleteCommand({
@@ -937,6 +1030,8 @@ app.post("/user/forget", async (req, res) => {
     return res.status(500).json({ ok: false, error: errText(e) });
   }
 });
+
+
 // --------------------
 // TTS (Gemini 2.5 TTS) — PCM(base64) -> WAV
 // --------------------
