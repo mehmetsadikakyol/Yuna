@@ -36,6 +36,8 @@ final class AppRepo {
     // MARK: - Prices (UI)
     static var pricePlus: String = ""
     static var pricePro: String = ""
+    
+    static var activePlan: Plan = .free
 
     // MARK: - Manual Pro (keep)
     static func isManualProActive() -> Bool {
@@ -49,13 +51,11 @@ final class AppRepo {
     private static let udPlanKey = "yuna_plan_cached"
 
     static func cachedPlan() -> Plan {
-        if isManualProActive() { return .pro }
-        let raw = (UserDefaults.standard.string(forKey: udPlanKey) ?? "free").lowercased()
-        return Plan(rawValue: raw) ?? .free
+        return activePlan
     }
 
     static func setCachedPlan(_ plan: Plan) {
-        UserDefaults.standard.set(plan.rawValue, forKey: udPlanKey)
+        activePlan = plan
     }
 
     // MARK: - Backend
@@ -128,11 +128,7 @@ final class AppRepo {
         print("IAP: preflight -> claimCurrentEntitlements() ...")
         if let prePlan = await claimCurrentEntitlements() {
             print("IAP: preflight plan=\(prePlan)")
-            if prePlan == .plus || prePlan == .pro {
-                setCachedPlan(prePlan)
-                print("IAP: preflight says active -> skip purchase popup")
-                return
-            }
+            setCachedPlan(prePlan)
         } else {
             print("IAP: preflight returned nil")
         }
@@ -143,12 +139,7 @@ final class AppRepo {
         // (opsiyonel) bir daha dene: bazen ilk çağrıdan hemen sonra güncelleniyor
         print("IAP: preflight #2 -> claimCurrentEntitlements() ...")
         if let prePlan2 = await claimCurrentEntitlements() {
-            print("IAP: preflight#2 plan=\(prePlan2)")
-            if prePlan2 == .plus || prePlan2 == .pro {
-                setCachedPlan(prePlan2)
-                print("IAP: preflight#2 says active -> skip purchase popup")
-                return
-            }
+            setCachedPlan(prePlan2)
         }
 
         let token = UUID(uuidString: userId)
@@ -282,15 +273,23 @@ final class AppRepo {
     }
 
     static func showMessage(question: String, text: String, showCancel: Bool, completion: @escaping (_ result: Bool) -> Void) {
+        
         let alert = AVmixAlertViewController(
-            title: question,
-            message: text,
-            showCancel: showCancel,
-            okColor: UIColor(red: 0.0/255.0, green: 202.0/255.0, blue: 255.0/255.0, alpha: 1.0),
-            cancelColor: UIColor(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
-        ) { result in
-            completion(result)
-        }
+                  title: question,
+                  message: text,
+                  showCancel: showCancel,
+                  okColor: UIColor.init(red: 0.0 / 255.0, green: 202.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0),
+                  cancelColor: UIColor.init(red: 210.0/255.0, green: 210.0/255.0, blue: 210.0/255.0, alpha: 1.0)
+              ) { result in
+                  if result {
+                      completion(true)
+                  } else {
+                      completion(false)
+                  }
+              }
+              if let topVC = UIApplication.shared.topMostViewController() {
+                  topVC.present(alert, animated: true)
+              }
     }
     // MARK: - Backend call: /iap/claim
     @discardableResult

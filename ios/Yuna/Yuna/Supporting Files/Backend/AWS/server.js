@@ -784,18 +784,18 @@ app.post("/chat", async (req, res) => {
 
 
 
-// --------------------
-// Forget (DELETE ALL user data) — full wipe endpoint (PAGINATION SAFE, NO RAM ACCUMULATION)
-// - Deletes (best-effort):
+// Forget (DELETE chat + memory only) — SAFE RESET
+// Deletes (best-effort):
 //   - messages (all conversations)
 //   - conversations
 //   - memory rows
 //   - memory idempotency events
-//   - rate limit counters
-//   - usage daily rows (if table key supports query by user_id)
-//   - subscriptions rows (if table key supports query by user_id)
+//   - (optional) rate limit counters
+// Does NOT delete:
+//   - usage daily rows
+//   - subscriptions rows / plan
 //   - users row
-// --------------------
+
 app.post("/user/forget", async (req, res) => {
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
@@ -820,10 +820,6 @@ app.post("/user/forget", async (req, res) => {
     mem_events_deleted: 0,
     rate_deleted: 0,
 
-    usage_deleted: 0,
-    subs_deleted: 0,
-
-    user_deleted: 0,
   };
 
   // -------- Query+Delete helper (page-by-page, no accumulation) --------
@@ -966,58 +962,7 @@ app.post("/user/forget", async (req, res) => {
       counters.rate_deleted += rRate.deleted;
     }
 
-    // 5) Delete usage daily rows (T_USAGE: PK user_id, SK day) — if your table supports this query
-    // If your T_USAGE key is NOT (user_id, day), remove this block.
-    try {
-      const rUsage = await queryAndDeleteAll({
-        queryParams: {
-          TableName: T_USAGE,
-          KeyConditionExpression: "user_id = :u",
-          ExpressionAttributeValues: { ":u": userId },
-        },
-        keyOf: (it) => {
-          const day = String(it?.day || "").trim();
-          if (!day) return null;
-          return { user_id: userId, day };
-        },
-      });
-      counters.usage_deleted += rUsage.deleted;
-    } catch (e) {
-      console.warn("[forget] usage delete skipped/failed:", errText(e));
-    }
 
-    // 6) Delete subscriptions rows (T_SUBS: PK user_id, SK original_tx_id) — if your table supports this query
-    // If your T_SUBS key is NOT (user_id, original_tx_id), remove this block.
-    try {
-      const rSubs = await queryAndDeleteAll({
-        queryParams: {
-          TableName: T_SUBS,
-          KeyConditionExpression: "user_id = :u",
-          ExpressionAttributeValues: { ":u": userId },
-        },
-        keyOf: (it) => {
-          const originalTxId = String(it?.original_tx_id || "").trim();
-          if (!originalTxId) return null;
-          return { user_id: userId, original_tx_id: originalTxId };
-        },
-      });
-      counters.subs_deleted += rSubs.deleted;
-    } catch (e) {
-      console.warn("[forget] subs delete skipped/failed:", errText(e));
-    }
-
-    // 7) Delete user row (T_USERS: PK user_id)
-    try {
-      await doc.send(
-        new DeleteCommand({
-          TableName: T_USERS,
-          Key: { user_id: userId },
-        })
-      );
-      counters.user_deleted = 1;
-    } catch (e) {
-      console.warn("[forget] users delete failed:", errText(e));
-    }
 
     return res.json({
       ok: true,
