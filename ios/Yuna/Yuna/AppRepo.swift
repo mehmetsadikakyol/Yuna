@@ -123,6 +123,34 @@ final class AppRepo {
         }
         print("IAP: userId=\(userId)")
 
+        // ✅ 0) BUY öncesi: entitlement refresh/claim zorla (renewal'ı yakala)
+        // Eğer zaten active olmuşsa purchase popup'a gerek kalmayacak.
+        print("IAP: preflight -> claimCurrentEntitlements() ...")
+        if let prePlan = await claimCurrentEntitlements() {
+            print("IAP: preflight plan=\(prePlan)")
+            if prePlan == .plus || prePlan == .pro {
+                setCachedPlan(prePlan)
+                print("IAP: preflight says active -> skip purchase popup")
+                return
+            }
+        } else {
+            print("IAP: preflight returned nil")
+        }
+
+        // StoreKit event/updates stream'in UI thread'e düşmesi için minicik nefes
+        try? await Task.sleep(nanoseconds: 700_000_000)
+
+        // (opsiyonel) bir daha dene: bazen ilk çağrıdan hemen sonra güncelleniyor
+        print("IAP: preflight #2 -> claimCurrentEntitlements() ...")
+        if let prePlan2 = await claimCurrentEntitlements() {
+            print("IAP: preflight#2 plan=\(prePlan2)")
+            if prePlan2 == .plus || prePlan2 == .pro {
+                setCachedPlan(prePlan2)
+                print("IAP: preflight#2 says active -> skip purchase popup")
+                return
+            }
+        }
+
         let token = UUID(uuidString: userId)
         print("IAP: token parsed? \(token != nil)")
 
@@ -136,7 +164,7 @@ final class AppRepo {
                 return
             }
 
-            // ✅ önce options'suz dene (token yüzünden mi değil mi anlarız)
+            // ✅ 1) Purchase (sen tokensiz bırakmak istiyorsun -> öyle kalsın)
             print("IAP: calling product.purchase() ...")
             let result = try await product.purchase()
             print("IAP: purchase() returned: \(result)")
@@ -147,10 +175,17 @@ final class AppRepo {
                 switch verificationResult {
                 case .verified(let transaction):
                     print("IAP: verified transaction productId=\(transaction.productID)")
+
+                    // ✅ Claim (server)
                     let jws = verificationResult.jwsRepresentation
                     _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
+
+                    // Finish
                     await transaction.finish()
+
+                    // ✅ converge
                     _ = await claimCurrentEntitlements()
+
                 case .unverified(_, let err):
                     print("IAP: unverified err=\(err)")
                 }
@@ -230,7 +265,7 @@ final class AppRepo {
                 }
 
                 // Claim (requires userId)
-                let userId = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let userId = appState.userId
                 if !userId.isEmpty {
                     // We cannot use Transaction.jwsRepresentation (doesn't exist).
                     // Updates stream gives VerificationResult<Transaction> => update.jwsRepresentation exists.
