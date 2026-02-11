@@ -198,7 +198,7 @@ app.get("/credits", async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const userId = String(req.query.userId || "").trim();
+  const userId = (typeof req.query.userId === "string") ? req.query.userId : "";
   if (!userId) return res.status(400).json({ error: "Missing userId" });
 
   const now = Date.now();
@@ -297,7 +297,7 @@ app.post("/iap/claim", async (req, res) => {
   }
 
   const input = req.body || {};
-  const providedUserId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const providedUserId = readUserIdAsIs(input);
   const signedTransactionInfo =
     typeof input.signedTransactionInfo === "string" ? input.signedTransactionInfo.trim() : "";
 
@@ -319,16 +319,10 @@ app.post("/iap/claim", async (req, res) => {
     return res.status(400).json({ error: "INVALID_BUNDLE_ID", bundleId });
   }
 
-  // 3) Resolve userId from appAccountToken (or provided)
-  let userId = "";
-  try {
-    userId = resolveUserIdFromTx({ providedUserId, tx });
-  } catch (e) {
-    return res.status(400).json({ error: String(e.code || "BAD_REQUEST"), details: errText(e) });
-  }
-  if (!userId) {
-    return res.status(400).json({ error: "Missing userId (and no appAccountToken)" });
-  }
+    const userId = providedUserId;
+    if (!userId) {
+      return res.status(400).json({ error: "Missing userId" });
+    }
 
   // 4) Required fields
   const productId = String(tx?.productId || tx?.product_id || "").trim();
@@ -465,19 +459,14 @@ app.post("/iap/notifications", async (req, res) => {
         ScanIndexForward: false,
       })
     );
-    userId = String(r?.Items?.[0]?.user_id || "").trim();
+      userId = String(r?.Items?.[0]?.user_id || "");
   } catch (e) {
     console.warn("[iap] gsi lookup failed:", errText(e));
   }
 
   if (!userId) {
-    const tokenUser = normalizeUuidString(tx?.appAccountToken);
-    if (tokenUser) {
-      userId = tokenUser;
-    } else {
-      console.warn("[iap] no user mapping and no appAccountToken. originalTxId:", originalTxId);
+      console.warn("[iap] no user mapping. originalTxId:", originalTxId);
       return res.status(200).json({ ok: true, note: "No user mapping yet" });
-    }
   }
 
   const active = isSubscriptionActiveFromTxPayload(tx);
@@ -517,7 +506,7 @@ app.post("/chat", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const userId = readUserIdAsIs(input);
   const message = typeof input.message === "string" ? input.message.trim() : "";
 
   if (!userId) return res.status(400).json({ error: "Missing userId" });
@@ -813,7 +802,7 @@ app.post("/user/forget", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const userId = readUserIdAsIs(input);
   if (!userId) return res.status(400).json({ error: "Missing userId" });
 
   const startedAt = Date.now();
@@ -1288,7 +1277,7 @@ app.post("/tts-elevenlabs", async (req, res) => {
     return res.status(500).json({ error: "Missing ELEVENLABS_API_KEY env var" });
   }
     
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const userId = readUserIdAsIs(input);
   if (!userId) return res.status(400).json({ error: "Missing userId" });
 
   const voiceId = input.voiceId;
@@ -1420,7 +1409,7 @@ app.post("/memorywrite", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const userId = readUserIdAsIs(input);
   const message = typeof input.message === "string" ? input.message.trim() : "";
   const eventId = typeof input.eventId === "string" ? input.eventId.trim() : "";
   const now = Date.now();
@@ -1512,7 +1501,7 @@ app.post("/commandVideo", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const userId = readUserIdAsIs(input);
   const message = typeof input.message === "string" ? input.message.trim() : "";
   const candidates = Array.isArray(input.candidates) ? input.candidates : [];
 
@@ -1562,7 +1551,7 @@ app.post("/searchVideo", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+    const userId = readUserIdAsIs(input);
   const message = typeof input.message === "string" ? input.message.trim() : "";
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
     const region = String(
@@ -1658,7 +1647,7 @@ app.post("/search", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+    const userId = readUserIdAsIs(input);
   const message = typeof input.message === "string" ? input.message.trim() : "";
   const timezone = typeof input.timezone === "string" ? input.timezone.trim().slice(0, 64) : "";
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
@@ -1752,12 +1741,9 @@ function makeConversationId(userId) {
   // (Collision riski çok düşük; yine de gerekirse client conversationId gönderecek.)
   const t = Date.now();
   const r = Math.floor(Math.random() * 1e9);
-  return `c_${sanitizeId(userId).slice(0, 12)}_${t}_${r}`;
+  return `c_${hashShort(userId)}_${t}_${r}`;
 }
 
-function sanitizeId(s) {
-  return String(s || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
-}
 
 function mask(s) {
   const v = String(s || "");
@@ -2968,6 +2954,10 @@ async function getUserPlan(userId) {
   }
 }
 
+function readUserIdAsIs(input) {
+  return (input && typeof input.userId === "string") ? input.userId : "";
+}
+
 function planLimits(plan) {
   switch (plan) {
     case "pro":
@@ -3146,7 +3136,7 @@ async function claimIapEventOnce(eventId) {
 }
 
 async function setUserPlanByRecomputing(userId, nowMs = Date.now()) {
-  const uid = String(userId || "").trim();
+    const uid = String(userId || "");
   if (!uid) throw new Error("Missing userId");
 
   // 1) Read subs (CONSISTENT)
@@ -3229,27 +3219,6 @@ async function upsertSubscriptionAndUserPlan({ userId, originalTxId, productId, 
   await setUserPlanByRecomputing(userId);
 }
 
-function resolveUserIdFromTx({ providedUserId, tx }) {
-    const token = normalizeUuidString(tx?.appAccountToken);
-  const uid = String(providedUserId || "").trim();
-
-  // Eğer client userId yollamadıysa ve token varsa -> userId = token
-  if (!uid && token) return token;
-
-  // Eğer ikisi de varsa, mismatch olamaz
-  if (uid && token && uid !== token) {
-    const e = new Error("USERID_APPACCOUNTTOKEN_MISMATCH");
-    e.code = "USERID_APPACCOUNTTOKEN_MISMATCH";
-    throw e;
-  }
-
-  // Token yoksa eski client davranışı (fallback)
-  return uid;
-}
-function normalizeUuidString(s) {
-  const v = String(s || "").trim().toLowerCase();
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) ? v : "";
-}
 
 function normalizeEpochMs(n) {
   const x = Number(n || 0);
