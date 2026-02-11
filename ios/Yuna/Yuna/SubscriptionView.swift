@@ -312,7 +312,7 @@ final class SubscriptionViewModel: ObservableObject {
         await AppRepo.checkPrices()
 
         // 2) app açılışında entitlement claim yap (restore/purchase sonrası planı yakalar)
-        _ = await AppRepo.claimCurrentEntitlements(appState: appState)
+        _ = await AppRepo.claimCurrentEntitlements()
 
         // 3) seçim
         let p = AppRepo.cachedPlan()

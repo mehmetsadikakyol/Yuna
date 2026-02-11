@@ -71,7 +71,7 @@ final class AppRepo {
     static func isProUser(appState: AppState) async -> Bool {
         if isManualProActive() { return true }
         if cachedPlan() == .pro { return true }
-        _ = await claimCurrentEntitlements(appState: appState)
+        _ = await claimCurrentEntitlements()
         return cachedPlan() == .pro
     }
 
@@ -79,7 +79,7 @@ final class AppRepo {
         if isManualProActive() { return true }
         let p = cachedPlan()
         if p == .plus || p == .pro { return true }
-        _ = await claimCurrentEntitlements(appState: appState)
+        _ = await claimCurrentEntitlements()
         let p2 = cachedPlan()
         return p2 == .plus || p2 == .pro
     }
@@ -112,14 +112,18 @@ final class AppRepo {
             return
         }
 
-        let userId = normalizedUserId(from: appState)
-        guard !userId.isEmpty else { return }
+        let userId = YunaIdentity.getOrCreateUserId()
+        let token = UUID(uuidString: userId)!   // artık garanti UUID
 
         do {
             let products = try await Product.products(for: [productId])
             guard let product = products.first else { return }
 
-            let result = try await product.purchase()
+           
+
+            let result = try await product.purchase(options: [
+                .appAccountToken(token)
+            ])
 
             switch result {
             case .success(let verificationResult):
@@ -137,7 +141,7 @@ final class AppRepo {
                     await transaction.finish()
 
                     // optional: entitlements’ı da claim et (yenileme vs yakalar)
-                    _ = await claimCurrentEntitlements(appState: appState)
+                    _ = await claimCurrentEntitlements()
 
                 case .unverified(_, _):
                     // Verification failed
@@ -165,19 +169,19 @@ final class AppRepo {
 
         do { try await AppStore.sync() } catch { /* ignore */ }
 
-        _ = await claimCurrentEntitlements(appState: appState)
+        _ = await claimCurrentEntitlements()
     }
 
     // MARK: - Claim current entitlements
     @discardableResult
-    static func claimCurrentEntitlements(appState: AppState) async -> Plan? {
+    static func claimCurrentEntitlements() async -> Plan? {
         if isManualProActive() {
             setCachedPlan(.pro)
             return .pro
         }
 
-        let userId = normalizedUserId(from: appState)
-        guard !userId.isEmpty else { return nil }
+        let userId = YunaIdentity.getOrCreateUserId()
+            guard !userId.isEmpty else { return nil }
 
         var best: Plan? = nil
 
@@ -229,7 +233,7 @@ final class AppRepo {
                 await transaction.finish()
 
                 // Optional: refresh entitlements to converge
-                _ = await claimCurrentEntitlements(appState: appState)
+                _ = await claimCurrentEntitlements()
             }
         }
     }
@@ -288,11 +292,7 @@ final class AppRepo {
     }
 
     // MARK: - Helpers
-    private static func normalizedUserId(from appState: AppState) -> String {
-        let id = (appState.userId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return id
-    }
-
+    
     private static func maxPlan(_ a: Plan?, _ b: Plan) -> Plan {
         guard let a else { return b }
         if a == .pro || b == .pro { return .pro }

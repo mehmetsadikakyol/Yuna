@@ -50,6 +50,11 @@ const T_USAGE = process.env.DDB_TABLE_USAGE_DAILY || "yuna_usage_daily";
 const T_SUBS = process.env.DDB_TABLE_SUBSCRIPTIONS || "yuna_subscriptions";
 const T_IAP_EVENTS = process.env.DDB_TABLE_IAP_EVENTS || "yuna_iap_events";
 
+const IAP_ALLOWED_BUNDLES = (process.env.IAP_ALLOWED_BUNDLES || "com.coreapps.yuna")
+  .split(",")
+  .map(s => s.trim())
+  .filter(Boolean);
+
 // ---- Memorywrite rate limit ----
 const MEMWRITE_PER_MIN = Number.isFinite(Number(process.env.MEMWRITE_PER_MIN)) ? Number(process.env.MEMWRITE_PER_MIN) : 20;
 
@@ -227,6 +232,9 @@ app.get("/credits", async (req, res) => {
   });
 });
 
+// =====================
+// IAP CLAIM (client -> server)
+// =====================
 app.post("/iap/claim", async (req, res) => {
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
@@ -235,12 +243,15 @@ app.post("/iap/claim", async (req, res) => {
   }
 
   const input = req.body || {};
-  const userId = typeof input.userId === "string" ? input.userId.trim() : "";
-  const signedTransactionInfo = typeof input.signedTransactionInfo === "string" ? input.signedTransactionInfo.trim() : "";
+  const providedUserId = typeof input.userId === "string" ? input.userId.trim() : "";
+  const signedTransactionInfo =
+    typeof input.signedTransactionInfo === "string" ? input.signedTransactionInfo.trim() : "";
 
-  if (!userId) return res.status(400).json({ error: "Missing userId" });
-  if (!signedTransactionInfo) return res.status(400).json({ error: "Missing signedTransactionInfo" });
+  if (!signedTransactionInfo) {
+    return res.status(400).json({ error: "Missing signedTransactionInfo" });
+  }
 
+  // 1) Verify + decode tx JWS
   let tx;
   try {
     tx = await verifyAndDecodeStoreKitJws(signedTransactionInfo);
@@ -248,20 +259,43 @@ app.post("/iap/claim", async (req, res) => {
     return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
   }
 
-  const productId = String(tx?.productId || "").trim();
-  const originalTxId = String(tx?.originalTransactionId || "").trim();
-  const expiresAtMs = Number(tx?.expiresDate || 0);
+  // 2) bundle allowlist check (critical)
+  const bundleId = String(tx?.bundleId || tx?.bundle_id || "").trim();
+  if (!bundleId || !IAP_ALLOWED_BUNDLES.includes(bundleId)) {
+    return res.status(400).json({ error: "INVALID_BUNDLE_ID", bundleId });
+  }
+
+  // 3) Resolve userId from appAccountToken (or provided)
+  let userId = "";
+  try {
+    userId = resolveUserIdFromTx({ providedUserId, tx });
+  } catch (e) {
+    return res.status(400).json({ error: String(e.code || "BAD_REQUEST"), details: errText(e) });
+  }
+  if (!userId) {
+    return res.status(400).json({ error: "Missing userId (and no appAccountToken)" });
+  }
+
+  // 4) Required fields
+  const productId = String(tx?.productId || tx?.product_id || "").trim();
+  const originalTxId = String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
+  const expiresAtMs = Number(tx?.expiresDate || tx?.expires_date || 0);
   const environment = String(tx?.environment || "").trim();
-  const claimEventId = `claim_${originalTxId}_${hashShort(signedTransactionInfo)}`;
- 
-    const first = await claimIapEventOnce(claimEventId);
-    if (!first) {
-      // idempotent response: mevcut subs kaydını okuyup dönmek en iyisi
-      return res.status(200).json({ ok: true, duplicate: true });
-    }
-    
+
   if (!productId || !originalTxId || !expiresAtMs) {
     return res.status(400).json({ error: "Transaction payload missing fields" });
+  }
+
+  // 5) Idempotency (namespace: claim_)
+  const claimEventId = `claim_${originalTxId}_${hashShort(signedTransactionInfo)}`;
+  let first;
+  try {
+    first = await claimIapEventOnce(claimEventId);
+  } catch (e) {
+    return res.status(500).json({ error: "Idempotency failed", details: errText(e) });
+  }
+  if (!first) {
+    return res.status(200).json({ ok: true, duplicate: true });
   }
 
   const active = isSubscriptionActiveFromTxPayload(tx);
@@ -274,7 +308,7 @@ app.post("/iap/claim", async (req, res) => {
       productId,
       expiresAtMs,
       environment,
-      status
+      status,
     });
   } catch (e) {
     return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
@@ -287,15 +321,27 @@ app.post("/iap/claim", async (req, res) => {
     productId,
     originalTransactionId: originalTxId,
     expiresAtMs,
-    active
+    active,
   });
 });
 
+
+// =====================
+// IAP NOTIFICATIONS (Apple -> server)
+// =====================
 app.post("/iap/notifications", async (req, res) => {
-  const signedPayload = typeof req.body?.signedPayload === "string" ? req.body.signedPayload.trim() : "";
+  // ✅ Auth (critical) — keep same token as other endpoints
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const signedPayload =
+    typeof req.body?.signedPayload === "string" ? req.body.signedPayload.trim() : "";
   if (!signedPayload) return res.status(400).json({ error: "Missing signedPayload" });
 
-  // 1) verify notification JWS
+  // 1) Verify notification JWS
   let notif;
   try {
     notif = await verifyAndDecodeStoreKitJws(signedPayload);
@@ -303,10 +349,12 @@ app.post("/iap/notifications", async (req, res) => {
     return res.status(400).json({ error: "Invalid signedPayload", details: errText(e) });
   }
 
+  // 2) Idempotency (namespace: notif_)
   const notificationUUID = String(notif?.notificationUUID || "").trim();
-  const eventId = notificationUUID || `h_${hashShort(signedPayload)}`;
+  const eventId = notificationUUID
+    ? `notif_${notificationUUID}`
+    : `notif_h_${hashShort(signedPayload)}`;
 
-  // 2) idempotency
   try {
     const first = await claimIapEventOnce(eventId);
     if (!first) return res.status(200).json({ ok: true, duplicate: true });
@@ -314,7 +362,7 @@ app.post("/iap/notifications", async (req, res) => {
     return res.status(500).json({ error: "Idempotency failed", details: errText(e) });
   }
 
-  // 3) get signedTransactionInfo and verify
+  // 3) signedTransactionInfo and verify
   const signedTx = String(notif?.data?.signedTransactionInfo || "").trim();
   if (!signedTx) return res.status(200).json({ ok: true, note: "No signedTransactionInfo" });
 
@@ -325,41 +373,53 @@ app.post("/iap/notifications", async (req, res) => {
     return res.status(400).json({ error: "Invalid signedTransactionInfo", details: errText(e) });
   }
 
-    const productId =
-      String(tx?.productId || tx?.product_id || "").trim();
+  // 4) bundle allowlist check (critical)
+  const bundleId = String(tx?.bundleId || tx?.bundle_id || "").trim();
+  if (!bundleId || !IAP_ALLOWED_BUNDLES.includes(bundleId)) {
+    return res.status(400).json({ error: "INVALID_BUNDLE_ID", bundleId });
+  }
 
-    const originalTxId =
-      String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
-
-    const expiresAtMs =
-      Number(tx?.expiresDate || tx?.expires_date || 0);
-
-    const environment =
-      String(tx?.environment || "").trim();
+  // 5) Parse fields (support snake_case too)
+  const productId = String(tx?.productId || tx?.product_id || "").trim();
+  const originalTxId = String(tx?.originalTransactionId || tx?.original_transaction_id || "").trim();
+  const expiresAtMs = Number(tx?.expiresDate || tx?.expires_date || 0);
+  const environment = String(tx?.environment || "").trim();
 
   if (!originalTxId) return res.status(200).json({ ok: true, note: "Missing originalTransactionId" });
 
-  // 4) resolve userId via GSI
+  // ✅ Guard: don't update plan with incomplete tx
+  if (!productId || !expiresAtMs) {
+    return res.status(200).json({ ok: true, note: "Missing productId/expiresAtMs" });
+  }
+
+  // 6) Resolve userId:
+  // - Prefer existing mapping from subscriptions table (GSI lookup)
+  // - Fallback to appAccountToken if mapping doesn't exist (e.g. /claim never happened)
   let userId = "";
   try {
-    const r = await doc.send(new QueryCommand({
-      TableName: T_SUBS,
-      IndexName: "gsi_original_tx",
-      KeyConditionExpression: "original_tx_id = :o",
-      ExpressionAttributeValues: { ":o": originalTxId },
-      Limit: 1,
-      ScanIndexForward: false
-    }));
+    const r = await doc.send(
+      new QueryCommand({
+        TableName: T_SUBS,
+        IndexName: "gsi_original_tx",
+        KeyConditionExpression: "original_tx_id = :o",
+        ExpressionAttributeValues: { ":o": originalTxId },
+        Limit: 1,
+        ScanIndexForward: false,
+      })
+    );
     userId = String(r?.Items?.[0]?.user_id || "").trim();
   } catch (e) {
     console.warn("[iap] gsi lookup failed:", errText(e));
   }
 
-  // Eğer user mapping yoksa: /claim hiç gelmemiş demektir (ya eski kullanıcı ya da bug).
-  // Bu durumda event’i ACK’le ama logla; client restore akışında /claim’e göndereceğiz.
   if (!userId) {
-    console.warn("[iap] no user mapping for originalTxId:", originalTxId);
-    return res.status(200).json({ ok: true, note: "No user mapping yet" });
+    const tokenUser = normalizeUuidString(tx?.appAccountToken);
+    if (tokenUser) {
+      userId = tokenUser;
+    } else {
+      console.warn("[iap] no user mapping and no appAccountToken. originalTxId:", originalTxId);
+      return res.status(200).json({ ok: true, note: "No user mapping yet" });
+    }
   }
 
   const active = isSubscriptionActiveFromTxPayload(tx);
@@ -372,7 +432,7 @@ app.post("/iap/notifications", async (req, res) => {
       productId,
       expiresAtMs,
       environment,
-      status
+      status,
     });
   } catch (e) {
     return res.status(500).json({ error: "Subscription update failed", details: errText(e) });
@@ -380,7 +440,6 @@ app.post("/iap/notifications", async (req, res) => {
 
   return res.status(200).json({ ok: true });
 });
-
 
 // --------------------
 // Chat (Gemini + DDB write)
@@ -3051,3 +3110,24 @@ async function upsertSubscriptionAndUserPlan({ userId, originalTxId, productId, 
   await setUserPlanByRecomputing(userId);
 }
 
+function resolveUserIdFromTx({ providedUserId, tx }) {
+    const token = normalizeUuidString(tx?.appAccountToken);
+  const uid = String(providedUserId || "").trim();
+
+  // Eğer client userId yollamadıysa ve token varsa -> userId = token
+  if (!uid && token) return token;
+
+  // Eğer ikisi de varsa, mismatch olamaz
+  if (uid && token && uid !== token) {
+    const e = new Error("USERID_APPACCOUNTTOKEN_MISMATCH");
+    e.code = "USERID_APPACCOUNTTOKEN_MISMATCH";
+    throw e;
+  }
+
+  // Token yoksa eski client davranışı (fallback)
+  return uid;
+}
+function normalizeUuidString(s) {
+  const v = String(s || "").trim().toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) ? v : "";
+}

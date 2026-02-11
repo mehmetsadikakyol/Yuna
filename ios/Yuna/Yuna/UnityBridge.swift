@@ -156,9 +156,19 @@ enum YunaIdentity {
     static func getOrCreateUserId() -> String {
         if let existing = readKeychain(service: keychainService, account: keychainAccount),
            !existing.isEmpty {
-            return existing
+
+            // ✅ UUID mi? öyleyse aynen kullan
+            if UUID(uuidString: existing) != nil {
+                return existing
+            }
+
+            // ✅ Değilse migrate: yeni UUID üret, overwrite et
+            let migrated = UUID().uuidString
+            _ = writeKeychain(service: keychainService, account: keychainAccount, value: migrated)
+            return migrated
         }
 
+        // ✅ İlk kez: UUID üret
         let fresh = UUID().uuidString
         _ = writeKeychain(service: keychainService, account: keychainAccount, value: fresh)
         return fresh
