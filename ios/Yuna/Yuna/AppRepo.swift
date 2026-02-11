@@ -170,11 +170,19 @@ final class AppRepo {
             case .userCancelled:
                 print("IAP: userCancelled")
             @unknown default:
+               ProgressHUD.dismiss()
+                AppRepo.showMessage(question: NSLocalizedString("Failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in })
                 print("IAP: unknown result")
+                
             }
 
         } catch {
+           
             print("IAP: purchase error:", error)
+            
+            ProgressHUD.dismiss()
+            AppRepo.showMessage(question: NSLocalizedString("Failed", comment: ""), text: NSLocalizedString("Unknown error. Please contact support.", comment: ""), showCancel: false, completion:  { (result) in })
+                
         }
     }
     
@@ -366,7 +374,8 @@ final class AppRepo {
         let components = calendar.dateComponents(flags, from: Date())
 
         if let today = calendar.date(from: components),
-           let someDate = dateFormatter.date(from: "02/09/2026"),
+           // 9 mart
+           let someDate = dateFormatter.date(from: "03/09/2026"),
            someDate.timeIntervalSince(today).sign == .minus {
             return true
         } else {

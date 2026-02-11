@@ -118,6 +118,9 @@ struct SubscriptionPaywallView: View {
         ProgressHUD.animate(NSLocalizedString("Purchase in Progress…", comment: ""), interaction: false)
 
         Task {
+            let prePlan = AppRepo.cachedPlan()
+
+            
             await MainActor.run { vm.isLoading = true }
             defer { Task { @MainActor in vm.isLoading = false
                 ProgressHUD.dismiss() } }
@@ -131,10 +134,24 @@ struct SubscriptionPaywallView: View {
                 break
             }
 
+            await AppRepo.getCredits()
+            
+            let currentPlan = AppRepo.cachedPlan()
             // satın alma sonrası plan cache değişmiş olmalı
             await MainActor.run {
                 vm.forceRefreshUI()
                 ProgressHUD.dismiss()
+                
+                if (currentPlan != prePlan && ( currentPlan == .plus || currentPlan == .pro))
+                {
+                    AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful.", comment: ""), showCancel: false, completion:  { (result) in
+                      
+                        appState.route = .main
+                        
+                    })
+                    
+                   
+                }
             }
         }
     }
@@ -171,6 +188,8 @@ struct SubscriptionPaywallView: View {
                         await MainActor.run {
                             vm.forceRefreshUI()
                             ProgressHUD.dismiss()
+                            
+                            appState.route = .main
                         }
                     }
                 } label: {
