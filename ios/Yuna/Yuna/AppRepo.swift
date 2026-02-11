@@ -123,28 +123,12 @@ final class AppRepo {
         }
         print("IAP: userId=\(userId)")
 
-        // ✅ 0) BUY öncesi: entitlement refresh/claim zorla (renewal'ı yakala)
-        // Eğer zaten active olmuşsa purchase popup'a gerek kalmayacak.
-        print("IAP: preflight -> claimCurrentEntitlements() ...")
-        if let prePlan = await claimCurrentEntitlements() {
-            print("IAP: preflight plan=\(prePlan)")
-            setCachedPlan(prePlan)
-        } else {
-            print("IAP: preflight returned nil")
-        }
-
-        // StoreKit event/updates stream'in UI thread'e düşmesi için minicik nefes
-        try? await Task.sleep(nanoseconds: 700_000_000)
-
-        // (opsiyonel) bir daha dene: bazen ilk çağrıdan hemen sonra güncelleniyor
-        print("IAP: preflight #2 -> claimCurrentEntitlements() ...")
-        if let prePlan2 = await claimCurrentEntitlements() {
-            setCachedPlan(prePlan2)
-        }
-
+        
         let token = UUID(uuidString: userId)
         print("IAP: token parsed? \(token != nil)")
 
+        await drainUnfinishedTransactions()
+        
         do {
             print("IAP: fetching products...")
             let products = try await Product.products(for: [productId])
@@ -206,6 +190,34 @@ final class AppRepo {
         _ = await claimCurrentEntitlements()
     }
 
+    static func drainUnfinishedTransactions() async {
+           let userId = YunaIdentity.getOrCreateUserId()
+           guard !userId.isEmpty else { return }
+
+           // Store ile senkronize et (özellikle sandbox'ta işe yarıyor)
+           //try? await AppStore.sync()
+
+           for await result in Transaction.unfinished {
+               guard case .verified(let transaction) = result else { continue }
+
+               // Sadece bizim ürünler
+               if transaction.productID != productPlus && transaction.productID != productPro {
+                   await transaction.finish()
+                   continue
+               }
+
+               // ✅ JWS: VerificationResult'tan alınır
+               let jws = result.jwsRepresentation
+               _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
+
+               // ✅ backlog'u temizleyen kritik nokta
+               await transaction.finish()
+           }
+
+           // İstersen en sonda entitlement snapshot al
+           _ = await claimCurrentEntitlements()
+    }
+    
     // MARK: - Claim current entitlements
     @discardableResult
     static func claimCurrentEntitlements() async -> Plan? {
@@ -233,6 +245,7 @@ final class AppRepo {
             if let p = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws) {
                 best = maxPlan(best, p)
             }
+    
         }
 
         return best
@@ -360,4 +373,51 @@ final class AppRepo {
             return false
         }
     }
+    
+    
+    public static func getCredits() async {
+        let userId = YunaIdentity.getOrCreateUserId()
+        
+        let base = "https://yuna-api.coreapps.co"
+        guard var comps = URLComponents(string: base + "/credits") else { return }
+        comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
+        guard let url = comps.url else { return }
+
+        let token = "<APP_AUTH_TOKEN>"
+
+      
+        do {
+            var req = URLRequest(url: url)
+            req.httpMethod = "GET"
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            if !token.isEmpty {
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return }
+
+
+            let decoded = try JSONDecoder().decode(MainView.CreditsResponse.self, from: data)
+
+            let plan = (decoded.plan ?? "").uppercased()
+            let tRem = decoded.textRemaining ?? max(0, (decoded.textLimit ?? 0) - (decoded.textUsed ?? 0))
+            let vRem = decoded.voiceRemaining ?? max(0, (decoded.voiceLimit ?? 0) - (decoded.voiceUsed ?? 0))
+
+           
+            //creditsTextRemaining = tRem
+            //creditsVoiceRemaining = vRem
+            
+            
+            let raw = String(decoded.plan ?? "free").lowercased()
+            if let plan = AppRepo.Plan(rawValue: raw) {
+                AppRepo.setCachedPlan(plan)
+         
+            }
+          
+        } catch {
+           
+        }
+    }
+    
 }

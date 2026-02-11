@@ -517,7 +517,7 @@ struct MainView: View {
 
     // MARK: - Credits Networking
 
-    private struct CreditsResponse: Decodable {
+    public struct CreditsResponse: Decodable {
         let ok: Bool?
         let userId: String?
         let day: String?

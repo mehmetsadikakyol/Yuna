@@ -102,35 +102,21 @@ struct StartAnimationView: View {
         
         if (appState.onboardingCompleted)
         {
-            ProgressHUD.colorBackground = UIColor.init(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.3)
-            ProgressHUD.colorHUD = UIColor.init(red: 26.0/255.0, green: 28.0/255.0, blue: 36.0/255.0, alpha: 1.0)
-            ProgressHUD.colorProgress = .gray
-            ProgressHUD.colorAnimation = .gray
-            ProgressHUD.colorStatus = .white
-            ProgressHUD.animate(NSLocalizedString("Loading profile", comment: "") + "...", interaction: false)
             
-            Task {
-                let p = await AppRepo.cachedPlan()
-                DispatchQueue.main.async {
-                    ProgressHUD.dismiss()
+            let p = AppRepo.cachedPlan()
                     
-                    if (p != .free)
-                    {
-                        appState.route = .main
-                    }
-                    else
-                    {
-                        appState.route = .paywall
-                    }
-                }
+            if (p != .free)
+            {
+                appState.route = .main
+            }
+            else
+            {
+                appState.route = .paywall
             }
         }
         else {
             appState.route = .welcome
-            
-          
-            
-            
+             
         }
         
     }

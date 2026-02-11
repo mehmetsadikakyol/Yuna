@@ -308,12 +308,6 @@ final class SubscriptionViewModel: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
 
-        // 1) fiyatları çek
-        await AppRepo.checkPrices()
-
-        // 2) app açılışında entitlement claim yap (restore/purchase sonrası planı yakalar)
-        _ = await AppRepo.claimCurrentEntitlements()
-
         // 3) seçim
         let p = AppRepo.cachedPlan()
         if p == .free { selectedPlan = .pro } // upsell istiyorsan pro

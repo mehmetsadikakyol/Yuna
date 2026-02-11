@@ -25,8 +25,15 @@ struct YunaApp: App {
                 .onAppear {
                     Task
                     {
+                        // 1) fiyatları çek
                         await AppRepo.checkPrices()
+                        
+                        await AppRepo.getCredits()
+
+                        await AppRepo.drainUnfinishedTransactions()
                     }
+                    
+              
                     
                     SwiftyStoreKit.shouldAddStorePaymentHandler = { payment, product in
                         return true
