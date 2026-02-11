@@ -183,8 +183,15 @@ app.get("/diag", async (_req, res) => {
 // GET /credits?userId=...
 // SOURCE OF TRUTH: yuna_subscriptions (NOT users.plan)
 // --------------------
+
+// --------------------
+// Credits (daily remaining)
+// GET /credits?userId=...
+// SOURCE OF TRUTH: yuna_subscriptions
+// IMPORTANT: do NOT trust `status`; only trust expires_at_ms
+// --------------------
+
 app.get("/credits", async (req, res) => {
-  // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
   if (!APP_AUTH_TOKEN || auth !== expected) {
@@ -197,42 +204,41 @@ app.get("/credits", async (req, res) => {
   const now = Date.now();
   const day = dayKeyUTC(now);
 
-  // 1) Plan: compute from subscriptions table (authoritative)
+  // ✅ SOURCE OF TRUTH: recompute
+  // setUserPlanByRecomputing zaten subs tablosunu okuyup users.plan yazıyor
   let plan = "free";
+  let planDebug = null;
+
   try {
+    plan = await setUserPlanByRecomputing(userId, now);
+
+    // (isteğe bağlı) debug: subs’taki en büyük expires vs now farkı
+    // log yazamadığımız için response içine koyuyoruz.
     const r = await doc.send(
       new QueryCommand({
         TableName: T_SUBS,
         KeyConditionExpression: "user_id = :u",
         ExpressionAttributeValues: { ":u": userId },
+        ConsistentRead: true,
       })
     );
-
     const items = Array.isArray(r?.Items) ? r.Items : [];
+    const maxExp = items.reduce((m, it) => Math.max(m, Number(it?.expires_at_ms || 0)), 0);
 
-    // active & not expired
-    const active = items.filter((it) =>
-      String(it?.status || "") === "active" &&
-      Number(it?.expires_at_ms || 0) > now
-    );
-
-    // pick best plan among active subs (pro > plus > free)
-    const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
-    let chosen = "free";
-    for (const it of active) {
-      const p = String(it?.plan || "free").toLowerCase();
-      if (rank(p) > rank(chosen)) chosen = p;
-    }
-
-    plan = (chosen === "plus" || chosen === "pro") ? chosen : "free";
+    planDebug = {
+      nowMs: now,
+      maxExpiresAtMs: maxExp,
+      diffMs: maxExp - now,
+      subsCount: items.length,
+    };
   } catch (e) {
-    console.warn("[credits] subs query failed:", errText(e));
     plan = "free";
+    planDebug = { nowMs: now, error: errText(e) };
   }
 
   const { voiceLimit, textLimit } = planLimits(plan);
 
-  // 2) Read usage (today)
+  // 2) Read usage row
   let voiceUsed = 0;
   let textUsed = 0;
   let updatedAt = 0;
@@ -255,37 +261,31 @@ app.get("/credits", async (req, res) => {
     return res.status(500).json({ error: "Usage read failed", details: errText(e) });
   }
 
-  // (Optional) cache plan into users table for other places (safe best-effort)
-  // İstersen açık kalsın. İstemiyorsan kaldır.
-  try {
-    await doc.send(
-      new UpdateCommand({
-        TableName: T_USERS,
-        Key: { user_id: userId },
-        UpdateExpression: "SET #p = :p, last_seen_at = :ls, created_at = if_not_exists(created_at, :c)",
-        ExpressionAttributeNames: { "#p": "plan" },
-        ExpressionAttributeValues: { ":p": plan, ":ls": now, ":c": now },
-      })
-    );
-  } catch (e) {
-    console.warn("[credits] users plan cache failed:", errText(e));
-  }
-
   return res.json({
     ok: true,
     userId,
     day,
-    plan: String(plan).toUpperCase(), // client UI senin gibi upper bekliyorsa
+
+    // ✅ client artık sadece bunu kullanacak
+    plan,                 // "free" | "plus" | "pro"
+    planSource: "server_recompute",
+
     voiceUsed,
     textUsed,
     voiceLimit,
     textLimit,
     voiceRemaining: Math.max(0, voiceLimit - voiceUsed),
     textRemaining: Math.max(0, textLimit - textUsed),
+
     updatedAt,
     ttl,
+
+    // ✅ teşhis için (istersen kaldırırız)
+    planDebug,
   });
 });
+
+
 // =====================
 // IAP CLAIM (client -> server)
 // =====================
@@ -342,44 +342,53 @@ app.post("/iap/claim", async (req, res) => {
 
   // 5) Idempotency (namespace: claim_)
   const claimEventId = `claim_${originalTxId}_${hashShort(signedTransactionInfo)}`;
-  let first;
+  let first = false;
   try {
     first = await claimIapEventOnce(claimEventId);
   } catch (e) {
     return res.status(500).json({ error: "Idempotency failed", details: errText(e) });
   }
-  if (!first) {
-    return res.status(200).json({ ok: true, duplicate: true });
-  }
 
   const active = isSubscriptionActiveFromTxPayload(tx);
   const status = active ? "active" : "expired";
 
+  // 6) Upsert only on first-time claim (duplicate ise DB'yi tekrar yazmaya gerek yok)
+  if (first) {
+    try {
+      await upsertSubscriptionAndUserPlan({
+        userId,
+        originalTxId,
+        productId,
+        expiresAtMs,
+        environment,
+        status,
+      });
+    } catch (e) {
+      return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
+    }
+  }
+
+  // ✅ 7) SOURCE OF TRUTH: recompute sonucu (veya users.plan)
+  // upsertSubscriptionAndUserPlan zaten recompute çağırıyor; duplicate case'te de recompute yapalım ki
+  // client her zaman doğru planı cache'leyebilsin.
+  let finalPlan = "free";
   try {
-    await upsertSubscriptionAndUserPlan({
-      userId,
-      originalTxId,
-      productId,
-      expiresAtMs,
-      environment,
-      status,
-    });
-  } catch (e) {
-    return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
+    finalPlan = await setUserPlanByRecomputing(userId); // "free" | "plus" | "pro"
+  } catch {
+    finalPlan = "free";
   }
 
   return res.json({
     ok: true,
     userId,
-    plan: planFromProductId(productId),
+    plan: finalPlan,              // ✅ EN ÖNEMLİ: recompute plan
     productId,
     originalTransactionId: originalTxId,
     expiresAtMs,
-    active,
+    active,                       // debug için kalsın
+    duplicate: !first,
   });
 });
-
-
 // =====================
 // IAP NOTIFICATIONS (Apple -> server)
 // =====================
@@ -2947,14 +2956,6 @@ function ttlSecondsFromNow(days) {
 }
 
 async function getUserPlan(userId) {
-  // Her plan okumasında planı expiry'e göre recompute et
-  // (notifications gelmese bile plan düşer)
-  try {
-    await setUserPlanByRecomputing(userId);
-  } catch (e) {
-    console.warn("[plan] recompute failed:", errText(e));
-  }
-
   try {
     const r = await doc.send(new GetCommand({
       TableName: T_USERS,
@@ -2970,12 +2971,12 @@ async function getUserPlan(userId) {
 function planLimits(plan) {
   switch (plan) {
     case "pro":
-      return { voiceLimit: 11000, textLimit: 150 };
+      return { voiceLimit: 11000, textLimit: 200 };
     case "plus":
       return { voiceLimit: 5000, textLimit: 75 };
     case "free":
     default:
-      return { voiceLimit: 500, textLimit: 20 };
+      return { voiceLimit: 500, textLimit: 25 };
   }
 }
 
@@ -3144,57 +3145,68 @@ async function claimIapEventOnce(eventId) {
   }
 }
 
-async function setUserPlanByRecomputing(userId) {
+async function setUserPlanByRecomputing(userId, nowMs = Date.now()) {
+  const uid = String(userId || "").trim();
+  if (!uid) throw new Error("Missing userId");
+
+  // 1) Read subs (CONSISTENT)
   let items = [];
   try {
-    const r = await doc.send(new QueryCommand({
-      TableName: T_SUBS,
-      KeyConditionExpression: "user_id = :u",
-      ExpressionAttributeValues: { ":u": userId }
-    }));
+    const r = await doc.send(
+      new QueryCommand({
+        TableName: T_SUBS,
+        KeyConditionExpression: "user_id = :u",
+        ExpressionAttributeValues: { ":u": uid },
+        ConsistentRead: true, // ✅ IMPORTANT: avoid stale reads after writes
+      })
+    );
     items = Array.isArray(r?.Items) ? r.Items : [];
-  } catch {
+  } catch (e) {
+    console.warn("[plan] subs query failed:", errText(e));
     items = [];
   }
 
-  const now = Date.now();
-  const active = items.filter(it =>
-    String(it?.status) === "active" &&
-    Number(it?.expires_at_ms || 0) > now
-  );
+  const now = Number(nowMs) || Date.now();
 
-    const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
+  // 2) Compute active subs strictly by expires_at_ms
+  const active = items.filter((it) => Number(it?.expires_at_ms || 0) > now);
 
+  const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
   let chosen = "free";
+
   for (const it of active) {
-    const p = String(it?.plan || "free");
-    if (rank(p) > rank(chosen)) chosen = p;
+    const p = String(it?.plan || "free").trim().toLowerCase();
+    const normalized = p === "pro" ? "pro" : p === "plus" ? "plus" : "free";
+    if (rank(normalized) > rank(chosen)) chosen = normalized;
   }
 
-  // user row yoksa create et (purchase chatten önce olabilir)
-    await doc.send(new UpdateCommand({
+  // 3) Persist chosen plan to users table (idempotent)
+  const ts = now; // keep same reference time
+  await doc.send(
+    new UpdateCommand({
       TableName: T_USERS,
-      Key: { user_id: userId },
-        UpdateExpression: `
-          SET #p = :p,
-              last_seen_at = :ls,
-              updated_at_ms = :u,
-              created_at = if_not_exists(created_at, :c)
-        `,
+      Key: { user_id: uid },
+      UpdateExpression: `
+        SET #p = :p,
+            last_seen_at = :ls,
+            updated_at_ms = :u,
+            created_at = if_not_exists(created_at, :c)
+      `,
       ExpressionAttributeNames: {
-        "#p": "plan"
+        "#p": "plan",
       },
       ExpressionAttributeValues: {
         ":p": chosen,
-        ":ls": Date.now(),
-        ":u": Date.now(),
-        ":c": Date.now()
-      }
-    }));
+        ":ls": ts,
+        ":u": ts,
+        ":c": ts,
+      },
+    })
+  );
 
-  // Üstüne Update ile planı setlemek istersen (created_at overwrite istemiyorsan):
-  // await doc.send(new UpdateCommand({ ... }))
+  return chosen; // "free" | "plus" | "pro"
 }
+
 
 async function upsertSubscriptionAndUserPlan({ userId, originalTxId, productId, expiresAtMs, environment, status }) {
   const now = Date.now();

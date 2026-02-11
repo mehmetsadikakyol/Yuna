@@ -592,6 +592,13 @@ struct MainView: View {
             creditsSubText = plan.isEmpty ? "" : "Daily • \(plan)"
             
             print("🧾 credits response plan=", decoded.plan ?? "nil", "respUserId=", decoded.userId ?? "nil")
+            
+            let raw = String(decoded.plan ?? "free").lowercased()
+            if let plan = AppRepo.Plan(rawValue: raw) {
+                AppRepo.setCachedPlan(plan)
+         
+            }
+          
         } catch {
             creditsTextRemaining = nil
             creditsVoiceRemaining = nil
