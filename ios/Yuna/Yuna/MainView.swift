@@ -115,12 +115,14 @@ struct MainView: View {
 
             Spacer()
 
-            // ✅ Daily credits pill
             creditsPill
+                .layoutPriority(2)
+                .frame(maxWidth: .infinity)
 
-            // ✅ Upgrade button (FREE/PLUS: show) (PRO: hide) (MAX: hide)
             if shouldShowUpgradeButton {
                 upgradeButton
+                    .layoutPriority(0)
+                    .fixedSize()
             }
         }
     }
@@ -202,7 +204,7 @@ struct MainView: View {
                 HStack(spacing: 6) {
                     Text(creditsTextRemaining.map(String.init) ?? "—")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.white).monospacedDigit()
 
                     Image(systemName: "text.bubble.fill")
                         .font(.system(size: 12, weight: .semibold))
@@ -214,23 +216,23 @@ struct MainView: View {
 
                     Text(creditsVoiceRemaining.map(String.init) ?? "—")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.white).monospacedDigit()
 
                     Image(systemName: "waveform")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
                 }
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.75)
 
                 if !creditsSubText.isEmpty {
                     Text(creditsSubText)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white.opacity(0.62))
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .frame(height: 46)
         .background(.ultraThinMaterial.opacity(0.20))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
