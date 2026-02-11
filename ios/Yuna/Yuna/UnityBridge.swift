@@ -2007,7 +2007,6 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                 {
                     let out = try await self.callBackendChatTextOnly(message: text)
                     
-                    print(out.parsed.fallbackCode)
                     let assistantText = self.resolveText(out.parsed)
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
@@ -2023,7 +2022,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                
             } catch {
                 DispatchQueue.main.async { [weak self] in
-                    self?.appendChat(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
+                    //self?.appendChat(.assistant, NSLocalizedString("Something went wrong. Please try again.", comment: ""))
                     self?.setChatSending(false)
                 }
                 print("❌ chatTextOnly error:", error)
