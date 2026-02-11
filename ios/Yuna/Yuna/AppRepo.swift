@@ -106,60 +106,68 @@ final class AppRepo {
         await purchase(productId: productPro, appState: appState)
     }
 
+    @MainActor
     private static func purchase(productId: String, appState: AppState) async {
+        print("IAP: purchase() start productId=\(productId)")
+
         if isManualProActive() {
+            print("IAP: manual pro active -> return")
             setCachedPlan(.pro)
             return
         }
 
         let userId = YunaIdentity.getOrCreateUserId()
-        let token = UUID(uuidString: userId)!   // artık garanti UUID
+        guard !userId.isEmpty else {
+            print("IAP: userId empty -> return")
+            return
+        }
+        print("IAP: userId=\(userId)")
+
+        let token = UUID(uuidString: userId)
+        print("IAP: token parsed? \(token != nil)")
 
         do {
+            print("IAP: fetching products...")
             let products = try await Product.products(for: [productId])
-            guard let product = products.first else { return }
+            print("IAP: products.count=\(products.count) ids=\(products.map{$0.id})")
 
-           
+            guard let product = products.first else {
+                print("IAP: product not found -> return")
+                return
+            }
 
-            let result = try await product.purchase(options: [
-                .appAccountToken(token)
-            ])
+            // ✅ önce options'suz dene (token yüzünden mi değil mi anlarız)
+            print("IAP: calling product.purchase() ...")
+            let result = try await product.purchase()
+            print("IAP: purchase() returned: \(result)")
 
             switch result {
             case .success(let verificationResult):
+                print("IAP: success -> verificationResult received")
                 switch verificationResult {
                 case .verified(let transaction):
-                    // ✅ JWS string burada (DOĞRU YER)
+                    print("IAP: verified transaction productId=\(transaction.productID)")
                     let jws = verificationResult.jwsRepresentation
-
-                    _ = await claimSignedTransactionInfo(
-                        userId: userId,
-                        signedTransactionInfo: jws
-                    )
-
-                    // Finish
+                    _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
                     await transaction.finish()
-
-                    // optional: entitlements’ı da claim et (yenileme vs yakalar)
                     _ = await claimCurrentEntitlements()
-
-                case .unverified(_, _):
-                    // Verification failed
-                    break
+                case .unverified(_, let err):
+                    print("IAP: unverified err=\(err)")
                 }
 
             case .pending:
-                break
+                print("IAP: pending")
             case .userCancelled:
-                break
+                print("IAP: userCancelled")
             @unknown default:
-                break
+                print("IAP: unknown result")
             }
+
         } catch {
-            return
+            print("IAP: purchase error:", error)
         }
     }
-
+    
     // MARK: - Restore
     static func restorePurchases(appState: AppState) async {
         if isManualProActive() {

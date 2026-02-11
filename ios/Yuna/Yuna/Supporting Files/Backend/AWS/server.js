@@ -138,7 +138,9 @@ async function getAccessToken() {
   return token;
 }
 
-
+function readUserIdAsIs(input) {
+  return (input && typeof input.userId === "string") ? input.userId : "";
+}
 // --------------------
 // Health
 // --------------------
@@ -1741,7 +1743,12 @@ function makeConversationId(userId) {
   // (Collision riski çok düşük; yine de gerekirse client conversationId gönderecek.)
   const t = Date.now();
   const r = Math.floor(Math.random() * 1e9);
-  return `c_${hashShort(userId)}_${t}_${r}`;
+  return `c_${sanitizeId(userId).slice(0, 12)}_${t}_${r}`;
+}
+
+
+function sanitizeId(s) {
+  return String(s || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
 }
 
 
@@ -2954,9 +2961,7 @@ async function getUserPlan(userId) {
   }
 }
 
-function readUserIdAsIs(input) {
-  return (input && typeof input.userId === "string") ? input.userId : "";
-}
+
 
 function planLimits(plan) {
   switch (plan) {
