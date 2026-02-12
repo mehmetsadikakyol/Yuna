@@ -2924,62 +2924,54 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
   const { voiceLimit, textLimit } = planLimits(plan);
 
   const now = Date.now();
-  const ttl = ttlSecondsFromNow(60); // epoch seconds (senin helper)
+  const ttl = ttlSecondsFromNow(60);
 
-  const dv = Number(addVoice) || 0;
-  const dt = Number(addText) || 0;
+  const dvReq = Number(addVoice) || 0;
+  const dtReq = Number(addText) || 0;
 
-  // Guard: negatif increment istemiyoruz
-  if (dv < 0 || dt < 0) {
-    throw new Error("Invalid usage increment (negative).");
-  }
+  if (dvReq < 0 || dtReq < 0) throw new Error("Invalid usage increment (negative).");
 
-  // Guard: tek request, plan limitinin üstünde ise direkt fail
-  // (Bu, ConditionExpression'ı daha güvenli yapar; ilk kullanımda bile limit aşımı olmaz)
-  if (dv > voiceLimit || dt > textLimit) {
-    return { ok: false, code: "LIMIT_REACHED", voiceLimit, textLimit };
-  }
+  // Text için eski mantığı koruyorsun diyelim
+  const tlimMinusDt = textLimit - dtReq;
 
-  // DynamoDB ConditionExpression içinde if_not_exists() kullanılamadığı için
-  // "used <= (limit - add)" yaklaşımı kullanıyoruz.
-  const vlimMinusDv = voiceLimit - dv;
-  const tlimMinusDt = textLimit - dt;
+  // ✅ 1) Önce normal dene (aynı senin Condition yaklaşımı)
+  const tryUpdate = async (dv) => {
+    const vlimMinusDv = voiceLimit - dv;
+
+    return doc.send(new UpdateCommand({
+      TableName: T_USAGE,
+      Key: { user_id: userId, day },
+
+      ConditionExpression:
+        // voice: yoksa geç, varsa limit - dv içinde olmalı
+        "(attribute_not_exists(#vu) OR #vu <= :vlimMinusDv) AND " +
+        // text: aynen kalsın
+        "(attribute_not_exists(#tu) OR #tu <= :tlimMinusDt)",
+
+      UpdateExpression:
+        "SET #ua = :now, #ttl = :ttlV " +
+        "ADD #vu :dv, #tu :dt",
+
+      ExpressionAttributeNames: {
+        "#vu": "voice_used",
+        "#tu": "text_used",
+        "#ua": "updated_at",
+        "#ttl": "ttl",
+      },
+      ExpressionAttributeValues: {
+        ":dv": dv,
+        ":dt": dtReq,
+        ":vlimMinusDv": vlimMinusDv,
+        ":tlimMinusDt": tlimMinusDt,
+        ":now": now,
+        ":ttlV": ttl,
+      },
+      ReturnValues: "ALL_NEW",
+    }));
+  };
 
   try {
-    const r = await doc.send(
-      new UpdateCommand({
-        TableName: T_USAGE,
-        Key: { user_id: userId, day },
-
-        // ✅ Condition: yoksa geç (ilk kullanım), varsa limit - add içinde olmalı
-        ConditionExpression:
-          "(attribute_not_exists(#vu) OR #vu <= :vlimMinusDv) AND " +
-          "(attribute_not_exists(#tu) OR #tu <= :tlimMinusDt)",
-
-        // ✅ Uygula: sayaçları artır + metadata yaz
-        UpdateExpression:
-          "SET #ua = :now, #ttl = :ttlV " +
-          "ADD #vu :dv, #tu :dt",
-
-        ExpressionAttributeNames: {
-          "#vu": "voice_used",
-          "#tu": "text_used",
-          "#ua": "updated_at",
-          "#ttl": "ttl",
-        },
-        ExpressionAttributeValues: {
-          ":dv": dv,
-          ":dt": dt,
-          ":vlimMinusDv": vlimMinusDv,
-          ":tlimMinusDt": tlimMinusDt,
-          ":now": now,
-          ":ttlV": ttl,
-        },
-
-        ReturnValues: "ALL_NEW",
-      })
-    );
-
+    const r = await tryUpdate(dvReq);
     const attrs = r?.Attributes || {};
     const voiceUsed = Number(attrs.voice_used || 0);
     const textUsed = Number(attrs.text_used || 0);
@@ -2994,14 +2986,40 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
       textLimit,
     };
   } catch (e) {
-    // Limit aşıldı -> Dynamo "ConditionalCheckFailedException"
-    if (String(e?.name || "").includes("ConditionalCheckFailed")) {
-      return { ok: false, code: "LIMIT_REACHED", voiceLimit, textLimit };
+    // ✅ 2) Voice condition patladıysa: kalan kadar yaz
+    if (!String(e?.name || "").includes("ConditionalCheckFailed")) throw e;
+
+    // burada “kalanı” bilmek için 1 tane GET şart
+    const g = await doc.send(new GetCommand({
+      TableName: T_USAGE,
+      Key: { user_id: userId, day },
+      ConsistentRead: true,
+    }));
+
+    const curVoiceUsed = Number(g?.Item?.voice_used || 0);
+    const remaining = Math.max(0, voiceLimit - curVoiceUsed);
+
+    if (remaining <= 0) {
+      return { ok: false, code: "VOICE_LIMIT_REACHED", voiceLimit, textLimit };
     }
-    throw e;
+
+    // kalan kadar yazmayı dene (bu sefer dv küçüldü)
+    const r2 = await tryUpdate(remaining);
+    const attrs2 = r2?.Attributes || {};
+    const voiceUsed2 = Number(attrs2.voice_used || 0);
+    const textUsed2 = Number(attrs2.text_used || 0);
+
+    return {
+      ok: true,
+      voiceUsed: voiceUsed2,
+      textUsed: textUsed2,
+      voiceRemaining: Math.max(0, voiceLimit - voiceUsed2),
+      textRemaining: Math.max(0, textLimit - textUsed2),
+      voiceLimit,
+      textLimit,
+    };
   }
 }
-
 
 function derB64ToPem(derB64) {
   const b64 = String(derB64 || "").replace(/\s+/g, "");

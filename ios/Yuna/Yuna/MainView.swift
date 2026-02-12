@@ -418,6 +418,12 @@ struct MainView: View {
         }
     }
 
+    public func presentePaywall() {
+        appState.route = .paywall
+    }
+    
+    
+    
     private var startButton: some View {
         Button {
             settings.avatar = currentAvatar
@@ -425,6 +431,12 @@ struct MainView: View {
 
             UnityBridge.shared.setActiveAvatarId(avatarIndex)
             UnityBridge.shared.showUnity()
+            
+            UnityBridge.shared.onShowPaywall = {
+                presentePaywall()
+            }
+            
+            
         } label: {
             Text("Start")
                 .font(.system(size: 20, weight: .bold))

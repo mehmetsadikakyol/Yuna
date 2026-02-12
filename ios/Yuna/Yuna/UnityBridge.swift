@@ -2568,11 +2568,32 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
 
         let raw = String(data: data, encoding: .utf8) ?? ""
-        if !(200...299).contains(http.statusCode) {
-            throw NSError(domain: "UnityBridge", code: http.statusCode, userInfo: [
-                NSLocalizedDescriptionKey: "HTTP \(http.statusCode) - \(raw)"
-            ])
+        
+        //MSATODO
+        if http.statusCode == 429 {
+            if let limit = try? JSONDecoder().decode(BackendLimitError.self, from: data),
+               limit.error == "TEXT_LIMIT_REACHED" {
+
+                
+                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve reached your daily message limit. Upgrade your plan to continue chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
+                  
+                    DispatchQueue.main.async {
+                        self.hideUnity()
+                        
+                        if (AppRepo.cachedPlan() != .pro)
+                        {
+                            self.onShowPaywall?()
+                        }
+                    }
+                })
+                // ✅ burada mutlaka çık
+                throw NSError(domain: "UnityBridge", code: 429,
+                              userInfo: [NSLocalizedDescriptionKey: "VOICE_LIMIT_REACHED"])
+                
+            }
         }
+        
+        
 
         let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
 
@@ -2747,6 +2768,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         return BackendDebugResult(parsed: decoded, rawJSON: raw)
     }
 
+    var onShowPaywall: (() -> Void)?
     // ✅ Text-only variant for chat overlay (NO Unity TTS)
     private func callBackendChatTextOnly(message: String) async throws -> BackendDebugResult {
         let endpoint = "https://yuna-api.coreapps.co/chat"
@@ -2813,11 +2835,20 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                limit.error == "TEXT_LIMIT_REACHED" {
 
                 
-                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve used all your free messages for today. Upgrade to keep chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
+                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve reached your daily message limit. Upgrade your plan to continue chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
                   
-                    DispatchQueue.main.async { self.hideUnity() }
-                    
+                    DispatchQueue.main.async {
+                        self.hideUnity()
+                        
+                        if (AppRepo.cachedPlan() != .pro)
+                        {
+                            self.onShowPaywall?()
+                        }
+                    }
                 })
+                // ✅ burada mutlaka çık
+                throw NSError(domain: "UnityBridge", code: 429,
+                              userInfo: [NSLocalizedDescriptionKey: "TEXT_LIMIT_REACHED"])
                 
             }
         }
