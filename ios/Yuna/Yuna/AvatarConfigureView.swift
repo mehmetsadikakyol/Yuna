@@ -242,13 +242,32 @@ struct AvatarConfigureView: View {
 
     private var applyButton: some View {
         Button {
-            draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
+            
+            if (AppRepo.cachedPlan() == .free)
+            {
+                AppRepo.showMessage(question: NSLocalizedString("Unlock Customization", comment: ""), text: NSLocalizedString("Upgrade to access advanced avatar customization and create a look that matches your vibe.", comment: ""), showCancel: true, completion:  { (result) in
+                  
+                    if result
+                    {
+                        appState.route = .paywall
+                    }
+                })
+                
+               
+            }
+            else
+            {
+                draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
 
-            draft.costume = currentCostume
+                draft.costume = currentCostume
 
-            AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
-            dismiss()
+                AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
+                dismiss()
+            }
+                
+                
+
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "crown.fill")

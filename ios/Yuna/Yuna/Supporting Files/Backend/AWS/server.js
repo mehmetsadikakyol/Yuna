@@ -2933,9 +2933,9 @@ async function getUserPlan(userId) {
 function planLimits(plan) {
   switch (plan) {
     case "pro":
-      return { voiceLimit: 11000, textLimit: 200 };
+      return { voiceLimit: 11000, textLimit: 250 };
     case "plus":
-      return { voiceLimit: 5000, textLimit: 75 };
+      return { voiceLimit: 5000, textLimit: 100 };
     case "free":
     default:
       return { voiceLimit: 500, textLimit: 25 };
