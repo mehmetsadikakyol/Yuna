@@ -2572,10 +2572,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         //MSATODO
         if http.statusCode == 429 {
             if let limit = try? JSONDecoder().decode(BackendLimitError.self, from: data),
-               limit.error == "TEXT_LIMIT_REACHED" {
+               limit.error == "VOICE_LIMIT_REACHED" {
 
                 
-                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve reached your daily message limit. Upgrade your plan to continue chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
+                AppRepo.showMessage(question: NSLocalizedString("Daily Limit Reached", comment: ""), text: NSLocalizedString("You’ve reached your daily voice limit. Upgrade your plan to continue chatting without interruptions.", comment: ""), showCancel: false, completion:  { (result) in
                   
                     DispatchQueue.main.async {
                         self.hideUnity()

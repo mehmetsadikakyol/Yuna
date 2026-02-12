@@ -553,6 +553,28 @@ app.post("/chat", async (req, res) => {
         });
       }
     }
+    else {
+      const g = await doc.send(new GetCommand({
+        TableName: T_USAGE,
+        Key: { user_id: userId, day },
+        ConsistentRead: true,
+      }));
+
+      const attrs = g?.Item || {};
+      const voiceUsed = Number(attrs.voice_used || 0);
+
+      const { voiceLimit } = planLimits(plan);
+
+      const voiceRemaining = voiceLimit - voiceUsed;
+
+      if (voiceRemaining <= 0) {
+        return res.status(429).json({
+          error: "VOICE_LIMIT_REACHED",
+          plan,
+          day
+        });
+      }
+    }
     
 
   let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
