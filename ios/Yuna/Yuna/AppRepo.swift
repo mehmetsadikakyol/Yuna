@@ -23,8 +23,8 @@ final class AppRepo {
         var displayTitle: String {
             switch self {
             case .free: return "Free"
-            case .plus: return "Plus"
-            case .pro:  return "Pro"
+            case .plus: return "Plus Weekly"
+            case .pro:  return "Pro Weekly"
             }
         }
     }

@@ -59,7 +59,7 @@ struct SubscriptionPaywallView: View {
                 Text(vm.subtitleText)
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 30)
 
                 ForEach(vm.visiblePlans, id: \.self) { plan in
                     planRow(
@@ -286,11 +286,21 @@ final class SubscriptionViewModel: ObservableObject {
     private var didBootstrap = false
     private var uiRefreshTick: Int = 0 // görünür plan listesi cachedPlan'a bağlı; refresh için
 
-    var titleText: String { "Get unlimited access" }
-    var subtitleText: String { "Talk without limits, deeper connection, and full customization with Yuna." }
+    var titleText: String { "Unlock more with Yuna" }
+    
+    var subtitleText: String {
+        switch selectedPlan {
+        case .plus:
+            return "Get daily 5,000 voice credits & 100 chat messages with full avatar customization."
+        case .pro:
+            return "Get daily 11,000 voice credits & 250 chat messages with full avatar customization."
+        case .free:
+            return ""
+        }
+    }
 
     var ctaText: String {
-        selectedPlan == .pro ? "Continue (Pro)" : "Continue (Plus)"
+        "Continue"
     }
 
     var visiblePlans: [AppRepo.Plan] {
@@ -329,7 +339,7 @@ final class SubscriptionViewModel: ObservableObject {
 
         // 3) seçim
         let p = AppRepo.cachedPlan()
-        if p == .free { selectedPlan = .pro } // upsell istiyorsan pro
+        if p == .free { selectedPlan = .plus } // upsell istiyorsan pro
         else if p == .plus { selectedPlan = .pro }
         else { selectedPlan = .pro }
     }
