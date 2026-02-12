@@ -15,8 +15,8 @@ struct WelcomeView: View {
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("Talk Freely,", comment: "") + "\n" +
-                   NSLocalizedString("Without Being Cut Off", comment: ""),
+            title: NSLocalizedString("Real Voice Conversations,", comment: "") + "\n" +
+                   NSLocalizedString("That Feel Human", comment: ""),
             description: "",
             videoName: "onboarding_2",
             isFinal: false
@@ -31,8 +31,8 @@ struct WelcomeView: View {
             isFinal: false
         ),
         OnboardingPage(
-            title: NSLocalizedString("A Friend That", comment: "") + "\n" +
-                   NSLocalizedString("Feels More Like You", comment: ""),
+            title: NSLocalizedString("More Than Just Chat.", comment: "") + "\n" +
+                   NSLocalizedString("Explore, Learn & Have Fun.", comment: ""),
             description: "",
             videoName: "onboarding_3",
             isFinal: true
