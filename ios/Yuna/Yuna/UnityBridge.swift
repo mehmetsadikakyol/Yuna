@@ -600,20 +600,23 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         ) { [weak self] _ in
             
             
-            self?.resetButton?.alpha = 1.0
-            self?.resetButton?.isHidden = false
-            
-            self?.closeButton?.alpha = 1.0
-            self?.closeButton?.isHidden = false
-            
-            self?.closeButtonContainer?.alpha = 1.0
-            self?.closeButtonContainer?.isHidden = false
-            
-            self?.chatBarContainer?.alpha = 1.0
-            self?.chatBarContainer?.isHidden = false
-            
-            
-            self?.speechManager?.autoStartListeningIfPermitted()
+            //DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
+                self?.resetButton?.alpha = 1.0
+                self?.resetButton?.isHidden = false
+                
+                self?.closeButton?.alpha = 1.0
+                self?.closeButton?.isHidden = false
+                
+                self?.closeButtonContainer?.alpha = 1.0
+                self?.closeButtonContainer?.isHidden = false
+                
+                self?.chatBarContainer?.alpha = 1.0
+                self?.chatBarContainer?.isHidden = false
+                
+                
+                self?.speechManager?.autoStartListeningIfPermitted()
+            //}
+           
 
             
             self?.hideLoadingOverlay(animated: true)
