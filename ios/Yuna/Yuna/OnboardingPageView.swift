@@ -95,10 +95,10 @@ struct OnboardingPageView: View {
     private var videoSection: some View {
         ZStack(alignment: .bottom) {
 
-            LoopingVideoView(videoName: page.videoName!)
-                .scaledToFill()
-                .ignoresSafeArea(edges: .top)
-
+            
+            LoopingVideoView(videoName: page.videoName!).ignoresSafeArea(edges: .top)
+                       .frame(width: videoSize.width, height: videoSize.height)
+                      
             // Gradient (last %20)
             LinearGradient(
                 colors: [
@@ -110,7 +110,7 @@ struct OnboardingPageView: View {
             )
             .frame(height: videoSize.height * 0.25)
         }
-        .frame(height: videoSize.height)
+        .frame(width: videoSize.width, height: videoSize.height)// ✅ container da kesin
     }
 
     

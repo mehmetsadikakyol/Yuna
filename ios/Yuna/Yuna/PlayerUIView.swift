@@ -6,6 +6,8 @@ final class PlayerUIView: UIView {
     private let player = AVQueuePlayer()
     private var playerLooper: AVPlayerLooper?
 
+    private let playerLayer = AVPlayerLayer()   // ✅ property
+
     init(videoName: String) {
         super.init(frame: .zero)
 
@@ -18,22 +20,24 @@ final class PlayerUIView: UIView {
 
         playerLooper = AVPlayerLooper(player: player, templateItem: item)
 
-        let playerLayer = AVPlayerLayer(player: player)
-        playerLayer.videoGravity = .resizeAspectFill
+        playerLayer.player = player
+        playerLayer.videoGravity = .resizeAspectFill // fill istiyorsan kalsın
         layer.addSublayer(playerLayer)
 
+        // ✅ taşmayı kes
+        clipsToBounds = true
+        layer.masksToBounds = true
+
         player.isMuted = true
-     
-        
+
         NotificationCenter.default.addObserver(
-                    self,
-                    selector: #selector(appDidBecomeActive),
-                    name: UIApplication.didBecomeActiveNotification,
-                    object: nil
-                )
-        
+            self,
+            selector: #selector(appDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+
         player.play()
-        player.isMuted = true
     }
 
     @objc func appDidBecomeActive() {
@@ -41,13 +45,11 @@ final class PlayerUIView: UIView {
             player.play()
         }
     }
-    
-    required init?(coder: NSCoder) {
-        fatalError()
-    }
+
+    required init?(coder: NSCoder) { fatalError() }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.sublayers?.first?.frame = bounds
+        playerLayer.frame = bounds   // ✅ doğru layer’a kesin frame
     }
 }
