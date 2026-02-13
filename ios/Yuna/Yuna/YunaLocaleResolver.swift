@@ -93,6 +93,12 @@ enum YunaLocaleResolver {
         case .jaJP: return "ja-JP"
         case .koKR: return "ko-KR"
         case .arSA: return "ar-SA"
+            
+            // ⭐ NEW
+            case .nlNL: return "nl-NL"
+            case .svSE: return "sv-SE"
+            case .nbNO: return "nb-NO"
+            case .fiFI: return "fi-FI"
         }
     }
 }

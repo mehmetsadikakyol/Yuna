@@ -35,6 +35,12 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
     case jaJP
     case koKR
     case arSA
+    
+    // ⭐ NEW MARKETS (importance order)
+        case nlNL     // Dutch
+        case svSE     // Swedish
+        case nbNO     // Norwegian Bokmål
+        case fiFI     // Finnish
 
     var id: String { rawValue }
 
@@ -53,6 +59,11 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
         case .jaJP: return "日本語"
         case .koKR: return "한국어"
         case .arSA: return "العربية"
+            // ⭐ NEW
+            case .nlNL: return "Nederlands"
+            case .svSE: return "Svenska"
+            case .nbNO: return "Norsk (Bokmål)"
+            case .fiFI: return "Suomi"
         }
     }
 }
