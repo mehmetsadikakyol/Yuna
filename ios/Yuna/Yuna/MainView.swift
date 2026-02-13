@@ -21,6 +21,8 @@ struct MainView: View {
     @State private var avatarIndex: Int = 0
 
     @State private var avatarName: String = ""
+    
+    private let upgradeButtonPlaceholderWidth: CGFloat = 120 // Upgrade görünürken sağ kolon dengesi
 
     // ✅ Credits UI state
     @State private var creditsTextRemaining: Int? = nil
@@ -96,33 +98,62 @@ struct MainView: View {
 
     // MARK: - UI Pieces
 
+   
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 46, height: 46)
-                    .background(.ultraThinMaterial.opacity(0.24))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-            }
-
-            Spacer()
-
-            creditsPill
-                .layoutPriority(2)
-                .frame(maxWidth: .infinity)
-
+        Group {
             if shouldShowUpgradeButton {
-                upgradeButton
-                    .layoutPriority(0)
-                    .fixedSize()
+                // FREE/PLUS: Credits ortada kalsın, sağda Upgrade olsun (3 kolon dengeli)
+                HStack(spacing: 12) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.ultraThinMaterial.opacity(0.24))
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                            )
+                    }
+
+                    Spacer(minLength: 8)
+
+                    creditsPill
+                        .layoutPriority(2)
+
+                    Spacer(minLength: 8)
+
+                    upgradeButton
+                        .layoutPriority(0)
+                        .fixedSize()
+                }
+            } else {
+                // PRO/MAX: Upgrade yok → credits sağa yaslı dursun
+                HStack(spacing: 12) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.ultraThinMaterial.opacity(0.24))
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                            )
+                    }
+
+                    Spacer(minLength: 8)
+
+                    creditsPill
+                        .layoutPriority(2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
         }
     }
