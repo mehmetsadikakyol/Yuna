@@ -9,6 +9,11 @@ struct StartAnimationView: View {
     @State private var visibleIndex = -1
     @State private var showFooter = false
 
+ 
+    // ✅ CHANGE THESE to your new asset names
+    private let outerImageName = "appIconOut"   // spinning ring / outer
+    private let innerImageName = "appIconIn" // static inner
+
     private let letters = ["Y", "Yu", "Yun", "Yuna"]
     private let textWidth: CGFloat = 120
 
@@ -20,18 +25,30 @@ struct StartAnimationView: View {
                 Spacer()
 
                 ZStack {
-                    // 🔴 SLIDE CONTAINER (TEK VE TEMİZ)
+                    // 🔴 SLIDE CONTAINER
                     HStack(spacing: 10) {
 
-                        Image("appIconColored")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 76, height: 76)
-                            .scaleEffect(showIcon ? 1 : 0.1)
-                            .rotationEffect(showIcon ? .degrees(0) : .degrees(-180))
-                            .opacity(showIcon ? 1 : 0)
-                            .animation(.easeInOut(duration: 1.2), value: showIcon)
-                            .offset(x: 40)
+                        ZStack {
+                            // OUTER: entrance rotate + infinite rotate
+                            Image(outerImageName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 76, height: 76)
+                                .scaleEffect(showIcon ? 1 : 0.1)
+                                .rotationEffect(showIcon ? .degrees(0) : .degrees(720))
+                                .opacity(showIcon ? 1 : 0)
+                                .animation(.easeInOut(duration: 2.0), value: showIcon)
+                             
+                            // INNER: same scale/opacity, NO rotation
+                            Image(innerImageName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 76, height: 76)
+                                .scaleEffect(showIcon ? 1 : 0.1)
+                                .opacity(showIcon ? 1 : 0)
+                                .animation(.easeInOut(duration: 2.0), value: showIcon)
+                        }
+                        .offset(x: 40)
 
                         Color.clear
                             .frame(width: textWidth, height: 60)
@@ -39,7 +56,7 @@ struct StartAnimationView: View {
                     .offset(x: 6 - 40 * slideProgress)
                     .offset(y: 80)
 
-                    // 🔵 TEXT OVERLAY (SLIDE’A BAĞLI DEĞİL)
+                    // 🔵 TEXT OVERLAY
                     ZStack(alignment: .leading) {
                         ForEach(letters.indices, id: \.self) { i in
                             Text(letters[i])
@@ -77,14 +94,14 @@ struct StartAnimationView: View {
     private func runAnimation() {
         showIcon = true
 
-        // SLIDE (TEK ANİMASYON)
-        withAnimation(.easeOut(duration: 1.5).delay(1.2)) {
+        // SLIDE
+        withAnimation(.easeOut(duration: 1.5).delay(2.0)) {
             slideProgress = 1
         }
 
-        // HARFLER
+        // LETTERS
         for i in letters.indices {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + Double(i) * 0.2) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0 + Double(i) * 0.2) {
                 visibleIndex = i
             }
         }
@@ -93,31 +110,36 @@ struct StartAnimationView: View {
             showFooter = true
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.8) {
             animationFinished()
         }
     }
 
+    public func presentePaywall() {
+        appState.route = .paywall
+    }
+    
     private func animationFinished() {
-        
-        if (appState.onboardingCompleted)
-        {
-            
+        if (appState.onboardingCompleted) {
             let p = AppRepo.cachedPlan()
-                    
-            if (p != .free)
-            {
+            if (p != .free) {
                 appState.route = .main
-            }
-            else
-            {
+                
+                let settings = YunaIdentity.getSettings()
+                let avatarIndex = YunaAvatar.allCases.firstIndex(of: settings.avatar) ?? 0
+                
+                UnityBridge.shared.setActiveAvatarId(avatarIndex)
+                UnityBridge.shared.showUnity()
+                
+                UnityBridge.shared.onShowPaywall = {
+                    presentePaywall()
+                }
+                
+            } else {
                 appState.route = .paywall
             }
-        }
-        else {
+        } else {
             appState.route = .welcome
-             
         }
-        
     }
 }
