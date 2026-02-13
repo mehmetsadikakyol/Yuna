@@ -165,13 +165,9 @@ struct MainView: View {
         let p = creditsPlan.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
         // İleride MAX eklenince: MAX'ta görünmesin.
-        if p == "MAX" { return false }
+        if p == "ULTRA" { return false }
 
-        // ŞU AN: PRO ise görünmesin.
-        // İleride istersen burada PRO'yu true yapıp sadece MAX'ta kapatırsın.
-        if p == "PRO" { return false }
 
-        // FREE, PLUS, "" (unknown) -> göster
         return true
     }
 
@@ -181,7 +177,7 @@ struct MainView: View {
                 let p = await AppRepo.cachedPlan()
                 DispatchQueue.main.async {
                     ProgressHUD.dismiss()
-                    if p == .pro {
+                    if p == .ultra {
                         // Pro user zaten upgrade butonu normalde görünmüyor ama
                         // race condition vs. olursa tatlı bir feedback kalsın.
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {

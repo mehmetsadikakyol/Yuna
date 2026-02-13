@@ -149,10 +149,10 @@ struct SettingsView: View {
                             let p = await AppRepo.cachedPlan()
                             DispatchQueue.main.async {
                                 ProgressHUD.dismiss()
-                                if p == .pro {
+                                if p == .ultra {
                                     // Normalde PRO'da zaten buton görünmüyor.
                                     // Race condition olursa sessizce kapat.
-                                    creditsPlan = "PRO"
+                                    creditsPlan = "ULTRA"
                                 } else {
                                     appState.route = .paywall
                                 }

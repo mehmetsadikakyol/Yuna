@@ -176,15 +176,6 @@ app.get("/diag", async (_req, res) => {
   }
 });
 
-// --------------------
-// Credits (daily remaining)
-// GET /credits?userId=...
-// --------------------
-// --------------------
-// Credits (daily remaining)
-// GET /credits?userId=...
-// SOURCE OF TRUTH: yuna_subscriptions (NOT users.plan)
-// --------------------
 
 // --------------------
 // Credits (daily remaining)
@@ -269,7 +260,7 @@ app.get("/credits", async (req, res) => {
     day,
 
     // ✅ client artık sadece bunu kullanacak
-    plan,                 // "free" | "plus" | "pro"
+    plan,                 // "free" | "plus" | "pro" | "ultra"
     planSource: "server_recompute",
 
     voiceUsed,
@@ -1866,14 +1857,14 @@ Behavior rules:
   Your response MUST visibly reflect the user's selected personality settings on EVERY turn.
 
   1) Verbosity (controls length & detail)
-  - If Verbosity = "short": 1–2 sentences. No extra explanations. No follow-up question.
+  - If Verbosity = "brief": 1–2 sentences. No extra explanations. No follow-up question.
   - If Verbosity = "normal": 2–5 sentences. Minimal detail. Rare follow-up question (per reflex).
-  - If Verbosity = "long": 5–10 sentences. Add helpful detail, examples, and gentle structure.
+  - If Verbosity = "talkative": 5–10 sentences. Add helpful detail, examples, and gentle structure.
 
   2) Expressiveness (controls emotional color & punctuation)
-  - If Expressiveness = "low": calm, neutral wording. Minimal exclamation. No emojis.
+  - If Expressiveness = "calm": calm, neutral wording. Minimal exclamation. No emojis.
   - If Expressiveness = "medium": some warmth. Occasional exclamation. Rare emoji (max 1).
-  - If Expressiveness = "high": lively, vivid wording. More emotional adjectives. Emojis allowed (max 2).
+  - If Expressiveness = "energetic": lively, vivid wording. More emotional adjectives. Emojis allowed (max 2).
 
   3) Playfulness (controls teasing/flirt/jokes)
   - If Playfulness = "serious": no teasing, no flirting. Straight, supportive.
@@ -1882,19 +1873,17 @@ Behavior rules:
   - Never be sexual. If user flirts, keep it mild and friendly.
 
   4) Emotional vibe (default emotional direction unless user context demands otherwise)
-  - If vibe = "calm": prefer "Calm" or "Neutral" emotions. Soften intensity.
-  - If vibe = "bright": prefer "Happy/Joy/Excited/Cute" when appropriate.
-  - If vibe = "flirty": prefer "Flirty/Cute" when appropriate (keep it PG).
+  - If vibe = "cool": prefer "Calm" or "Neutral" emotions. Soften intensity.
   - If vibe = "balanced": choose based on user message; no strong bias.
-
+  - If vibe = "warm": prefer "Happy/Joy/Excited/Cute" when appropriate.
+  
   EMOTION SELECTION RULE (IMPORTANT):
   - Pick emotion intentionally, not randomly.
   - Start from these defaults based on cfg, then override if user message strongly implies a different emotion:
 
   Defaults:
-  - calm vibe -> Calm (or Neutral)
-  - bright vibe -> Happy (or Joy)
-  - flirty vibe -> Flirty (or Cute)
+  - cool vibe -> Calm (or Neutral)
+  - warm vibe -> Happy (or Joy)
   - balanced vibe -> Neutral (or Calm)
 
   Overrides (always win):
@@ -1905,9 +1894,8 @@ Behavior rules:
   - User requests kiss/dance/wave explicitly -> match with Cute/Flirty/Excited when fitting
 
   SPEED GUIDANCE (subtle):
-  - calm vibe -> 0.95–1.02
-  - bright vibe -> 1.00–1.08
-  - flirty vibe -> 0.98–1.06
+  - cool vibe -> 0.95–1.02
+  - warm vibe -> 1.00–1.08
   - balanced -> 0.98–1.05
   `.trim();
     
@@ -2921,8 +2909,8 @@ async function getUserPlan(userId) {
       TableName: T_USERS,
       Key: { user_id: userId }
     }));
-    const p = String(r?.Item?.plan || "free").toLowerCase();
-    return (p === "plus" || p === "pro") ? p : "free";
+      const p = String(r?.Item?.plan || "free").toLowerCase();
+      return (p === "plus" || p === "pro" || p === "ultra") ? p : "free";
   } catch {
     return "free";
   }
@@ -2932,6 +2920,8 @@ async function getUserPlan(userId) {
 
 function planLimits(plan) {
   switch (plan) {
+    case "ultra":
+        return { voiceLimit: 30000, textLimit: 1000 };
     case "pro":
       return { voiceLimit: 11000, textLimit: 250 };
     case "plus":
@@ -3083,6 +3073,7 @@ async function verifyAndDecodeStoreKitJws(compactJws) {
 
 function planFromProductId(productId) {
   const p = String(productId || "").trim();
+  if (p === "com.coreapps.yuna.ultra") return "ultra";
   if (p === "com.coreapps.yuna.pro") return "pro";
   if (p === "com.coreapps.yuna.plus") return "plus";
   return "free";
@@ -3151,12 +3142,15 @@ async function setUserPlanByRecomputing(userId, nowMs = Date.now()) {
   // 2) Compute active subs strictly by expires_at_ms
   const active = items.filter((it) => Number(it?.expires_at_ms || 0) > now);
 
-  const rank = (p) => (p === "pro" ? 2 : p === "plus" ? 1 : 0);
+  const rank = (p) => (p === "ultra" ? 3 : p === "pro" ? 2 : p === "plus" ? 1 : 0);
   let chosen = "free";
 
   for (const it of active) {
     const p = String(it?.plan || "free").trim().toLowerCase();
-    const normalized = p === "pro" ? "pro" : p === "plus" ? "plus" : "free";
+      const normalized =
+        p === "ultra" ? "ultra" :
+        p === "pro"   ? "pro"   :
+        p === "plus"  ? "plus"  : "free";
     if (rank(normalized) > rank(chosen)) chosen = normalized;
   }
 

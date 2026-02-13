@@ -72,21 +72,11 @@ final class AppRepo {
         return "<APP_AUTH_TOKEN>"
     }
 
-    
-
-    static func isPlusOrPro(appState: AppState) async -> Bool {
-        if isManualProActive() { return true }
-        let p = cachedPlan()
-        if p == .plus || p == .pro { return true }
-        _ = await claimCurrentEntitlements()
-        let p2 = cachedPlan()
-        return p2 == .plus || p2 == .pro
-    }
-
+  
     // MARK: - Prices
     static func checkPrices() async {
         do {
-            let products = try await Product.products(for: [productPlus, productPro])
+            let products = try await Product.products(for: [productPlus, productPro, productUltra])
             for p in products {
                 if p.id == productPlus { pricePlus = p.displayPrice }
                 if p.id == productPro  { pricePro  = p.displayPrice }
@@ -362,8 +352,10 @@ final class AppRepo {
     
     private static func maxPlan(_ a: Plan?, _ b: Plan) -> Plan {
         guard let a else { return b }
+        if a == .ultra || b == .ultra { return .ultra }
         if a == .pro || b == .pro { return .pro }
         if a == .plus || b == .plus { return .plus }
+        
         return .free
     }
 

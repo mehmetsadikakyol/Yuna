@@ -2583,7 +2583,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                     DispatchQueue.main.async {
                         self.hideUnity()
                         
-                        if (AppRepo.cachedPlan() != .pro)
+                        if (AppRepo.cachedPlan() != .ultra)
                         {
                             self.onShowPaywall?()
                         }
@@ -2843,7 +2843,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                     DispatchQueue.main.async {
                         self.hideUnity()
                         
-                        if (AppRepo.cachedPlan() != .pro)
+                        if (AppRepo.cachedPlan() != .ultra)
                         {
                             self.onShowPaywall?()
                         }

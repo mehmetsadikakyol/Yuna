@@ -66,7 +66,7 @@ struct SubscriptionPaywallView: View {
                         title: plan.displayTitle,
                         price: vm.priceText(for: plan),
                         selected: vm.selectedPlan == plan,
-                        isPopular: plan == .pro
+                        isPopular: plan == .ultra
                     )
                     .onTapGesture { vm.selectedPlan = plan }
                 }
@@ -144,7 +144,7 @@ struct SubscriptionPaywallView: View {
                 vm.forceRefreshUI()
                 ProgressHUD.dismiss()
                 
-                if (currentPlan != prePlan && ( currentPlan == .plus || currentPlan == .pro))
+                if (currentPlan != prePlan && ( currentPlan == .plus || currentPlan == .pro || currentPlan == .ultra))
                 {
                     AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful.", comment: ""), showCancel: false, completion:  { (result) in
                       
@@ -310,8 +310,9 @@ final class SubscriptionViewModel: ObservableObject {
     var visiblePlans: [AppRepo.Plan] {
         _ = uiRefreshTick // depends
         let p = AppRepo.cachedPlan()
-        if p == .pro { return [] }
-        if p == .plus { return [.pro] }
+        if p == .ultra { return [] }
+        if p == .pro { return [.ultra] }
+        if p == .plus { return [.pro, .ultra] }
         return [.plus, .pro]
     }
 
@@ -334,7 +335,8 @@ final class SubscriptionViewModel: ObservableObject {
         let p = AppRepo.cachedPlan()
         if p == .free { selectedPlan = .plus }
         else if p == .plus { selectedPlan = .pro }
-        else { selectedPlan = .pro }
+        else if p == .pro { selectedPlan = .ultra }
+        else { selectedPlan = .ultra }
     }
 
 
@@ -345,8 +347,9 @@ final class SubscriptionViewModel: ObservableObject {
 
         // 3) seçim
         let p = AppRepo.cachedPlan()
-        if p == .free { selectedPlan = .plus } // upsell istiyorsan pro
+        if p == .free { selectedPlan = .plus }
         else if p == .plus { selectedPlan = .pro }
-        else { selectedPlan = .pro }
+        else if p == .pro { selectedPlan = .ultra }
+        else { selectedPlan = .ultra }
     }
 }
