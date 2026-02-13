@@ -100,7 +100,7 @@ struct SubscriptionPaywallView: View {
                 await vm.bootstrapIfNeeded(appState: appState)
 
                 // Pro ise burayı açmamalı
-                if await AppRepo.isProUser(appState: appState) {
+                if await AppRepo.cachedPlan() == .ultra {
                     await MainActor.run { appState.route = .main }
                 }
             }
@@ -130,6 +130,8 @@ struct SubscriptionPaywallView: View {
                 await AppRepo.purchasePlus(appState: appState)
             case .pro:
                 await AppRepo.purchasePro(appState: appState)
+            case .ultra:
+                await AppRepo.purchaseUltra(appState: appState)
             case .free:
                 break
             }
@@ -294,6 +296,8 @@ final class SubscriptionViewModel: ObservableObject {
             return "Get daily 5,000 voice credits & 100 chat messages with full avatar customization."
         case .pro:
             return "Get daily 11,000 voice credits & 250 chat messages with full avatar customization."
+        case .ultra:
+            return "Get daily 30,000 voice credits & 1000 chat messages with full avatar customization."
         case .free:
             return ""
         }
@@ -317,6 +321,8 @@ final class SubscriptionViewModel: ObservableObject {
             return AppRepo.pricePlus.isEmpty ? "…" : AppRepo.pricePlus
         case .pro:
             return AppRepo.pricePro.isEmpty ? "…" : AppRepo.pricePro
+        case .ultra:
+            return AppRepo.priceUltra.isEmpty ? "…" : AppRepo.priceUltra
         case .free:
             return ""
         }

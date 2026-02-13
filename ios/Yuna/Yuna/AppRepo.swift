@@ -18,13 +18,14 @@ final class AppRepo {
 
     // MARK: - Plans
     enum Plan: String, Codable, Hashable {
-        case free, plus, pro
+        case free, plus, pro, ultra
 
         var displayTitle: String {
             switch self {
             case .free: return "Free"
             case .plus: return "Plus Weekly"
             case .pro:  return "Pro Weekly"
+            case .ultra:  return "Ultra Weekly"
             }
         }
     }
@@ -32,10 +33,14 @@ final class AppRepo {
     // MARK: - Product IDs
     static let productPlus = "com.coreapps.yuna.plus"
     static let productPro  = "com.coreapps.yuna.pro"
+    static let productUltra  = "com.coreapps.yuna.ultra"
+    
+    
 
     // MARK: - Prices (UI)
     static var pricePlus: String = ""
     static var pricePro: String = ""
+    static var priceUltra: String = ""
     
     static var activePlan: Plan = .free
 
@@ -67,13 +72,7 @@ final class AppRepo {
         return "<APP_AUTH_TOKEN>"
     }
 
-    // MARK: - Public: gating
-    static func isProUser(appState: AppState) async -> Bool {
-        if isManualProActive() { return true }
-        if cachedPlan() == .pro { return true }
-        _ = await claimCurrentEntitlements()
-        return cachedPlan() == .pro
-    }
+    
 
     static func isPlusOrPro(appState: AppState) async -> Bool {
         if isManualProActive() { return true }
@@ -91,6 +90,7 @@ final class AppRepo {
             for p in products {
                 if p.id == productPlus { pricePlus = p.displayPrice }
                 if p.id == productPro  { pricePro  = p.displayPrice }
+                if p.id == productUltra  { priceUltra  = p.displayPrice }
             }
         } catch {
             // silent
@@ -104,6 +104,10 @@ final class AppRepo {
 
     static func purchasePro(appState: AppState) async {
         await purchase(productId: productPro, appState: appState)
+    }
+    
+    static func purchaseUltra(appState: AppState) async {
+        await purchase(productId: productUltra, appState: appState)
     }
 
     @MainActor

@@ -115,9 +115,6 @@ struct StartAnimationView: View {
         }
     }
 
-    public func presentePaywall() {
-        appState.route = .paywall
-    }
     
     private func animationFinished() {
         if (appState.onboardingCompleted) {
@@ -131,9 +128,7 @@ struct StartAnimationView: View {
                 UnityBridge.shared.setActiveAvatarId(avatarIndex)
                 UnityBridge.shared.showUnity()
                 
-                UnityBridge.shared.onShowPaywall = {
-                    presentePaywall()
-                }
+              
                 
             } else {
                 appState.route = .paywall

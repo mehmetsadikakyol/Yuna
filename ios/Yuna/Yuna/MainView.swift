@@ -74,6 +74,9 @@ struct MainView: View {
             settings = YunaIdentity.getSettings()
             avatarIndex = YunaAvatar.allCases.firstIndex(of: settings.avatar) ?? 0
             refreshAvatarName()
+            UnityBridge.shared.onShowPaywall = {
+                presentePaywall()
+            }
             Task { await refreshCredits() }
         }
         .onChange(of: scenePhase) { phase in
