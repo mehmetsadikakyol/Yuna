@@ -147,10 +147,15 @@ final class AppRepo {
 
                     // ✅ Claim (server)
                     let jws = verificationResult.jwsRepresentation
-                    _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
-
-                    // Finish
-                    await transaction.finish()
+                    if let _ = await claimSignedTransactionInfo(
+                        userId: userId,
+                        signedTransactionInfo: jws
+                    ) {
+                        await transaction.finish()
+                    } else {
+                        print("IAP claim failed — will retry via entitlement listener")
+                        return
+                    }
 
                     // ✅ converge
                     _ = await claimCurrentEntitlements()
@@ -210,10 +215,11 @@ final class AppRepo {
 
                // ✅ JWS: VerificationResult'tan alınır
                let jws = result.jwsRepresentation
-               _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
-
-               // ✅ backlog'u temizleyen kritik nokta
-               await transaction.finish()
+               if let _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
+               {
+                   // ✅ backlog'u temizleyen kritik nokta
+                   await transaction.finish()
+               }
            }
 
            // İstersen en sonda entitlement snapshot al
@@ -276,10 +282,10 @@ final class AppRepo {
                     // We cannot use Transaction.jwsRepresentation (doesn't exist).
                     // Updates stream gives VerificationResult<Transaction> => update.jwsRepresentation exists.
                     let jws = update.jwsRepresentation
-                    _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws)
+                    if let _ = await claimSignedTransactionInfo(userId: userId, signedTransactionInfo: jws){
+                        await transaction.finish()
+                    }
                 }
-
-                await transaction.finish()
 
                 // Optional: refresh entitlements to converge
                 _ = await claimCurrentEntitlements()
