@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import SwiftyStoreKit
 import StoreKit
 
 @main
@@ -34,10 +33,6 @@ struct YunaApp: App {
                     }
                     
               
-                    
-                    SwiftyStoreKit.shouldAddStorePaymentHandler = { payment, product in
-                        return true
-                    }
                     
                     AppRepo.startTransactionListener(appState: appState)
                 }
