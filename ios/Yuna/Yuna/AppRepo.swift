@@ -203,7 +203,7 @@ final class AppRepo {
                guard case .verified(let transaction) = result else { continue }
 
                // Sadece bizim ürünler
-               if transaction.productID != productPlus && transaction.productID != productPro {
+               if transaction.productID != productPlus && transaction.productID != productPro && transaction.productID != productUltra {
                    await transaction.finish()
                    continue
                }
@@ -238,7 +238,7 @@ final class AppRepo {
             guard case .verified(let t) = result else { continue }
 
             // sadece bizim productlar
-            if t.productID != productPlus && t.productID != productPro { continue }
+            if t.productID != productPlus && t.productID != productPro && t.productID != productUltra { continue }
             if t.revocationDate != nil { continue }
 
             // ✅ JWS string burada da result'tan alınır (Transaction'dan DEĞİL)
@@ -265,7 +265,7 @@ final class AppRepo {
                 guard case .verified(let transaction) = update else { continue }
 
                 // Only our products
-                if transaction.productID != productPlus && transaction.productID != productPro {
+                if transaction.productID != productPlus && transaction.productID != productPro && transaction.productID != productUltra {
                     await transaction.finish()
                     continue
                 }
