@@ -338,21 +338,32 @@ app.post("/iap/claim", async (req, res) => {
 
   const active = isSubscriptionActiveFromTxPayload(tx);
   const status = active ? "active" : "expired";
+    
+  
 
   // 6) Upsert only on first-time claim (duplicate ise DB'yi tekrar yazmaya gerek yok)
   if (first) {
-    try {
-      await upsertSubscriptionAndUserPlan({
-        userId,
-        originalTxId,
-        productId,
-        expiresAtMs,
-        environment,
-        status,
-      });
-    } catch (e) {
-      return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
-    }
+      
+      const currentPlan = await setUserPlanByRecomputing(userId);
+      const requestedPlan = planFromProductId(productId);
+      
+      let bigger = isPlanBiggerThan(requestedPlan, currentPlan);
+      
+      if (bigger)
+      {
+          try {
+              await upsertSubscriptionAndUserPlan({
+                  userId,
+                  originalTxId,
+                  productId,
+                  expiresAtMs,
+                  environment,
+                  status,
+              });
+          } catch (e) {
+              return res.status(500).json({ error: "Subscription upsert failed", details: errText(e) });
+          }
+      }
   }
 
   // ✅ 7) SOURCE OF TRUTH: recompute sonucu (veya users.plan)
@@ -2916,6 +2927,21 @@ async function getUserPlan(userId) {
   }
 }
 
+function isPlanBiggerThan(a, b) {
+    if (a === "ultra")
+    {
+        return true;
+    }
+    else if (a === "pro" && (b === "pro" || b === "plus" || b === "free"))
+    {
+        return true;
+    }
+    else if (a === "plus" && (b === "plus" || b === "free"))
+    {
+        return true;
+    }
+    return false;
+}
 
 
 function planLimits(plan) {
