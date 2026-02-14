@@ -28,6 +28,27 @@ final class AppRepo {
             case .ultra:  return "Ultra Weekly"
             }
         }
+
+        /// Plan hiyerarşisi
+        var level: Int {
+            switch self {
+            case .free:  return 0
+            case .plus:  return 1
+            case .pro:   return 2
+            case .ultra: return 3
+            }
+        }
+        
+        var productId: String {
+            switch self {
+            case .free:  return "com.coreapps.yuna.free"
+            case .plus:  return "com.coreapps.yuna.plus"
+            case .pro:   return "com.coreapps.yuna.pro"
+            case .ultra: return "com.coreapps.yuna.ultra"
+            }
+        }
+        
+        
     }
 
     // MARK: - Product IDs
@@ -121,7 +142,7 @@ final class AppRepo {
         let token = UUID(uuidString: userId)
         print("IAP: token parsed? \(token != nil)")
 
-        await drainUnfinishedTransactions()
+       // await drainUnfinishedTransactions()
         
         do {
             print("IAP: fetching products...")
@@ -147,6 +168,7 @@ final class AppRepo {
 
                     // ✅ Claim (server)
                     let jws = verificationResult.jwsRepresentation
+                    print("IAP signedTransactionInfo=\(jws)")
                     if let _ = await claimSignedTransactionInfo(
                         userId: userId,
                         signedTransactionInfo: jws
@@ -158,8 +180,8 @@ final class AppRepo {
                     }
 
                     // ✅ converge
-                    _ = await claimCurrentEntitlements()
-
+                    //_ = await claimCurrentEntitlements()
+                  
                 case .unverified(_, let err):
                     print("IAP: unverified err=\(err)")
                 }
@@ -225,6 +247,7 @@ final class AppRepo {
            // İstersen en sonda entitlement snapshot al
            _ = await claimCurrentEntitlements()
     }
+   
     
     // MARK: - Claim current entitlements
     @discardableResult
