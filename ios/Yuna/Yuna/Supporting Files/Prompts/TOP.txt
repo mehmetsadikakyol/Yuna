@@ -19,25 +19,31 @@ Scene description:
 - The CEILING surface of the same room
 - Materials and architectural elements must logically continue from the FRONT wall and side walls
 - Lighting direction must remain physically consistent with the room light sources
-- Ceiling materials should feel appropriate for a Japanese anime-style interior (wood panels, stylized plaster, or panel structures)
+- Ceiling materials should feel appropriate for a Japanese anime-style interior (wood panels, stylized plaster, layered wood slats, or soft material transitions)
 
-Ceiling detail requirements (ADD STRUCTURAL DETAIL):
-Include subtle but visually rich architectural ceiling elements that remain tileable and flat:
+Ceiling detail requirements (STRUCTURAL BUT NATURAL):
+Include subtle architectural ceiling detail that feels handcrafted and natural, NOT repetitive grid segmentation.
 
 Allowed details:
-- Stylized wooden ceiling panel grids
-- Traditional Japanese coffered ceiling panel structure
-- Recessed ceiling panel layers
-- Soft integrated ceiling light panels or diffused light sections
-- Subtle decorative trim patterns built into the ceiling
-- Stylized wooden beam panel pattern that remains flush and tileable
-- Soft anime-style ambient ceiling glow panels
+- Long wooden panel runs or directional slats
+- Soft layered ceiling panel transitions
+- Gentle recessed ceiling sections
+- Stylized plaster or wood material transitions
+- Soft integrated ambient ceiling glow sections
+- Subtle organic trim layering
+- Slight irregular panel rhythm allowed
+
+Strongly avoid:
+- Perfect square panel grids
+- Repeating checkerboard ceiling segmentation
+- Symmetrical coffer box repetition
+- Mechanical tiling patterns
 
 All decorative elements MUST:
 - Stay flush or recessed into the ceiling plane
-- Avoid casting perspective shadows from room geometry
-- Be repeatable and tile-friendly across edges
-- Maintain consistent lighting diffusion
+- Avoid perspective depth shadows
+- Maintain natural surface continuity across edges
+- Avoid visible pattern repetition
 
 Technical ceiling requirements:
 - Orthographic projection ONLY
@@ -45,32 +51,31 @@ Technical ceiling requirements:
 - Camera perpendicular to ceiling
 - No perspective distortion
 - Square composition
-- Clean seamless edges
+- Edges must appear as a cropped portion of a much larger continuous ceiling surface
+- Lighting must remain uniform across the image
 
 CRITICAL GEOMETRY RULE:
 The ceiling must appear as an infinite flat surface.
 
-The image must look like a cropped section from the middle of a very large ceiling panel.
+The image must look like a natural mid-section sample of a large ceiling, not a repeated tile.
 
 STRICT PROHIBITIONS:
 - No visible room corners
 - No wall fragments
 - No floor fragments
-- No hanging objects (lamps, lanterns, wires, or fixtures extending downward)
-- No depth shading indicating edges
+- No hanging objects (lamps, lanterns, wires, fixtures extending downward)
+- No visible ceiling borders
+- No framing beams touching image edges
 - No perspective lines
-- No border trims or framing beams at image edges
-- No visible ceiling edges
-
-If any room geometry besides the single ceiling plane is visible, the image is incorrect.
+- No hard segmentation boxes
 
 Continuity rules:
-- The BOTTOM edge must seamlessly match the TOP edge of the FRONT wall reference image
-- Side edges must remain compatible with LEFT and RIGHT wall materials and lighting
-- Texture and panel patterns must continue naturally beyond borders
+- The BOTTOM edge must visually align with the TOP edge of the FRONT wall reference image
+- Side edges must remain visually compatible with LEFT and RIGHT wall materials and lighting
+- Material transitions must continue naturally beyond borders
 
 Restrictions:
 - No characters
 - No text or UI
-- No paintings, posters, portraits, scrolls, or calligraphy
-- Decorations allowed ONLY if they are structural and tileable
+- No paintings or decorative artwork
+- Decorations allowed ONLY if structural and built into the ceiling surface

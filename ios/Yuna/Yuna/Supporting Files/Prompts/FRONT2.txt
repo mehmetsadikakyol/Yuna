@@ -1,0 +1,83 @@
+Create a square image of the FRONT wall of a stylized anime room with a modern minimal Japanese interior aesthetic.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match the visual quality of a high-end anime cinematic background, but with a modern minimal and slightly futuristic interior design approach.
+
+Environment style:
+- Calm modern anime color palette with slightly cooler tones
+- Clean anime shading with soft gradient transitions
+- Stylized but physically believable lighting
+- Soft ambient indirect lighting with subtle neon bounce accents
+- Ultra sharp anime background quality
+- Minimalist Japanese contemporary interior design
+- Calm, atmospheric, slightly futuristic mood
+- Subtle floating dust or soft ambient particles allowed
+- Lighting should feel cinematic and reflective-friendly
+
+Scene description:
+- A modern Japanese anime-style room FRONT wall
+- Large contemporary panoramic window integrated into the wall design
+- Window frame should be minimal, thin, and elegant
+- Outside scenery should show stylized futuristic city lights OR calm elevated urban skyline at dusk
+- Interior architectural design should emphasize minimal clean surfaces
+
+Architectural detail suggestions:
+- Smooth plaster or matte composite wall materials
+- Subtle horizontal or vertical panel segmentation
+- Soft recessed light strips integrated into wall architecture (must remain flush with wall)
+- Minimalist wooden accent panel sections
+- Subtle layered material transitions
+- Modern stylized Japanese interior detailing
+
+Technical wall requirements:
+- Orthographic view only
+- Perfectly flat straight wall
+- Camera directly facing the wall
+- No perspective distortion
+- No floor visible
+- No ceiling visible
+- Wall must be centered and symmetrical
+- Square composition
+- Clean edges suitable for seamless cube environment mapping
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+The image must look like a cropped section from the middle of a very large wall panel.
+
+Edges must look identical to interior areas of the wall texture.
+
+STRICT PROHIBITIONS:
+- No visible room corners
+- No left wall fragments
+- No right wall fragments
+- No floor lines
+- No ceiling lines
+- No depth shading indicating edges
+- No perspective lines
+- No vertical edge framing
+- No structural beams or trims touching image edges
+
+If any room geometry besides the single wall plane is visible, the image is incorrect.
+
+Continuity rules:
+- Wall edges must be visually seamless and extendable
+- Lighting must feel consistent across edges
+- Materials must continue naturally beyond image borders
+
+Restrictions:
+- No characters
+- No text or UI elements
+- No camera tilt
+
+Wall decoration restrictions:
+- No framed pictures
+- No portrait paintings
+- No character illustrations
+- No hanging scroll art
+- No calligraphy panels
+- No wall posters
+- Decorations allowed ONLY if they are structural and architectural
