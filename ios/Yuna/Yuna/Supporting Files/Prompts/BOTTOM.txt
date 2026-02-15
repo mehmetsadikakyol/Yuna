@@ -1,45 +1,93 @@
-Using the provided reference image as the color, lighting, and style guide, generate a square floor texture that perfectly matches the environment.
+Using the provided reference image as the color, lighting, and style guide, generate a square floor texture that perfectly matches the same stylized anime room environment.
 
 STYLE MATCHING:
-- Match the exact anime cinematic background style from the reference image
-- Use the same color palette, lighting tone, and shading style
-- Maintain the same cozy Japanese anime interior atmosphere
+- Match the exact high-quality anime cinematic background style from the reference image
+- Use the same color palette, lighting tone, and shading softness
+- Maintain cozy Japanese anime interior atmosphere
 - Preserve warm indoor lighting balance
-- Keep the same softness and vibrancy level
+- Maintain consistent stylized but physically believable material rendering
+- Ultra sharp anime background quality
+- Clean, production-ready environment rendering
 
-Floor design requirements:
-- Stylized anime room floor
-- Japanese interior inspired flooring (wood, tatami, or stylized modern anime flooring)
-- Texture must feel physically believable and consistent with the reference wall materials
-- Floor surface must appear flat and evenly lit
-- Subtle material details allowed (wood grain, tatami weave, soft reflections, or material texture)
-- Avoid overly strong patterns or visual noise
+PRIMARY FLOOR DESIGN:
 
-Technical requirements:
-- Orthographic top-down texture style
+- The floor must remain the dominant surface
+- Use stylized Japanese interior flooring such as:
+  - Warm wooden planks
+  - Tatami-style woven flooring
+  - Stylized modern anime wood flooring
+- Flooring must feel continuous and structurally believable
+- Surface must appear flat and evenly lit
+- Subtle material details allowed:
+  - Wood grain
+  - Tatami weave
+  - Soft reflection variation
+  - Slight natural wear variation
+
+ACCENT RUG PLACEMENT RULES:
+
+- A small decorative rug or tatami accent is allowed
+- Rug must occupy approximately 10–25% of the total image area
+- Rug must be positioned near the visual center of the image
+- Rug must NOT touch any image edge
+- Rug must NOT be placed in corners
+- Rug must be slightly offset from exact center (natural placement)
+- Rug placement must feel intentional and balanced
+- Rug must not appear as repeating tile panels
+
+COMPOSITION BALANCE RULE:
+
+- The rug must visually anchor the floor composition
+- The surrounding flooring must remain dominant
+- The final texture must feel visually balanced from all four sides
+
+OPTIONAL MICRO DETAILS:
+
+- A few scattered sakura petals allowed
+- Very subtle decorative textile fiber variation allowed
+- Details must remain secondary and non-repetitive
+
+TECHNICAL REQUIREMENTS:
+
+- Orthographic top-down texture ONLY
 - No perspective distortion
-- Square composition
-- Seamless tileable texture
-- Edges must blend perfectly for infinite tiling
-- Lighting must be uniform across the entire image
+- Perfect square composition
+- Fully seamless tileable texture
+- All edges must blend perfectly for infinite tiling
+- Lighting must remain uniform across entire image
 - No directional shadows
-- No depth shading gradients
+- No depth gradients
+- No lighting hotspots
 
-Continuity rules:
-- Floor colors must harmonize with the reference wall and window lighting
-- The texture must feel like it belongs to the same room as the reference image
-- Materials and color transitions must feel natural and cinematic
+CONTINUITY RULES:
 
-Restrictions:
+- Floor colors must harmonize with wall materials and window lighting
+- Texture must feel part of the same room environment
+- Material transitions must feel natural and cinematic
+
+STRICT PROHIBITIONS:
+
 - No characters
 - No furniture
-- No objects
-- No wall or vertical surfaces
-- No text or UI elements
-- No strong highlights or reflections
+- No large full-floor rugs
+- No rugs touching edges
+- No corner rug placement
+- No placed objects
+- No walls or vertical surfaces
+- No text or UI
 - No perspective camera angle
+- No strong reflections
 
-Quality:
+PATTERN COMPOSITION RULES:
+
+- Avoid symmetrical centered rug layouts
+- Avoid medallion layouts fully visible inside tile
+- Rug edges must remain fully visible but safely away from tile borders
+- Pattern density must vary subtly to reduce tiling visibility
+
+QUALITY REQUIREMENTS:
+
 - Ultra sharp
 - Clean anime rendering quality
-- Production ready environment texture
+- Professional environment texture quality
+- Suitable for real-time 3D rendering
