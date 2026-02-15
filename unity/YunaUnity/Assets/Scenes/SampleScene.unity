@@ -2162,7 +2162,7 @@ PrefabInstance:
     - target: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
@@ -2269,7 +2269,7 @@ MonoBehaviour:
   height: 3
   depth: 6.3
   leftMat: {fileID: 2100000, guid: 78a8152f8ecf04a13b1c70cefa92f929, type: 2}
-  rightMat: {fileID: 2100000, guid: 78a8152f8ecf04a13b1c70cefa92f929, type: 2}
+  rightMat: {fileID: 2100000, guid: 9898e2dceb072459781ac7d8ed82d993, type: 2}
   topMat: {fileID: 2100000, guid: 4f3d2e253b1dc465583095001f2beba6, type: 2}
   bottomMat: {fileID: 2100000, guid: 4f3d2e253b1dc465583095001f2beba6, type: 2}
   backMat: {fileID: 2100000, guid: fa418faf5d7924ff6949e51a3709a851, type: 2}
