@@ -6,29 +6,31 @@ public class FreeLookTouchInput : MonoBehaviour
     [Header("Targets")]
     public CinemachineFreeLook freeLook;
 
+    [Header("Reference Target (usually avatar root)")]
+    public Transform lookTarget;
+
     [Header("Sensitivity")]
     public float xSensitivity = 0.15f;
     public float ySensitivity = 0.12f;
     public bool invertY = false;
 
-    [Header("Limits")]
-    public bool clampY = true;
-    public float yMin = 0.05f;
-    public float yMax = 0.95f;
+
+    [Header("Vertical Angle Limit")]
+    public float maxVerticalAngle = 10f;
+
+    [Header("Horizontal Angle Limit")]
+    public float maxHorizontalAngle = 45f;
 
     [Header("Zoom (Pinch)")]
     public float zoomSpeed = 0.02f;
-    public float minZoom = 1.5f;
-    public float maxZoom = 6.0f;
+    public float minZoom = 5.0f;
+    public float maxZoom = 9.0f;
 
-    // drag
     private bool dragging;
     private Vector2 lastPos;
 
-    // pinch
     private float lastPinchDist;
 
-    // ✅ NEW: gesture mode tracking
     private bool wasPinchingLastFrame = false;
     private int lastTouchCount = 0;
 
@@ -40,12 +42,16 @@ public class FreeLookTouchInput : MonoBehaviour
     void Awake()
     {
         if (!freeLook) freeLook = GetComponent<CinemachineFreeLook>();
+
         if (!freeLook)
         {
             Debug.LogError("FreeLookTouchInput: CinemachineFreeLook bulunamadı.");
             enabled = false;
             return;
         }
+
+        if (!lookTarget && freeLook.LookAt != null)
+            lookTarget = freeLook.LookAt;
 
         freeLook.m_XAxis.m_InputAxisName = "";
         freeLook.m_YAxis.m_InputAxisName = "";
@@ -59,6 +65,41 @@ public class FreeLookTouchInput : MonoBehaviour
         HandleTouch();
 #endif
     }
+
+    // -------------------- ANGLE CHECK --------------------
+
+    private float GetCurrentHorizontalAngle()
+    {
+        if (!lookTarget) return 0f;
+
+        Vector3 camPos = freeLook.transform.position;
+        Vector3 targetPos = new Vector3(0.0f, 2.8f, 0.0f); 
+
+        Vector3 dir = targetPos - camPos;
+        dir.y = 0f;
+
+        dir.Normalize();
+
+        float angle = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        return angle;
+    }
+
+    private float GetCurrentVerticalAngle()
+    {
+        if (!lookTarget) return 0f;
+
+        Vector3 camPos = freeLook.transform.position;
+        Vector3 targetPos = new Vector3(0.0f, 2.8f, 0.0f);
+
+        Vector3 dir = targetPos - camPos;
+
+        float horizontalDist = new Vector2(dir.x, dir.z).magnitude;
+
+        float angle = Mathf.Atan2(dir.y, horizontalDist) * Mathf.Rad2Deg;
+        return angle;
+    }
+
+    // -------------------- MOUSE --------------------
 
     private void HandleMouse()
     {
@@ -81,11 +122,12 @@ public class FreeLookTouchInput : MonoBehaviour
         ApplyOrbit(delta);
     }
 
+    // -------------------- TOUCH --------------------
+
     private void HandleTouch()
     {
         int tc = Input.touchCount;
 
-        // ✅ If all fingers lifted: reset state
         if (tc == 0)
         {
             dragging = false;
@@ -94,26 +136,21 @@ public class FreeLookTouchInput : MonoBehaviour
             return;
         }
 
-        // ✅ Transition handling: if we were pinching and now down to 1 finger,
-        // treat this as a fresh drag start to avoid jump.
         if (wasPinchingLastFrame && tc == 1)
         {
             Touch t = Input.GetTouch(0);
             dragging = true;
-            lastPos = t.position;          // <-- critical: reset baseline
+            lastPos = t.position;
             wasPinchingLastFrame = false;
             lastTouchCount = tc;
-            return;                         // <-- do not orbit this frame
+            return;
         }
 
-        // ---------- PINCH (2 fingers) ----------
+        // ---------- PINCH ----------
         if (tc >= 2)
         {
-            // ✅ If we were dragging and a 2nd finger appears -> finalize drag NOW
             if (!wasPinchingLastFrame)
-            {
-                dragging = false;           // finalize drag to prevent stale lastPos
-            }
+                dragging = false;
 
             Touch t0 = Input.GetTouch(0);
             Touch t1 = Input.GetTouch(1);
@@ -138,16 +175,15 @@ public class FreeLookTouchInput : MonoBehaviour
             return;
         }
 
-        // ---------- ORBIT (1 finger) ----------
+        // ---------- ORBIT ----------
         Touch one = Input.GetTouch(0);
 
-        // ✅ If touchcount changed from 0/2+ to 1, re-baseline
         if (lastTouchCount != 1)
         {
             dragging = true;
             lastPos = one.position;
             lastTouchCount = 1;
-            return; // avoid jump on the transition frame
+            return;
         }
 
         if (one.phase == TouchPhase.Began)
@@ -175,26 +211,48 @@ public class FreeLookTouchInput : MonoBehaviour
         lastTouchCount = 1;
     }
 
+    // -------------------- ORBIT --------------------
+
     private void ApplyOrbit(Vector2 delta)
     {
         float dx = delta.x * xSensitivity;
         float dy = delta.y * ySensitivity * (invertY ? 1f : -1f);
 
-        freeLook.m_XAxis.Value += dx;
-        freeLook.m_YAxis.Value += dy * 0.0025f;
+        float currentAngle = GetCurrentHorizontalAngle();
+        float currentVerticalAngle = GetCurrentVerticalAngle();
 
-        if (clampY)
-            freeLook.m_YAxis.Value = Mathf.Clamp(freeLook.m_YAxis.Value, yMin, yMax);
+
+        bool allowHorizontal = true;
+        bool allowVertical = true;
+
+        if (currentAngle >= maxHorizontalAngle  && dx > 0f)
+            allowHorizontal = false;
+
+        if (currentAngle  <= -maxHorizontalAngle  && dx < 0f)
+            allowHorizontal = false;
+
+        if (currentVerticalAngle >= maxVerticalAngle && dy < 0f)
+            allowVertical = false;
+
+        if (currentVerticalAngle <= -maxVerticalAngle && dy > 0f)
+            allowVertical = false;
+
+        if (allowHorizontal)
+            freeLook.m_XAxis.Value += dx;
+
+        if (allowVertical)
+            freeLook.m_YAxis.Value += dy * 0.0025f;
+
     }
+
+    // -------------------- ZOOM --------------------
 
     private void ApplyZoom(float pinchDelta)
     {
         float zoomDelta = pinchDelta * zoomSpeed * Time.deltaTime;
 
         for (int i = 0; i < 3; i++)
-        {
             freeLook.m_Orbits[i].m_Radius -= zoomDelta;
-        }
 
         float mid = freeLook.m_Orbits[1].m_Radius;
         float clamped = Mathf.Clamp(mid, minZoom, maxZoom);
