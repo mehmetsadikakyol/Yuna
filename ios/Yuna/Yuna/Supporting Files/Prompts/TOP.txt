@@ -1,0 +1,76 @@
+Create a square image showing ONLY the LEFT wall surface of the SAME stylized anime room shown in the provided FRONT wall reference image.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room corner or interior view.
+
+STYLE REFERENCE:
+Match the exact visual style, color palette, shading, lighting mood, and material detail of the provided FRONT wall image.
+
+Environment style:
+- High-quality anime cinematic background
+- Vibrant but soft anime color palette matching reference
+- Clean anime shading
+- Stylized but physically believable lighting
+- Warm atmospheric indoor lighting
+- Ultra sharp anime background quality
+- Cozy Japanese anime-style interior design
+
+Scene description:
+- The LEFT wall of the same room
+- Materials and architectural elements must logically continue from the FRONT wall
+- Lighting direction must remain physically consistent
+
+Wall detail requirements (ADD STRUCTURAL DETAIL):
+Include subtle but visually rich architectural elements that remain tileable and flat:
+
+Allowed details:
+- Stylized Japanese sliding window panels (shoji-style or anime stylized glass panels)
+- Recessed wall niches or alcoves
+- Wooden wall panel segments
+- Built-in symmetrical decorative trim patterns
+- Subtle layered wall panel depth
+- Soft anime-style indoor window glow or diffused daylight through stylized panels
+- Small integrated shelf recesses (must appear flush with wall)
+
+All decorative elements MUST:
+- Stay flush or recessed into the wall plane
+- Avoid casting perspective shadows from room geometry
+- Be repeatable and tile-friendly across edges
+
+Technical wall requirements:
+- Orthographic projection ONLY
+- Perfectly flat planar wall surface
+- Camera perpendicular to wall
+- No perspective distortion
+- Square composition
+- Clean seamless edges
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+The image must look like a cropped section from the middle of a very large wall panel.
+
+STRICT PROHIBITIONS:
+- No visible room corners
+- No front wall fragments
+- No back wall fragments
+- No floor lines
+- No ceiling lines
+- No depth shading indicating edges
+- No perspective lines
+- No vertical edge framing
+- No wall borders or corner trims
+- No structural beams at image edges
+
+If any room geometry besides the single wall plane is visible, the image is incorrect.
+
+Continuity rules:
+- The RIGHT edge must seamlessly match the LEFT edge of the FRONT wall reference image
+- Lighting and materials must align perfectly across edges
+- Texture and panel patterns must continue naturally beyond borders
+
+Restrictions:
+- No characters
+- No text or UI
+- No paintings, posters, portraits, scrolls, or calligraphy
+- Decorations allowed ONLY if they are structural and tileable
