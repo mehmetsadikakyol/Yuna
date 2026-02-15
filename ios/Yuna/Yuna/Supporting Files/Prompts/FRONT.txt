@@ -1,0 +1,74 @@
+Create a square image of the FRONT wall of a stylized anime room.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match the visual style of a high-quality anime cinematic background similar to modern anime films.
+
+Environment style:
+- Vibrant but soft anime color palette
+- Clean anime shading
+- Stylized but physically believable lighting
+- Warm atmospheric indoor lighting
+- Balanced illumination suitable for reflections and global illumination
+- Ultra sharp anime background quality
+- Cozy Japanese anime-style interior design
+- Detailed but not overly busy environment
+- Subtle light rays or floating dust particles allowed
+
+Scene description:
+- A cozy Japanese anime-style room FRONT wall
+- Large window on the wall with soft daylight entering
+- Through the window, show distant stylized city or nature scenery
+- Decorations should feel natural and cinematic
+
+Technical wall requirements:
+- Orthographic view only
+- Perfectly flat straight wall
+- Camera directly facing the wall
+- No perspective distortion
+- No floor visible
+- No ceiling visible
+- Wall must be centered and symmetrical
+- Square composition
+- Clean edges suitable for seamless cube environment mapping
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+The image must look like a cropped section from the middle of a very large wall panel.
+
+Edges must look identical to interior areas of the wall texture.
+
+STRICT PROHIBITIONS:
+- No visible room corners
+- No left wall fragments
+- No right wall fragments
+- No floor lines
+- No ceiling lines
+- No depth shading indicating edges
+- No perspective lines
+- No vertical edge framing
+- No structural beams or trims touching image edges
+
+If any room geometry besides the single wall plane is visible, the image is incorrect.
+
+Continuity rules:
+- Wall edges must be visually seamless and extendable
+- Lighting must feel consistent across edges
+- Materials must continue naturally beyond image borders
+
+Restrictions:
+- No characters
+- No text or UI elements
+- No camera tilt
+
+Wall decoration restrictions:
+- No framed pictures
+- No portrait paintings
+- No character illustrations
+- No hanging scroll art
+- No calligraphy panels
+- No wall posters
+- Walls should remain mostly clean or decorated only with architectural elements or simple material texture

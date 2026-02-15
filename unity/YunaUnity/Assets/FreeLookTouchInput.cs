@@ -73,7 +73,7 @@ public class FreeLookTouchInput : MonoBehaviour
         if (!lookTarget) return 0f;
 
         Vector3 camPos = freeLook.transform.position;
-        Vector3 targetPos = new Vector3(0.0f, 2.8f, 0.0f); 
+        Vector3 targetPos = new Vector3(0.0f, 1.0f, 0.0f); 
 
         Vector3 dir = targetPos - camPos;
         dir.y = 0f;
@@ -89,7 +89,7 @@ public class FreeLookTouchInput : MonoBehaviour
         if (!lookTarget) return 0f;
 
         Vector3 camPos = freeLook.transform.position;
-        Vector3 targetPos = new Vector3(0.0f, 2.8f, 0.0f);
+        Vector3 targetPos = new Vector3(0.0f, 1.0f, 0.0f);
 
         Vector3 dir = targetPos - camPos;
 

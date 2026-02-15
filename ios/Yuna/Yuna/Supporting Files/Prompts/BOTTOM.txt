@@ -1,0 +1,45 @@
+Using the provided reference image as the color, lighting, and style guide, generate a square floor texture that perfectly matches the environment.
+
+STYLE MATCHING:
+- Match the exact anime cinematic background style from the reference image
+- Use the same color palette, lighting tone, and shading style
+- Maintain the same cozy Japanese anime interior atmosphere
+- Preserve warm indoor lighting balance
+- Keep the same softness and vibrancy level
+
+Floor design requirements:
+- Stylized anime room floor
+- Japanese interior inspired flooring (wood, tatami, or stylized modern anime flooring)
+- Texture must feel physically believable and consistent with the reference wall materials
+- Floor surface must appear flat and evenly lit
+- Subtle material details allowed (wood grain, tatami weave, soft reflections, or material texture)
+- Avoid overly strong patterns or visual noise
+
+Technical requirements:
+- Orthographic top-down texture style
+- No perspective distortion
+- Square composition
+- Seamless tileable texture
+- Edges must blend perfectly for infinite tiling
+- Lighting must be uniform across the entire image
+- No directional shadows
+- No depth shading gradients
+
+Continuity rules:
+- Floor colors must harmonize with the reference wall and window lighting
+- The texture must feel like it belongs to the same room as the reference image
+- Materials and color transitions must feel natural and cinematic
+
+Restrictions:
+- No characters
+- No furniture
+- No objects
+- No wall or vertical surfaces
+- No text or UI elements
+- No strong highlights or reflections
+- No perspective camera angle
+
+Quality:
+- Ultra sharp
+- Clean anime rendering quality
+- Production ready environment texture
