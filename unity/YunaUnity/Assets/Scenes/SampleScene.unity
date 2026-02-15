@@ -2270,7 +2270,7 @@ MonoBehaviour:
   depth: 6.3
   leftMat: {fileID: 2100000, guid: 78a8152f8ecf04a13b1c70cefa92f929, type: 2}
   rightMat: {fileID: 2100000, guid: 9898e2dceb072459781ac7d8ed82d993, type: 2}
-  topMat: {fileID: 2100000, guid: 4f3d2e253b1dc465583095001f2beba6, type: 2}
+  topMat: {fileID: 2100000, guid: 515e711ffa12e4a96ac7bcf8a447aa64, type: 2}
   bottomMat: {fileID: 2100000, guid: 4f3d2e253b1dc465583095001f2beba6, type: 2}
   backMat: {fileID: 2100000, guid: fa418faf5d7924ff6949e51a3709a851, type: 2}
 --- !u!4 &1650992257
