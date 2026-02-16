@@ -1,4 +1,5 @@
 import UIKit
+import AVFAudio
 import UnityFramework
 import Security
 import WebKit
@@ -98,6 +99,7 @@ enum YunaAction {
     static let onlyTalk = "OnlyTalk"
     static let searchInternet = "SearchInternet"
     static let searchVideo = "SearchVideo"
+    static let dance = "Dance"
 }
 
 struct YunaPersonaConfig: Codable, Equatable {
@@ -355,6 +357,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         let time: Date
     }
 
+    func playDanceMP3() {
+        audioPlayer?.currentTime = 0
+        audioPlayer?.play()
+    }
+    
+    func stopDanceMP3() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+    }
+    
     private weak var chatOverlayDim: UIVisualEffectView?
     private weak var chatOverlayCard: UIView?
     private weak var chatCloseButton: UIButton?
@@ -380,6 +392,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         print("✅ iOS -> Unity LoadAvatar(\(avatarId))")
     }
 
+    private var audioPlayer: AVAudioPlayer?
+    
     func showUnity() {
         if !isInitialized {
             initUnity()
@@ -390,6 +404,20 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             speechManager = createSpeechManagerFromSettings()
         }
 
+        if (audioPlayer == nil )
+        {
+            if let url = Bundle.main.url(forResource: "dance", withExtension: "mp3") {
+                do {
+                    audioPlayer = try AVAudioPlayer(contentsOf: url)
+                    audioPlayer?.prepareToPlay() // önbelleğe alıyor
+                } catch {
+                    print("Audio player oluşturulamadı: \(error.localizedDescription)")
+                }
+            } else {
+                print("MP3 dosyası bulunamadı!")
+            }
+        }
+        
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
             return
@@ -527,6 +555,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard let window = hostWindow else { return }
         guard let hostRootVC = hostRootVC else { return }
 
+        stopDanceMP3()
         closeVideoIfOpen()
         closeChatOverlayIfOpen(animated: false, isTearingDown: true)
       
@@ -2637,6 +2666,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         // ✅ IMPORTANT: only speak ONCE
         speakInUnity(from: resolved)
+        
+        if decoded.action == YunaAction.dance
+        {
+            self.playDanceMP3()
+        }
+        
 
         // --- Handle actions ---
 
