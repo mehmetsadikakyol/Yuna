@@ -711,11 +711,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         return localizedFallback(code: r.fallbackCode)
     }
 
-    private func applyButtonStyle(_ button: UIButton)  {
+   /* private func applyButtonStyle(_ button: UIButton)  {
         button.backgroundColor = UIColor.white.withAlphaComponent(0.15)
         button.layer.borderWidth = 0.5
         button.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
        
+    }*/
+    
+    private func applyButtonStyle(_ button: UIButton) {
+
+        button.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        button.layer.borderWidth = 0.5
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
+
     }
     
    // MARK: - Close Button
@@ -1022,7 +1030,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        container.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        container.backgroundColor = UIColor.black.withAlphaComponent(0.2)
         container.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
         container.layer.borderWidth = 0.5
         container.layer.cornerRadius = 18
@@ -1038,12 +1046,15 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         mic.clipsToBounds = true
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
         
-        applyButtonStyle(mic)
+        mic.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+        mic.layer.borderWidth = 0.5
+        mic.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
+
     
         // 3) Ask Anything pill (NEW)
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        pill.backgroundColor = UIColor.black.withAlphaComponent(0.2)
         pill.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
         pill.layer.borderWidth = 0.5
         pill.layer.cornerRadius = 18
@@ -1126,7 +1137,10 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         chat.clipsToBounds = true
         chat.addTarget(self, action: #selector(chatOpenTapped), for: .touchUpInside)
         
-        applyButtonStyle(chat)
+        chat.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+        chat.layer.borderWidth = 0.5
+        chat.layer.borderColor = UIColor.white.withAlphaComponent(0.15).cgColor
+
     
         container.addSubview(mic)
         container.addSubview(pill)
@@ -1236,7 +1250,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             lbl.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
 
-        overlay.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.2)
         overlay.layer.borderWidth = 0.5
         overlay.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
       
