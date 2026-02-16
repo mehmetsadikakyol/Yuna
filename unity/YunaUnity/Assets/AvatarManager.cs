@@ -101,15 +101,16 @@ public class AvatarManager : MonoBehaviour
             Debug.LogError("CameraPivotFollowXZ not found in scene!");
         }
 
+        string keyRoom = $"Room_B";
 
-        var handleRoom = Addressables.LoadAssetAsync<GameObject>("Room_B");
+        var handleRoom = Addressables.LoadAssetAsync<GameObject>(keyRoom);
         currentHandleRoom = handleRoom;
 
         yield return handleRoom;
 
         if (handleRoom.Status != AsyncOperationStatus.Succeeded || handleRoom.Result == null)
         {
-            Debug.LogError("Room load failed: " + key);
+            Debug.LogError("Room load failed: " + keyRoom);
             yield break;
         }
 
