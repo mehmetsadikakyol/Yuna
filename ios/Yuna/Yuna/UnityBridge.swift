@@ -358,8 +358,26 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
 
     func playDanceMP3() {
+        initDanceMP3()
+        
         audioPlayer?.currentTime = 0
         audioPlayer?.play()
+    }
+    
+    func initDanceMP3() {
+        if (audioPlayer == nil )
+        {
+            if let url = Bundle.main.url(forResource: "dance", withExtension: "mp3") {
+                do {
+                    audioPlayer = try AVAudioPlayer(contentsOf: url)
+                    audioPlayer?.prepareToPlay() // önbelleğe alıyor
+                } catch {
+                    print("Audio player oluşturulamadı: \(error.localizedDescription)")
+                }
+            } else {
+                print("MP3 dosyası bulunamadı!")
+            }
+        }
     }
     
     func stopDanceMP3() {
@@ -403,21 +421,9 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         if speechManager == nil {
             speechManager = createSpeechManagerFromSettings()
         }
-
-        if (audioPlayer == nil )
-        {
-            if let url = Bundle.main.url(forResource: "dance", withExtension: "mp3") {
-                do {
-                    audioPlayer = try AVAudioPlayer(contentsOf: url)
-                    audioPlayer?.prepareToPlay() // önbelleğe alıyor
-                } catch {
-                    print("Audio player oluşturulamadı: \(error.localizedDescription)")
-                }
-            } else {
-                print("MP3 dosyası bulunamadı!")
-            }
-        }
         
+        initDanceMP3()
+
         guard let ufw = ufw else {
             print("❌ UnityBridge: ufw nil")
             return
