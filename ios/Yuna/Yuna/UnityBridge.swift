@@ -377,7 +377,19 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             } else {
                 print("MP3 dosyası bulunamadı!")
             }
+            
+            NotificationCenter.default.addObserver(
+                       self,
+                       selector: #selector(handleAppDidEnterBackground),
+                       name: UIApplication.didEnterBackgroundNotification,
+                       object: nil
+                   )
+            
         }
+    }
+    
+    @objc private func handleAppDidEnterBackground() {
+        stopDanceMP3()
     }
     
     func stopDanceMP3() {
