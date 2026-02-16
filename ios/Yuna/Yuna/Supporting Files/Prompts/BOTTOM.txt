@@ -1,4 +1,4 @@
-Using the provided reference image as a color, lighting, and atmosphere guide, generate a square floor texture that belongs to the same stylized anime room world while introducing natural decorative and material variation.
+Using the provided reference image as a color, lighting, and atmosphere guide, generate a square floor texture that belongs to the same stylized anime room world while introducing natural material variation.
 
 STYLE ALIGNMENT:
 - Maintain high-quality anime cinematic background rendering
@@ -8,106 +8,139 @@ STYLE ALIGNMENT:
 - Ultra sharp anime background quality
 - Clean production-ready environment rendering
 
-MATERIAL VARIATION PRIORITY:
+--------------------------------------------------
+PRIMARY FLOOR MATERIAL DESIGN
+--------------------------------------------------
 
-The floor must intentionally explore varied interior material expressions while remaining visually compatible with the room.
+The image must represent ONLY a horizontal floor surface.
 
-Allowed primary material families include:
+Allowed primary material families:
 
 • Warm or neutral wooden planks
 • Tatami or woven reed flooring
 • Lacquered wood surfaces
-• Stone or ceramic tile accents
-• Textile floor inserts or woven mats
-• Hybrid flooring transitions combining two material types
-• Soft brushed bamboo flooring
-• Subtle painted or dyed wood flooring
+• Stone or ceramic tile flooring
+• Textile woven floor panels embedded into flooring
+• Hybrid flooring transitions combining two surface materials
+• Brushed bamboo flooring
+• Dyed or painted wood flooring
 
-Avoid over-reliance on pastel pink textile or sakura-themed decorative patterns.
+The flooring must feel architecturally continuous and physically believable.
 
-If floral elements are used, they must be:
-- Muted in tone
-- Sparse
-- Secondary to material texture
+The floor must remain the dominant visual element.
 
-PRIMARY FLOOR DESIGN:
+Include natural handcrafted variation such as:
+- Slight plank tone variation
+- Organic fiber irregularity
+- Subtle aging or polish variation
+- Natural material transitions
 
-- The floor remains the dominant visual surface
-- Flooring must feel architecturally believable and continuous
-- Surface must appear flat and evenly lit
-- Include natural handcrafted variation such as:
-  - Slight plank tone variation
-  - Organic fiber irregularity
-  - Subtle aging or polish variation
-  - Natural material transitions
+--------------------------------------------------
+SURFACE ACCENT RULE (FLAT ONLY)
+--------------------------------------------------
 
-ACCENT DECORATION RULES:
+A small embedded surface accent MAY optionally exist.
 
-- A small decorative accent zone may exist
-- Accent can be:
-  - Textile rug
-  - Tatami insert
-  - Stone inlay
-  - Ceramic tile feature
-  - Material transition panel
-- Accent must occupy approximately 10–25% of total image area
-- Accent must sit near center but slightly offset
-- Accent must NOT touch image edges
-- Accent must feel like an intentional interior design feature rather than repeating pattern tile
+Surface accents are material changes that are fully integrated into the floor surface and must remain completely flat.
 
-COMPOSITION BALANCE:
+Allowed accent types:
 
-- Flooring material remains visually dominant
-- Decorative accents must support the room atmosphere rather than define it
-- Texture must feel visually balanced from all directions
+• Small textile rug integrated into floor surface
+• Tatami insert section
+• Stone inlay pattern
+• Ceramic tile inset panel
+• Material transition zone between flooring types
 
-OPTIONAL MICRO DETAILS:
+Accent rules:
 
-- Very small natural elements allowed such as:
-  - A few neutral colored petals
-  - Small fabric fiber irregularities
-  - Soft wear marks
-- Micro details must remain sparse and non-repetitive
+- Occupies approximately 8–20% of image area
+- Positioned near center but slightly offset
+- Must NOT touch any image edge
+- Must remain perfectly flat with the floor surface
+- Must NOT appear as separate objects placed on the floor
+- Must NOT cast shadows
+- Must NOT contain perspective depth
+- Must NOT create repeating rug tile panels
 
-TECHNICAL REQUIREMENTS:
+--------------------------------------------------
+OPTIONAL MICRO SURFACE DETAILS
+--------------------------------------------------
 
-- Orthographic top-down texture ONLY
+Very small surface-level material details MAY be present.
+
+Allowed micro details include:
+
+• Sparse neutral-colored petals lying flat on floor
+• Minor textile fiber irregularities
+• Subtle natural wear marks
+• Very small stitching or weave variations
+• Small lacquer repair seam
+• Tiny natural surface imperfections
+
+Rules:
+
+- Micro details must cover less than 3% of image area
+- Must remain randomly distributed
+- Must not repeat across tile edges
+- Must not form decorative clusters
+
+--------------------------------------------------
+CRITICAL GEOMETRY RULE
+--------------------------------------------------
+
+The image must represent ONLY a flat horizontal floor surface.
+
+STRICTLY FORBIDDEN:
+
+- Windows
+- Wall structures
+- Architectural wall details
+- Vertical objects
+- Furniture
+- Objects placed on floor
+- Raised objects
+- Hanging objects
+- Floor borders or room edges
+- Any visible wall-floor intersection
+- Any perspective interior scene
+
+If any vertical or architectural element appears, the image is incorrect.
+
+--------------------------------------------------
+TECHNICAL REQUIREMENTS
+--------------------------------------------------
+
+- Orthographic top-down projection ONLY
 - No perspective distortion
 - Perfect square composition
 - Fully seamless infinite tiling texture
-- Edges must blend naturally into surrounding flooring
+- All edges must blend naturally
 - Lighting must remain uniform across entire image
 - No directional shadows
 - No lighting gradients
-- No artificial edge framing
+- No highlight hotspots
+- No artificial framing
 
-CONTINUITY RULES:
+--------------------------------------------------
+CONTINUITY RULES
+--------------------------------------------------
 
 - Floor colors must harmonize with wall and window lighting
-- Texture must feel integrated into the same anime interior world
+- Texture must feel integrated into the same anime interior environment
 - Material transitions must feel cinematic and believable
 
-STRICT PROHIBITIONS:
-
-- No characters
-- No furniture
-- No full floor carpets
-- No accents touching image edges
-- No corner placement of accents
-- No placed objects
-- No walls or vertical surfaces
-- No text or UI
-- No perspective camera angle
-- No strong reflections
-
-PATTERN VARIATION RULES:
+--------------------------------------------------
+PATTERN VARIATION RULES
+--------------------------------------------------
 
 - Avoid repetitive textile motifs
-- Avoid dominant pink floral theme
+- Avoid dominant floral themes
 - Avoid symmetrical medallion layouts
-- Decorative elements should feel handcrafted and slightly irregular
+- Decorative surface variation must feel handcrafted and subtle
 
-QUALITY REQUIREMENTS:
+--------------------------------------------------
+QUALITY REQUIREMENTS
+--------------------------------------------------
 
 - Ultra sharp
 - Clean anime rendering quality

@@ -1,81 +1,61 @@
 Create a square image showing ONLY the CEILING (TOP surface) of the SAME stylized anime room shown in the provided FRONT wall reference image.
 
 IMPORTANT:
-This image must represent a SINGLE FLAT CEILING PLANE, not a room corner or interior view.
+The ceiling must be extremely simple and visually calm.
+The goal is minimal architecture, not decorative design.
 
 STYLE REFERENCE:
-Match the exact visual style, color palette, shading, lighting mood, and material detail of the provided FRONT wall image.
-
-Environment style:
-- High-quality anime cinematic background
-- Vibrant but soft anime color palette matching reference
-- Clean anime shading
-- Stylized but physically believable lighting
-- Warm atmospheric indoor lighting
-- Ultra sharp anime background quality
-- Cozy Japanese anime-style interior design
+Match the anime background style, color palette, shading, and lighting mood of the provided FRONT wall reference image.
 
 Scene description:
-- The CEILING surface of the same room
-- Materials and architectural elements must logically continue from the FRONT wall and side walls
-- Lighting direction must remain physically consistent with the room light sources
-- Ceiling materials should feel appropriate for a Japanese anime-style interior (wood panels, stylized plaster, layered wood slats, or soft material transitions)
+- A single flat ceiling surface from the same room
+- The ceiling should feel natural and believable but very minimal
+- Materials must logically continue from the walls
 
-Ceiling detail requirements (STRUCTURAL BUT NATURAL):
-Include subtle architectural ceiling detail that feels handcrafted and natural, NOT repetitive grid segmentation.
+MINIMAL DESIGN RULE:
+The ceiling should consist mostly of one large continuous material surface.
 
-Allowed details:
-- Long wooden panel runs or directional slats
-- Soft layered ceiling panel transitions
-- Gentle recessed ceiling sections
-- Stylized plaster or wood material transitions
-- Soft integrated ambient ceiling glow sections
-- Subtle organic trim layering
-- Slight irregular panel rhythm allowed
+Preferred materials:
+- Smooth plaster
+- Soft painted surface
+- Very wide wood surface with almost no segmentation
 
-Strongly avoid:
-- Perfect square panel grids
-- Repeating checkerboard ceiling segmentation
-- Symmetrical coffer box repetition
-- Mechanical tiling patterns
+Allowed detail (optional and extremely subtle):
+- Very soft natural material variation
+- Slight tone variation across the surface
+- One very gentle directional material flow
 
-All decorative elements MUST:
-- Stay flush or recessed into the ceiling plane
-- Avoid perspective depth shadows
-- Maintain natural surface continuity across edges
-- Avoid visible pattern repetition
+STRICTLY LIMIT DETAIL:
+- No panel segmentation
+- No beam structures
+- No layered ceiling sections
+- No recessed shapes
+- No trim elements
+- No ornamental design
+- No repeating patterns
+- No geometric divisions
+- No decorative motifs
 
-Technical ceiling requirements:
+The ceiling should feel handcrafted, calm, and understated.
+
+Technical requirements:
 - Orthographic projection ONLY
-- Perfectly flat planar ceiling surface
+- Perfectly flat planar surface
 - Camera perpendicular to ceiling
-- No perspective distortion
 - Square composition
-- Edges must appear as a cropped portion of a much larger continuous ceiling surface
-- Lighting must remain uniform across the image
+- No perspective distortion
+- Edges must look like a cropped mid-section of a larger ceiling
+- Lighting must be soft and uniform
 
-CRITICAL GEOMETRY RULE:
-The ceiling must appear as an infinite flat surface.
-
-The image must look like a natural mid-section sample of a large ceiling, not a repeated tile.
+CRITICAL RULE:
+The ceiling must appear as one continuous uninterrupted surface.
 
 STRICT PROHIBITIONS:
-- No visible room corners
+- No room corners
 - No wall fragments
 - No floor fragments
-- No hanging objects (lamps, lanterns, wires, fixtures extending downward)
-- No visible ceiling borders
-- No framing beams touching image edges
-- No perspective lines
-- No hard segmentation boxes
-
-Continuity rules:
-- The BOTTOM edge must visually align with the TOP edge of the FRONT wall reference image
-- Side edges must remain visually compatible with LEFT and RIGHT wall materials and lighting
-- Material transitions must continue naturally beyond borders
-
-Restrictions:
+- No hanging lamps or fixtures
+- No visible borders or framing beams
+- No text
 - No characters
-- No text or UI
-- No paintings or decorative artwork
-- Decorations allowed ONLY if structural and built into the ceiling surface
+- No decorations of any kind
