@@ -898,6 +898,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac0b09e7857660247b1477e93731de29, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!1 &580507185 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
+    type: 3}
+  m_PrefabInstance: {fileID: 1648368876}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &615886311
 GameObject:
   m_ObjectHideFlags: 0
@@ -1832,6 +1838,12 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -20, z: 0}
+--- !u!4 &1319076417 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6723642065520088983, guid: 14154a1d3264f284f8313d1dc58337cd,
+    type: 3}
+  m_PrefabInstance: {fileID: 1812263718}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1602068687
 GameObject:
   m_ObjectHideFlags: 0
@@ -1879,7 +1891,7 @@ PrefabInstance:
     - target: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6478941526086952314, guid: c37e33c0fb2df724da74250a01b40660,
         type: 3}
@@ -1949,7 +1961,11 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5954324204995280832, guid: c37e33c0fb2df724da74250a01b40660,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1979618459}
   m_SourcePrefab: {fileID: 100100000, guid: c37e33c0fb2df724da74250a01b40660, type: 3}
 --- !u!1 &1812051264
 GameObject:
@@ -2165,6 +2181,20 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 1648368876}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1979618459
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 580507185}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bcb7f93f683674c4385c3f032ea648e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  headBone: {fileID: 1319076417}
+  yawOffset: 30
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
