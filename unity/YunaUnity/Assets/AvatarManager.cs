@@ -13,9 +13,12 @@ public class AvatarManager : MonoBehaviour
 
 
     [SerializeField] private Transform spawnPoint;
+    [SerializeField] private Transform roomSpawnPoint;
 
     private GameObject currentAvatar;
+    private GameObject currentRoom;
     private AsyncOperationHandle<GameObject>? currentHandle;
+    private AsyncOperationHandle<GameObject>? currentHandleRoom;
 
     private void Start()
     {
@@ -38,12 +41,24 @@ public class AvatarManager : MonoBehaviour
             Destroy(currentAvatar);
             currentAvatar = null;
         }
+        if (currentRoom != null)
+        {
+            Destroy(currentRoom);
+            currentRoom = null;
+        }
+
+        
 
         // 2) Eski handle'ı bırak (RAM temizliği için kritik)
         if (currentHandle.HasValue)
         {
             Addressables.Release(currentHandle.Value);
             currentHandle = null;
+        }
+        if (currentHandleRoom.HasValue)
+        {
+            Addressables.Release(currentHandleRoom.Value);
+            currentHandleRoom = null;
         }
 
         // 3) iOS için bellek temizliği (fark ettirir)
@@ -86,6 +101,20 @@ public class AvatarManager : MonoBehaviour
             Debug.LogError("CameraPivotFollowXZ not found in scene!");
         }
 
+
+        var handleRoom = Addressables.LoadAssetAsync<GameObject>("Room_B");
+        currentHandleRoom = handleRoom;
+
+        yield return handleRoom;
+
+        if (handleRoom.Status != AsyncOperationStatus.Succeeded || handleRoom.Result == null)
+        {
+            Debug.LogError("Room load failed: " + key);
+            yield break;
+        }
+
+        // 5) Spawn et
+        currentRoom = Instantiate(handleRoom.Result, roomSpawnPoint.position, roomSpawnPoint.rotation, roomSpawnPoint);
 
 
 

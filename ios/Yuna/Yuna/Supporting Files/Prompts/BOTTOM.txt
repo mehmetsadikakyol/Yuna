@@ -1,89 +1,111 @@
-Using the provided reference image as the color, lighting, and style guide, generate a square floor texture that perfectly matches the same stylized anime room environment.
+Using the provided reference image as a color, lighting, and atmosphere guide, generate a square floor texture that belongs to the same stylized anime room world while introducing natural decorative and material variation.
 
-STYLE MATCHING:
-- Match the exact high-quality anime cinematic background style from the reference image
-- Use the same color palette, lighting tone, and shading softness
-- Maintain cozy Japanese anime interior atmosphere
-- Preserve warm indoor lighting balance
-- Maintain consistent stylized but physically believable material rendering
+STYLE ALIGNMENT:
+- Maintain high-quality anime cinematic background rendering
+- Maintain compatible lighting warmth and shading softness
+- Preserve cozy stylized Japanese-inspired interior atmosphere
+- Maintain stylized but physically believable materials
 - Ultra sharp anime background quality
-- Clean, production-ready environment rendering
+- Clean production-ready environment rendering
+
+MATERIAL VARIATION PRIORITY:
+
+The floor must intentionally explore varied interior material expressions while remaining visually compatible with the room.
+
+Allowed primary material families include:
+
+• Warm or neutral wooden planks
+• Tatami or woven reed flooring
+• Lacquered wood surfaces
+• Stone or ceramic tile accents
+• Textile floor inserts or woven mats
+• Hybrid flooring transitions combining two material types
+• Soft brushed bamboo flooring
+• Subtle painted or dyed wood flooring
+
+Avoid over-reliance on pastel pink textile or sakura-themed decorative patterns.
+
+If floral elements are used, they must be:
+- Muted in tone
+- Sparse
+- Secondary to material texture
 
 PRIMARY FLOOR DESIGN:
 
-- The floor must remain the dominant surface
-- Use stylized Japanese interior flooring such as:
-  - Warm wooden planks
-  - Tatami-style woven flooring
-  - Stylized modern anime wood flooring
-- Flooring must feel continuous and structurally believable
+- The floor remains the dominant visual surface
+- Flooring must feel architecturally believable and continuous
 - Surface must appear flat and evenly lit
-- Subtle material details allowed:
-  - Wood grain
-  - Tatami weave
-  - Soft reflection variation
-  - Slight natural wear variation
+- Include natural handcrafted variation such as:
+  - Slight plank tone variation
+  - Organic fiber irregularity
+  - Subtle aging or polish variation
+  - Natural material transitions
 
-ACCENT RUG PLACEMENT RULES:
+ACCENT DECORATION RULES:
 
-- A small decorative rug or tatami accent is allowed
-- Rug must occupy approximately 10–25% of the total image area
-- Rug must be positioned near the visual center of the image
-- Rug must NOT touch any image edge
-- Rug must NOT be placed in corners
-- Rug must be slightly offset from exact center (natural placement)
-- Rug placement must feel intentional and balanced
-- Rug must not appear as repeating tile panels
+- A small decorative accent zone may exist
+- Accent can be:
+  - Textile rug
+  - Tatami insert
+  - Stone inlay
+  - Ceramic tile feature
+  - Material transition panel
+- Accent must occupy approximately 10–25% of total image area
+- Accent must sit near center but slightly offset
+- Accent must NOT touch image edges
+- Accent must feel like an intentional interior design feature rather than repeating pattern tile
 
-COMPOSITION BALANCE RULE:
+COMPOSITION BALANCE:
 
-- The rug must visually anchor the floor composition
-- The surrounding flooring must remain dominant
-- The final texture must feel visually balanced from all four sides
+- Flooring material remains visually dominant
+- Decorative accents must support the room atmosphere rather than define it
+- Texture must feel visually balanced from all directions
 
 OPTIONAL MICRO DETAILS:
 
-- A few scattered sakura petals allowed
-- Very subtle decorative textile fiber variation allowed
-- Details must remain secondary and non-repetitive
+- Very small natural elements allowed such as:
+  - A few neutral colored petals
+  - Small fabric fiber irregularities
+  - Soft wear marks
+- Micro details must remain sparse and non-repetitive
 
 TECHNICAL REQUIREMENTS:
 
 - Orthographic top-down texture ONLY
 - No perspective distortion
 - Perfect square composition
-- Fully seamless tileable texture
-- All edges must blend perfectly for infinite tiling
+- Fully seamless infinite tiling texture
+- Edges must blend naturally into surrounding flooring
 - Lighting must remain uniform across entire image
 - No directional shadows
-- No depth gradients
-- No lighting hotspots
+- No lighting gradients
+- No artificial edge framing
 
 CONTINUITY RULES:
 
-- Floor colors must harmonize with wall materials and window lighting
-- Texture must feel part of the same room environment
-- Material transitions must feel natural and cinematic
+- Floor colors must harmonize with wall and window lighting
+- Texture must feel integrated into the same anime interior world
+- Material transitions must feel cinematic and believable
 
 STRICT PROHIBITIONS:
 
 - No characters
 - No furniture
-- No large full-floor rugs
-- No rugs touching edges
-- No corner rug placement
+- No full floor carpets
+- No accents touching image edges
+- No corner placement of accents
 - No placed objects
 - No walls or vertical surfaces
 - No text or UI
 - No perspective camera angle
 - No strong reflections
 
-PATTERN COMPOSITION RULES:
+PATTERN VARIATION RULES:
 
-- Avoid symmetrical centered rug layouts
-- Avoid medallion layouts fully visible inside tile
-- Rug edges must remain fully visible but safely away from tile borders
-- Pattern density must vary subtly to reduce tiling visibility
+- Avoid repetitive textile motifs
+- Avoid dominant pink floral theme
+- Avoid symmetrical medallion layouts
+- Decorative elements should feel handcrafted and slightly irregular
 
 QUALITY REQUIREMENTS:
 

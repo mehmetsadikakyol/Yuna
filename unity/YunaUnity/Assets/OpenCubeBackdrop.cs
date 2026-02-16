@@ -4,9 +4,9 @@ using UnityEngine;
 public class OpenCubeBackdrop : MonoBehaviour
 {
     [Header("Dimensions")]
-    public float width = 4f;
+    public float width = 6.3f;
     public float height = 3f;
-    public float depth = 4f;
+    public float depth = 6.3f;
 
     [Header("Materials")]
     public Material leftMat;
