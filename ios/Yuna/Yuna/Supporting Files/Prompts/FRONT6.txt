@@ -1,0 +1,56 @@
+Create a square image of the FRONT wall of a stylized anime room with a dreamy pastel fantasy aesthetic.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match high-quality anime cinematic background art with a soft fantasy pastel atmosphere.
+
+Environment style:
+- Light pastel anime color palette
+- Soft diffused indoor lighting
+- Clean anime shading with gentle gradients
+- Stylized but believable lighting
+- Calm dreamy atmosphere
+- Ultra sharp anime background quality
+- Soft decorative Japanese-inspired interior styling
+
+Scene description:
+- A dreamy pastel anime-style room FRONT wall
+- Large softly glowing window integrated into wall
+- Outside scenery showing stylized soft sky, clouds, or pastel landscape
+- Interior architecture should feel gentle and calm
+
+Architectural detail suggestions:
+- Smooth painted wall surfaces
+- Soft panel segmentation
+- Subtle layered decorative trim
+- Stylized translucent panel sections
+- Gentle ambient glow within wall materials
+
+Technical wall requirements:
+- Orthographic view only
+- Perfectly flat wall plane
+- Camera perpendicular to wall
+- Square composition
+- Seamless cube map edges
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+STRICT PROHIBITIONS:
+- No visible corners
+- No side walls
+- No floor or ceiling lines
+- No perspective lines
+- No structural beams at edges
+
+Continuity rules:
+- Edges must tile seamlessly
+- Lighting must remain consistent
+
+Restrictions:
+- No characters
+- No text or UI
+- No posters or paintings
+- Decorations allowed ONLY if structural and tileable

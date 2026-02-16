@@ -1,0 +1,62 @@
+Create a square image of the FRONT wall of a stylized anime room inspired by a serene Zen Japanese interior blended with nature elements.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match the visual quality of a high-end anime cinematic background with a calm Zen nature aesthetic.
+
+Environment style:
+- Soft natural anime color palette
+- Warm sunlight mixed with gentle green ambient bounce lighting
+- Clean anime shading
+- Stylized but physically believable lighting
+- Calm and meditative atmosphere
+- Ultra sharp anime background quality
+- Traditional Japanese architecture blended with natural materials
+- Soft atmospheric dust or pollen particles allowed
+
+Scene description:
+- A Zen-inspired Japanese anime-style room FRONT wall
+- Large shoji sliding window integrated into the wall
+- Outside scenery showing a peaceful Japanese garden, bamboo, or soft greenery
+- Architectural elements should feel organic and natural
+
+Architectural detail suggestions:
+- Wooden frame shoji panels
+- Soft paper-like translucent window material
+- Subtle wooden wall segmentation
+- Minimal recessed wooden trim
+- Soft natural material layering
+- Subtle sunlight diffusion through panels
+
+Technical wall requirements:
+- Orthographic view only
+- Perfectly flat straight wall
+- Camera directly facing the wall
+- No perspective distortion
+- No floor visible
+- No ceiling visible
+- Wall must be centered and symmetrical
+- Square composition
+- Clean edges suitable for seamless cube environment mapping
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+STRICT PROHIBITIONS:
+- No visible room corners
+- No side wall fragments
+- No floor or ceiling lines
+- No perspective lines
+- No structural beams touching image edges
+
+Continuity rules:
+- Wall edges must be visually seamless and extendable
+- Lighting must remain consistent across edges
+
+Restrictions:
+- No characters
+- No text or UI
+- No posters or paintings
+- Decorations allowed ONLY if structural and tileable

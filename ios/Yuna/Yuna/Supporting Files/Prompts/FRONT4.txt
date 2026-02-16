@@ -1,0 +1,56 @@
+Create a square image of the FRONT wall of a stylized anime room inspired by a futuristic cyber anime apartment at night.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match the visual quality of a high-end anime cinematic background with cyberpunk-inspired anime lighting.
+
+Environment style:
+- Deep night anime color palette
+- Neon bounce lighting from outside city lights
+- Clean anime shading
+- Stylized but physically believable lighting
+- Atmospheric futuristic mood
+- Ultra sharp anime background quality
+- Urban anime apartment design
+- Soft glowing particles or light haze allowed
+
+Scene description:
+- A futuristic anime apartment FRONT wall
+- Large modern glass window integrated into the wall
+- Outside view showing stylized neon city skyline at night
+- Interior architectural design should feel sleek and modern
+
+Architectural detail suggestions:
+- Matte composite wall materials
+- Thin metallic or composite wall panel segmentation
+- Soft recessed LED strip architectural lighting
+- Minimalist futuristic interior trims
+- Subtle layered panel materials
+
+Technical wall requirements:
+- Orthographic view only
+- Perfectly flat wall surface
+- Camera perpendicular to wall
+- Square composition
+- Seamless edges suitable for cube environment mapping
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+STRICT PROHIBITIONS:
+- No visible corners
+- No side wall fragments
+- No floor or ceiling lines
+- No perspective depth lines
+- No beams touching image borders
+
+Continuity rules:
+- Lighting and materials must continue seamlessly beyond edges
+
+Restrictions:
+- No characters
+- No text or UI
+- No posters or paintings
+- Decorations allowed ONLY if structural and architectural

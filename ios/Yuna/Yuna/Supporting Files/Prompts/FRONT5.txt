@@ -1,0 +1,56 @@
+Create a square image of the FRONT wall of a stylized anime luxury penthouse interior.
+
+IMPORTANT:
+This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+
+STYLE REFERENCE:
+Match high-end anime cinematic interior backgrounds with luxury modern design.
+
+Environment style:
+- Bright elegant anime color palette
+- Soft daylight with subtle reflective bounce lighting
+- Clean anime shading
+- Stylized but physically believable lighting
+- Premium calm luxurious atmosphere
+- Ultra sharp anime background quality
+- Modern Japanese luxury interior design
+
+Scene description:
+- A luxury penthouse anime-style room FRONT wall
+- Large floor-to-ceiling panoramic window integrated into the wall
+- Outside view showing bright city skyline or elevated scenic landscape
+- Architectural design should feel spacious and elegant
+
+Architectural detail suggestions:
+- Marble or polished composite wall panels
+- Soft wood accent inserts
+- Minimal luxury trim segmentation
+- Subtle reflective surface transitions
+- Layered modern architectural panel design
+
+Technical wall requirements:
+- Orthographic view only
+- Perfect flat wall
+- Camera directly facing wall
+- Square composition
+- Seamless edges for cube mapping
+
+CRITICAL GEOMETRY RULE:
+The wall must appear as an infinite flat surface.
+
+STRICT PROHIBITIONS:
+- No room corners
+- No side walls
+- No floor or ceiling lines
+- No perspective distortion
+- No edge framing structures
+
+Continuity rules:
+- Wall edges must extend seamlessly
+- Lighting must remain consistent across edges
+
+Restrictions:
+- No characters
+- No text or UI
+- No wall paintings or posters
+- Decorations allowed ONLY if structural
