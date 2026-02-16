@@ -1,56 +1,104 @@
-Create a square image of the FRONT wall of a stylized anime room inspired by a futuristic cyber anime apartment at night.
+Create a square image showing ONLY the FRONT WALL surface of a stylized anime teenager bedroom.
 
 IMPORTANT:
-This image must represent a SINGLE FLAT WALL PLANE, not a room interior corner.
+This image must represent a SINGLE FLAT WALL PLANE.
+This is NOT a room interior render.
+The output must look like a texture sample of a wall, not a view inside a room.
+
+------------------------------------------------
 
 STYLE REFERENCE:
-Match the visual quality of a high-end anime cinematic background with cyberpunk-inspired anime lighting.
+High-quality anime cinematic background
+Cozy everyday slice-of-life teenager bedroom aesthetic
+Hand-painted animation background quality inspired by classic Japanese animated film environments
 
 Environment style:
-- Deep night anime color palette
-- Neon bounce lighting from outside city lights
-- Clean anime shading
-- Stylized but physically believable lighting
-- Atmospheric futuristic mood
-- Ultra sharp anime background quality
-- Urban anime apartment design
-- Soft glowing particles or light haze allowed
+- Soft modern anime color palette
+- Ghibli anime style white wall
+- Natural indoor daylight with gentle ambient bounce lighting
+- Subtle hand-painted texture softness
+- Slight watercolor-style material blending
+- Clean but organic anime shading
+- Cozy, relaxed, lived-in but tidy atmosphere
+- Calm nostalgic slice-of-life mood
+- Ultra sharp professional anime background quality
+- Materials should feel subtly hand-crafted and imperfect rather than digitally sterile
 
-Scene description:
-- A futuristic anime apartment FRONT wall
-- Large modern glass window integrated into the wall
-- Outside view showing stylized neon city skyline at night
-- Interior architectural design should feel sleek and modern
+------------------------------------------------
 
-Architectural detail suggestions:
-- Matte composite wall materials
-- Thin metallic or composite wall panel segmentation
-- Soft recessed LED strip architectural lighting
-- Minimalist futuristic interior trims
-- Subtle layered panel materials
+SCENE CONTENT:
 
-Technical wall requirements:
-- Orthographic view only
-- Perfectly flat wall surface
-- Camera perpendicular to wall
+A typical anime teenager bedroom FRONT wall containing:
+
+- A centered window integrated into the wall
+- Exterior view showing soft sky, distant houses, trees, or suburban scenery
+- Subtle built-in wall features allowed (flush corkboard, recessed shelf, LED groove)
+
+All elements must be integrated INTO the wall surface.
+
+------------------------------------------------
+
+CRITICAL CAMERA AND GEOMETRY RULES:
+
+- Orthographic projection ONLY
+- Camera perfectly perpendicular to the wall
+- ZERO perspective distortion
+- The wall must appear completely flat
+- The image must look like a cropped mid-section of an infinitely large wall
 - Square composition
-- Seamless edges suitable for cube environment mapping
+- Wall centered and symmetrical
 
-CRITICAL GEOMETRY RULE:
-The wall must appear as an infinite flat surface.
+------------------------------------------------
 
-STRICT PROHIBITIONS:
-- No visible corners
-- No side wall fragments
-- No floor or ceiling lines
-- No perspective depth lines
-- No beams touching image borders
+ABSOLUTE PROHIBITIONS:
 
-Continuity rules:
-- Lighting and materials must continue seamlessly beyond edges
+DO NOT SHOW:
 
-Restrictions:
-- No characters
-- No text or UI
-- No posters or paintings
-- Decorations allowed ONLY if structural and architectural
+- Side walls
+- Room corners
+- Floor
+- Ceiling
+- Baseboards
+- Crown molding
+- Perspective depth lines
+- Any diagonal room edges
+- Any shadow indicating room depth
+- Furniture touching the wall
+- Curtains extending outside the window frame
+- Objects floating in front of the wall
+- Hanging decorations
+- Posters or stickers applied to the wall surface
+
+------------------------------------------------
+
+SURFACE CONTINUITY RULE:
+
+All architectural details must:
+
+- Stay flush with the wall
+- Stay recessed into the wall
+- Maintain seamless continuation across image edges
+- Avoid repetitive tile segmentation
+- Avoid perfect grid panel patterns
+- Preserve natural handcrafted irregularity without breaking flat geometry
+
+------------------------------------------------
+
+WINDOW RULES:
+
+- Window must be embedded flat into the wall
+- Window frame must not create depth perspective
+- Exterior scenery must appear softly distant, painterly, and atmospheric
+- Exterior elements must feel calm, natural, and softly stylized
+- No curtain depth
+- No protruding window ledge
+
+------------------------------------------------
+
+LIGHTING RULES:
+
+- Uniform lighting across the wall surface
+- No directional shadow that suggests room depth
+- Soft natural anime indoor lighting only
+- Slight atmospheric color softness allowed
+- Avoid strong contrast or dramatic cinematic shadows

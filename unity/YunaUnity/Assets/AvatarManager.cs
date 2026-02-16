@@ -101,7 +101,9 @@ public class AvatarManager : MonoBehaviour
             Debug.LogError("CameraPivotFollowXZ not found in scene!");
         }
 
-        string keyRoom = $"Room_B";
+        string[] rooms = { "Room_A", "Room_B", "Room_C", "Room_D" };
+
+        string keyRoom = rooms[UnityEngine.Random.Range(0, rooms.Length)];
 
         var handleRoom = Addressables.LoadAssetAsync<GameObject>(keyRoom);
         currentHandleRoom = handleRoom;
