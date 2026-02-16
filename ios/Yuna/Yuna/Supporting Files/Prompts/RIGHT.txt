@@ -17,20 +17,41 @@ Environment style:
 
 Scene description:
 - The RIGHT wall of the same room
-- Materials and architectural elements must logically continue from the FRONT wall
-- Lighting direction must remain physically consistent with the room light sources
+- Materials must logically continue from the FRONT wall
+- Lighting direction must remain physically consistent
 
-Wall detail requirements (ADD STRUCTURAL DETAIL):
-Include subtle but visually rich architectural elements that remain tileable and flat:
+--------------------------------------------------
+ARCHITECTURAL VARIATION RULE (VERY IMPORTANT)
 
-Allowed details:
-- Stylized Japanese sliding window panels (shoji-style or anime stylized glass panels)
-- Recessed wall niches or alcoves
-- Wooden wall panel segments
-- Built-in symmetrical decorative trim patterns
-- Subtle layered wall panel depth
-- Soft anime-style indoor window glow or diffused daylight through stylized panels
-- Small integrated shelf recesses (must appear flush with wall)
+The RIGHT wall must feel like a different structural section of the same room.
+
+The architectural design language, material family, and proportions must stay consistent, but layout composition must be unique.
+
+--------------------------------------------------
+
+Wall detail requirements:
+
+Include subtle but visually rich architectural elements that remain tileable and flat.
+
+Allowed structural element categories (choose selectively, NOT all at once):
+
+- Decorative wooden panel segmentation
+- Recessed wall alcoves or niches
+- Windows
+- Integrated flush shelving recesses
+- Layered plaster or stylized interior wall sections
+- Structural trim rhythm or panel breaks
+- Subtle material transitions between wood and plaster
+- Soft ambient wall glow gradients
+
+WINDOW USAGE RULE:
+
+Window elements are OPTIONAL.
+
+If a window or panel exists:
+- It must differ in size, placement, and segmentation from the FRONT wall window
+- It must NOT become the dominant focal feature
+- It must appear secondary and integrated into wall structure
 
 All decorative elements MUST:
 - Stay flush or recessed into the wall plane
@@ -73,4 +94,5 @@ Restrictions:
 - No characters
 - No text or UI
 - No paintings, posters, portraits, scrolls, or calligraphy
-- Decorations allowed ONLY if they are structural and tileable
+- Decorations allowed ONLY if they are structural and edge-continuous.
+- Decorative elements must not rely on repeating pattern tiling.
