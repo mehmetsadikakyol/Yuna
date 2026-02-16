@@ -277,6 +277,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
   
     private var wasMutedAtChatOpen: Bool = false
     
+  
     
     // ✅ Loading overlay
     private weak var loadingOverlay: UIView?
@@ -360,6 +361,16 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     func playDanceMP3() {
         initDanceMP3()
         
+        
+        self.speechManager?.setEnableHardPenaltyBargeIn(true)
+ 
+        
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) {
+            self.speechManager?.setEnableHardPenaltyBargeIn(false)
+        }
+        
+        
         audioPlayer?.currentTime = 0
         audioPlayer?.play()
     }
@@ -393,6 +404,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
     
     func stopDanceMP3() {
+        self.speechManager?.setEnableHardPenaltyBargeIn(false)
+        
         audioPlayer?.stop()
         audioPlayer = nil
     }

@@ -63,6 +63,10 @@ final class SpeechManager {
     // Komut beklediğin case'de true yapacaksın.
     private var allowShortCommandBargeIn: Bool = false
     private let shortCommandDbBoost: Float = 8.0        // eşiği 6 dB daha "kolay" yapar
+    
+    private var enableHardPenaltyBargeIn: Bool = false
+    private let hardPenaltyDb: Float = -16.0        // eşiği 6 dB daha "kolay" yapar
+    
 
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
     private var preRoll: [AVAudioPCMBuffer] = []
@@ -115,6 +119,23 @@ final class SpeechManager {
 
     func getAllowShortCommandBargeIn() -> Bool {
         allowShortCommandBargeIn
+    }
+    
+    func setEnableHardPenaltyBargeIn(_ enabled: Bool) {
+        enableHardPenaltyBargeIn = enabled
+        
+        if (enableHardPenaltyBargeIn)
+        {
+            print("❌ BargeIn PENALTY var")
+        }
+        else
+        {
+            print("✅ BargeIn PENALTY yok")
+        }
+    }
+
+    func getEnableHardPenaltyBargeIn() -> Bool {
+        enableHardPenaltyBargeIn
     }
 
     func autoStartListeningIfPermitted() {
@@ -277,10 +298,15 @@ final class SpeechManager {
 
             // ✅ Dynamic threshold: short command modunda eşiği düşür
             // (dbThreshold daha negatif oldukça tetiklemek zorlaşır; biz "boost" ile kolaylaştırıyoruz)
-            let effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
+            var effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
                 ? (self.bargeInDbThreshold - self.shortCommandDbBoost) // örn: -42 -> -50
                 : self.bargeInDbThreshold
-         
+
+            
+            if (enableHardPenaltyBargeIn == true)
+            {
+                effectiveBargeThreshold = effectiveBargeThreshold - hardPenaltyDb
+            }
 
             // ✅ TTS sırasında: drop yok, pre-roll'a sakla
             if awaitingTTS && !bargeAlready {
