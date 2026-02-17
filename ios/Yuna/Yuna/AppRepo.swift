@@ -142,7 +142,7 @@ final class AppRepo {
         let token = UUID(uuidString: userId)
         print("IAP: token parsed? \(token != nil)")
 
-       // await drainUnfinishedTransactions()
+        await drainUnfinishedTransactions()
         
         do {
             print("IAP: fetching products...")
@@ -180,7 +180,7 @@ final class AppRepo {
                     }
 
                     // ✅ converge
-                    //_ = await claimCurrentEntitlements()
+                    _ = await claimCurrentEntitlements()
                   
                 case .unverified(_, let err):
                     print("IAP: unverified err=\(err)")
