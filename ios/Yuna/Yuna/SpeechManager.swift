@@ -53,7 +53,6 @@ final class SpeechManager {
 
     // ✅ Simple input level tracking for “TTS leak suppression”
     private var smoothedDb: Float = -80.0
-    private let suppressionDbThreshold: Float = -45.0   // (drop yok; sadece referans)
     private let bargeInDbThreshold: Float = -42.0       // normal sohbet eşiği
     
     private var smoothedZcr: Float = 0.0
@@ -65,7 +64,7 @@ final class SpeechManager {
     private let shortCommandDbBoost: Float = 8.0        // eşiği 6 dB daha "kolay" yapar
     
     private var enableHardPenaltyBargeIn: Bool = false
-    private let hardPenaltyDb: Float = -16.0        // eşiği 6 dB daha "kolay" yapar
+    private let hardPenaltyDb: Float = -24.0        // eşiği 6 dB daha "kolay" yapar
     
 
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
