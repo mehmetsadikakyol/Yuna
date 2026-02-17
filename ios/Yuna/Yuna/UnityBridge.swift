@@ -361,13 +361,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     func playDanceMP3() {
         initDanceMP3()
         
+        self.speechManager?.dancing = true
+       
+        self.speechManager?.stopSTTMonitorTimer()
+
+        self.speechManager?.stopListeningGracefully()
+            
         
-        self.speechManager?.setEnableHardPenaltyBargeIn(true)
- 
         
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) {
-            self.speechManager?.setEnableHardPenaltyBargeIn(false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 17.0) {
+            self.speechManager?.dancing = false
+            Task { await self.speechManager?.startListeningFlow() }
         }
         
         
@@ -404,7 +408,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
     
     func stopDanceMP3() {
-        self.speechManager?.setEnableHardPenaltyBargeIn(false)
+        self.speechManager?.dancing = false
+        Task { await self.speechManager?.startListeningFlow() }
         
         audioPlayer?.stop()
         audioPlayer = nil

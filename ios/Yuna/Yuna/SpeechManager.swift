@@ -28,6 +28,7 @@ final class SpeechManager {
 
     // MARK: - State
     private var userMutedListening = false
+    public var dancing = false
 
     private var hasDetectedSpeech = false
     private var speechStartedAt: Date?
@@ -53,6 +54,7 @@ final class SpeechManager {
 
     // ✅ Simple input level tracking for “TTS leak suppression”
     private var smoothedDb: Float = -80.0
+    private let suppressionDbThreshold: Float = -45.0   // (drop yok; sadece referans)
     private let bargeInDbThreshold: Float = -42.0       // normal sohbet eşiği
     
     private var smoothedZcr: Float = 0.0
@@ -62,10 +64,6 @@ final class SpeechManager {
     // Komut beklediğin case'de true yapacaksın.
     private var allowShortCommandBargeIn: Bool = false
     private let shortCommandDbBoost: Float = 8.0        // eşiği 6 dB daha "kolay" yapar
-    
-    private var enableHardPenaltyBargeIn: Bool = false
-    private let hardPenaltyDb: Float = -24.0        // eşiği 6 dB daha "kolay" yapar
-    
 
     // ✅ Pre-roll (TTS sırasında ilk heceleri kaybetmemek için)
     private var preRoll: [AVAudioPCMBuffer] = []
@@ -119,23 +117,6 @@ final class SpeechManager {
     func getAllowShortCommandBargeIn() -> Bool {
         allowShortCommandBargeIn
     }
-    
-    func setEnableHardPenaltyBargeIn(_ enabled: Bool) {
-        enableHardPenaltyBargeIn = enabled
-        
-        if (enableHardPenaltyBargeIn)
-        {
-            print("❌ BargeIn PENALTY var")
-        }
-        else
-        {
-            print("✅ BargeIn PENALTY yok")
-        }
-    }
-
-    func getEnableHardPenaltyBargeIn() -> Bool {
-        enableHardPenaltyBargeIn
-    }
 
     func autoStartListeningIfPermitted() {
         if userMutedListening {
@@ -170,7 +151,7 @@ final class SpeechManager {
         setAwaitingUnityTTS?(false)
 
         if autoRestart && !userMutedListening {
-            if !isListening {
+            if !isListening && !dancing {
                 Task { await startListeningFlow() }
             }
         } else {
@@ -206,7 +187,7 @@ final class SpeechManager {
 
     // MARK: - Listening
 
-    private func startListeningFlow() async {
+    public func startListeningFlow() async {
         let speechAuth = await withCheckedContinuation { cont in
             SFSpeechRecognizer.requestAuthorization { status in
                 cont.resume(returning: status)
@@ -297,15 +278,10 @@ final class SpeechManager {
 
             // ✅ Dynamic threshold: short command modunda eşiği düşür
             // (dbThreshold daha negatif oldukça tetiklemek zorlaşır; biz "boost" ile kolaylaştırıyoruz)
-            var effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
+            let effectiveBargeThreshold: Float = self.allowShortCommandBargeIn
                 ? (self.bargeInDbThreshold - self.shortCommandDbBoost) // örn: -42 -> -50
                 : self.bargeInDbThreshold
-
-            
-            if (enableHardPenaltyBargeIn == true)
-            {
-                effectiveBargeThreshold = effectiveBargeThreshold - hardPenaltyDb
-            }
+         
 
             // ✅ TTS sırasında: drop yok, pre-roll'a sakla
             if awaitingTTS && !bargeAlready {
@@ -524,7 +500,7 @@ final class SpeechManager {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self else { return }
-            if !self.userMutedListening {
+            if !self.userMutedListening && !self.dancing {
                 Task { await self.startListeningFlow() }
             }
         }
@@ -532,7 +508,7 @@ final class SpeechManager {
 
     // MARK: - Stop / Cleanup
 
-    private func stopListeningGracefully() {
+    public func stopListeningGracefully() {
         guard isListening else { return }
         guard !isStoppingGracefully else { return }
         isStoppingGracefully = true
