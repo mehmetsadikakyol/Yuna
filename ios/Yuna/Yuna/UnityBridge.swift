@@ -369,7 +369,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             
         
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 22.0) {
             self.speechManager?.dancing = false
             Task { await self.speechManager?.startListeningFlow() }
         }
