@@ -15,7 +15,7 @@ public class AnimationPlayer : MonoBehaviour
     public string[] talkStateNames = { "Talking_6", "Talking_9", "Talking_11", "Talking_12", "Talking_13", "Talking_17", };
 
     //public string[] turnStateNames = { "Turn" };
-    public string[] danceStateNames = { "Dance_1", "Dance_2" };
+    public string[] danceStateNames = { "Dance_1" };
     public string[] waveStateNames = { "Wave_1", "Wave_2" };
     //public string[] jumpStateNames = { "Jump" };
     //public string[] clapStateNames = { "Clap" };
