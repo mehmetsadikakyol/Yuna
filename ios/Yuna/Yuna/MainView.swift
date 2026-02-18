@@ -419,8 +419,9 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(creditsTextRemaining.map(String.init) ?? "—")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white).monospacedDigit()
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .monospacedDigit()
 
                     Image(systemName: "text.bubble.fill")
                         .font(.system(size: 12, weight: .semibold))
@@ -431,23 +432,26 @@ struct MainView: View {
                         .foregroundColor(.white.opacity(0.65))
 
                     Text(creditsVoiceRemaining.map(String.init) ?? "—")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white).monospacedDigit()
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .monospacedDigit()
 
                     Image(systemName: "waveform")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
                 }
-                .lineLimit(1).minimumScaleFactor(0.75)
-
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+          
                 if !creditsSubText.isEmpty {
                     Text(creditsSubText)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white.opacity(0.62))
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
         }
+        .frame(minWidth: 125)
         .padding(.horizontal, 10)
         .frame(height: 46)
         .background(.ultraThinMaterial.opacity(0.20))
