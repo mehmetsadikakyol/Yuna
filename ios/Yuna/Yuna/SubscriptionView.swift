@@ -288,23 +288,25 @@ final class SubscriptionViewModel: ObservableObject {
     private var didBootstrap = false
     private var uiRefreshTick: Int = 0 // görünür plan listesi cachedPlan'a bağlı; refresh için
 
-    var titleText: String { "Unlock more with Yuna" }
+    
+    var titleText: String {  NSLocalizedString("Unlock more with Yuna", comment: "")
+    }
     
     var subtitleText: String {
         switch selectedPlan {
         case .plus:
-            return "Get daily 5,000 voice credits & 100 chat messages with full avatar customization."
+            return NSLocalizedString("Get daily 5,000 voice credits & 100 chat messages with full avatar customization.", comment: "")
         case .pro:
-            return "Get daily 11,000 voice credits & 250 chat messages with full avatar customization."
+            return NSLocalizedString("Get daily 11,000 voice credits & 250 chat messages with full avatar customization.", comment: "")
         case .ultra:
-            return "Get daily 30,000 voice credits & 1000 chat messages with full avatar customization."
+            return NSLocalizedString("Get daily 30,000 voice credits & 1000 chat messages with full avatar customization.", comment: "")
         case .free:
             return ""
         }
     }
 
     var ctaText: String {
-        "Continue"
+        NSLocalizedString("Continue", comment: "")
     }
 
     var visiblePlans: [AppRepo.Plan] {

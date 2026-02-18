@@ -187,31 +187,31 @@ struct SettingsView: View {
     private var listCard: some View {
         ModernCard {
             VStack(spacing: 0) {
-                SettingsRowModern(title: "Rate & Review", icon: "star.fill", tint: .yellow) {
+                SettingsRowModern(title: NSLocalizedString("Rate & Review", comment: ""), icon: "star.fill", tint: .yellow) {
                     requestReview()
                 }
 
                 DividerLine()
 
-                SettingsRowModern(title: "Share App", icon: "square.and.arrow.up", tint: .white.opacity(0.9)) {
+                SettingsRowModern(title: NSLocalizedString("Share App", comment: ""), icon: "square.and.arrow.up", tint: .white.opacity(0.9)) {
                     showShareSheet = true
                 }
 
                 DividerLine()
 
-                SettingsRowModern(title: "Contact Us", icon: "envelope.fill", tint: .white.opacity(0.9)) {
+                SettingsRowModern(title: NSLocalizedString("Contact Us", comment: ""), icon: "envelope.fill", tint: .white.opacity(0.9)) {
                     openMail()
                 }
 
                 DividerLine()
 
-                SettingsRowModern(title: "Terms of Use", icon: "doc.text.fill", tint: .white.opacity(0.9)) {
+                SettingsRowModern(title: NSLocalizedString("Terms of Use", comment: ""), icon: "doc.text.fill", tint: .white.opacity(0.9)) {
                     UIApplication.shared.open(termsURL)
                 }
 
                 DividerLine()
 
-                SettingsRowModern(title: "Privacy Policy", icon: "hand.raised.fill", tint: .white.opacity(0.9)) {
+                SettingsRowModern(title: NSLocalizedString("Privacy Policy", comment: ""), icon: "hand.raised.fill", tint: .white.opacity(0.9)) {
                     UIApplication.shared.open(privacyURL)
                 }
 
@@ -220,7 +220,7 @@ struct SettingsView: View {
                     .fill(Color.clear)
                     .frame(height: 10)
 
-                DangerRowModern(title: "Forget Me") {
+                DangerRowModern(title: NSLocalizedString("Forget Me", comment: "")) {
                     showForgetConfirm1 = true
                 }
             }

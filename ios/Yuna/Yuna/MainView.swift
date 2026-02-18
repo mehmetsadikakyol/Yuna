@@ -811,7 +811,7 @@ struct MainView: View {
             creditsPlan = plan
             creditsTextRemaining = tRem
             creditsVoiceRemaining = vRem
-            creditsSubText = plan.isEmpty ? "" : "Daily • \(plan)"
+            creditsSubText = plan.isEmpty ? "" : NSLocalizedString("Daily", comment: "") + " • \(plan)"
             
             print("🧾 credits response plan=", decoded.plan ?? "nil", "respUserId=", decoded.userId ?? "nil")
             

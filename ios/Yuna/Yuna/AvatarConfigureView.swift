@@ -73,7 +73,7 @@ where T: Hashable & CaseIterable & RawRepresentable,
                     .frame(width: 36, height: 5)
                     .padding(.top, 6)
 
-                Text("Select \(title)")
+                Text(NSLocalizedString("Select", comment: "") + " \(title)")
                     .foregroundColor(.white)
                     .font(.system(size: 20, weight: .bold))
 
@@ -212,28 +212,28 @@ struct AvatarConfigureView: View {
                                     .font(.system(size: 16, weight: .bold))
                                 
                                 PremiumEnumSelectorRow(
-                                    title: "Vibe",
+                                    title: NSLocalizedString("Vibe", comment: ""),
                                     selection: $draft.persona.vibe
                                 )
 
                                 DividerLine()
 
                                 PremiumEnumSelectorRow(
-                                    title: "Expressiveness",
+                                    title: NSLocalizedString("Expressiveness", comment: ""),
                                     selection: $draft.persona.expressiveness
                                 )
 
                                 DividerLine()
 
                                 PremiumEnumSelectorRow(
-                                    title: "Verbosity",
+                                    title: NSLocalizedString("Verbosity", comment: ""),
                                     selection: $draft.persona.verbosity
                                 )
 
                                 DividerLine()
 
                                 PremiumEnumSelectorRow(
-                                    title: "Playfulness",
+                                    title: NSLocalizedString("Playfulness", comment: ""),
                                     selection: $draft.persona.playfulness
                                 )
 
@@ -325,7 +325,7 @@ struct AvatarConfigureView: View {
                     )
 
                 VStack(alignment: .center, spacing: 4) {
-                    Text("Costume \(currentCostume + 1)")
+                    Text(NSLocalizedString("Costume", comment: "") + " \(currentCostume + 1)")
                         .foregroundColor(.white.opacity(0.92))
                         .font(.system(size: 14, weight: .semibold))
                         .frame(width: 90, alignment: .center) // ⬅️ KRİTİK

@@ -1143,7 +1143,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
 
         let ph = UILabel()
         ph.translatesAutoresizingMaskIntoConstraints = false
-        ph.text = "Ask anything"
+        ph.text = NSLocalizedString("Ask anything", comment: "")
         ph.textColor = UIColor.white.withAlphaComponent(0.55)
         ph.font = tv.font
         ph.numberOfLines = 1
@@ -1614,7 +1614,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         let send = UIButton(type: .system)
         send.translatesAutoresizingMaskIntoConstraints = false
         send.tintColor = .white
-        send.setTitle("Send", for: .normal)
+        send.setTitle(NSLocalizedString("Send", comment: ""), for: .normal)
         send.backgroundColor = purple.withAlphaComponent(0.62)
         
         send.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
