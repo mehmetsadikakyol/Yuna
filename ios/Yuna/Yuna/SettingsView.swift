@@ -174,12 +174,7 @@ struct SettingsView: View {
         // MAX'ta görünmesin
         if p == "MAX" { return false }
 
-        // ŞU AN: PRO'da görünmesin
-        // İleride "PRO'da da görünsün, MAX'ta görünmesin" dersen:
-        // bu satırı kaldırman yeterli.
-        if p == "PRO" { return false }
 
-        // FREE, PLUS, "" (unknown) -> göster
         return true
     }
 
