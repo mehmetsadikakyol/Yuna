@@ -358,6 +358,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Yuna/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Yuna;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -409,6 +411,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Yuna/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Yuna;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
