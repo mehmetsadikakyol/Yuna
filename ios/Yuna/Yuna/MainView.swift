@@ -9,9 +9,195 @@ struct Spinner: UIViewRepresentable {
     func updateUIView(_ uiView: UIActivityIndicatorView, context: Context) {}
 }
 
+
+private func resolvedLocale(for lang: YunaLanguage) -> Locale {
+    YunaLocaleResolver.resolveLocale(for: lang)
+}
+
+private func displayTitle(_ lang: YunaLanguage) -> String {
+    if lang == .auto {
+        let resolved = resolvedLocale(for: lang)
+        return "Auto (\(resolved.identifier))"
+    }
+    return lang.displayName
+}
+
+private func subtitle(_ lang: YunaLanguage) -> String? {
+    if lang == .auto {
+        return "Uses your device language"
+    }
+    return nil
+}
+
+private func flag(for localeId: String) -> String {
+    let region = localeId.split(separator: "-").last ?? ""
+    return region
+        .uppercased()
+        .unicodeScalars
+        .compactMap { UnicodeScalar(127397 + $0.value) }
+        .map { String($0) }
+        .joined()
+}
+
+
+struct LanguageSelectorPremium: View {
+
+    @Binding var selected: YunaLanguage
+    var onChanged: ((YunaLanguage) -> Void)?
+
+    @State private var showSheet = false
+
+    var body: some View {
+        Button {
+            showSheet = true
+        } label: {
+
+            HStack(spacing: 8) {
+
+                Text(displayTitle(selected))
+                    .foregroundColor(.white)
+                    .font(.system(size: 14, weight: .semibold))
+
+                Image(systemName: "chevron.down")
+                    .foregroundColor(.white.opacity(0.6))
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.white.opacity(0.10))
+            )
+        }
+        .sheet(isPresented: $showSheet) {
+            LanguageSheetPremium(
+                selected: $selected
+            ) { lang in
+                onChanged?(lang)
+                showSheet = false
+            }
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+    }
+    
+}
+
+struct LanguageSheetPremium: View {
+
+    @Binding var selected: YunaLanguage
+    var onChanged: (YunaLanguage) -> Void
+
+    var body: some View {
+
+        ZStack {
+
+            Color.appBackgroundColor.ignoresSafeArea()
+
+            VStack(spacing: 18) {
+
+                Capsule()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 6)
+
+                Text("Select Language")
+                    .foregroundColor(.white)
+                    .font(.system(size: 20, weight: .bold))
+
+                ScrollView {
+                    VStack(spacing: 10) {
+
+                        // ⭐ Auto en üstte
+                        languageRow(.auto)
+
+                        ForEach(
+                            YunaLanguage.allCases.filter { $0 != .auto }
+                        ) { lang in
+                            languageRow(lang)
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func languageRow(_ lang: YunaLanguage) -> some View {
+
+        let resolved = resolvedLocale(for: lang)
+        let isSelected = selected == lang
+
+        return Button {
+
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                selected = lang
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                onChanged(lang)
+            }
+
+        } label: {
+
+            HStack(spacing: 12) {
+
+                // ⭐ Flag
+                Text(flag(for: resolved.identifier))
+                    .font(.system(size: 22))
+
+                VStack(alignment: .leading, spacing: 3) {
+
+                    Text(displayTitle(lang))
+                        .foregroundColor(.white)
+                        .font(.system(size: 15, weight: .semibold))
+
+                    if let sub = subtitle(lang) {
+                        Text(sub)
+                            .foregroundColor(.white.opacity(0.55))
+                            .font(.system(size: 12))
+                    }
+                }
+
+                Spacer()
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.white)
+                        .font(.system(size: 20))
+                        .transition(.scale)
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(isSelected
+                          ? Color.white.opacity(0.14)
+                          : Color.white.opacity(0.06))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.white.opacity(isSelected ? 0.25 : 0.08))
+                    )
+            )
+            .shadow(
+                color: isSelected
+                ? Color.white.opacity(0.15)
+                : .clear,
+                radius: 8
+            )
+        }
+    }
+}
+
+
 struct MainView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
+    
 
     @State private var showSettings = false
     @State private var showConfigure = false
@@ -304,21 +490,13 @@ struct MainView: View {
 
                     Spacer(minLength: 8)
 
-                    Picker("", selection: $settings.answerLanguage) {
-                        ForEach(YunaLanguage.allCases) { l in
-                            Text(l.displayName).tag(l)
-                        }
+                    LanguageSelectorPremium(
+                        selected: $settings.answerLanguage
+                    ) { newLang in
+                        YunaIdentity.clearConversationId()
+                        YunaIdentity.setSettings(settings)
+                        Task { await refreshCredits() }
                     }
-                    .pickerStyle(.menu)
-                    .tint(.white)
-                    .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
                 }
             }
         }
