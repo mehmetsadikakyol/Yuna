@@ -1,5 +1,146 @@
 import SwiftUI
 
+
+struct PremiumEnumSelectorRow<T>: View
+where T: Hashable & CaseIterable & RawRepresentable,
+      T.RawValue == String {
+
+    let title: String
+    @Binding var selection: T
+
+    @State private var showSheet = false
+
+    var body: some View {
+
+        HStack(spacing: 12) {
+
+            Text(title)
+                .foregroundColor(.white.opacity(0.85))
+                .font(.system(size: 14, weight: .semibold))
+
+            Spacer()
+
+            Button {
+                showSheet = true
+            } label: {
+                HStack(spacing: 6) {
+
+                    Text(selection.rawValue.capitalized)
+                        .foregroundColor(.white)
+                        .font(.system(size: 14, weight: .semibold))
+
+                    Image(systemName: "chevron.down")
+                        .foregroundColor(.white.opacity(0.6))
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(Color.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(0.10))
+                )
+            }
+        }
+        .sheet(isPresented: $showSheet) {
+            PremiumEnumSheet(
+                title: title,
+                selection: $selection
+            )
+            .presentationDetents([.medium])
+        }
+    }
+}
+
+struct PremiumEnumSheet<T>: View
+where T: Hashable & CaseIterable & RawRepresentable,
+      T.RawValue == String {
+
+    let title: String
+    @Binding var selection: T
+
+    var body: some View {
+
+        ZStack {
+
+            Color.appBackgroundColor.ignoresSafeArea()
+
+            VStack(spacing: 18) {
+
+                Capsule()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 6)
+
+                Text("Select \(title)")
+                    .foregroundColor(.white)
+                    .font(.system(size: 20, weight: .bold))
+
+                ScrollView {
+                    VStack(spacing: 10) {
+
+                        ForEach(Array(T.allCases), id: \.self) { value in
+                            row(value)
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func row(_ value: T) -> some View {
+
+        let isSelected = selection == value
+
+        return Button {
+
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                selection = value
+            }
+
+        } label: {
+
+            HStack {
+
+                Text(value.rawValue.capitalized)
+                    .foregroundColor(.white)
+                    .font(.system(size: 15, weight: .semibold))
+
+                Spacer()
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.white)
+                        .font(.system(size: 20))
+                        .transition(.scale)
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(isSelected
+                          ? Color.white.opacity(0.14)
+                          : Color.white.opacity(0.06))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.white.opacity(isSelected ? 0.25 : 0.08))
+                    )
+            )
+            .shadow(
+                color: isSelected
+                ? Color.white.opacity(0.15)
+                : .clear,
+                radius: 8
+            )
+        }
+    }
+}
+
+
 struct AvatarConfigureView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -69,36 +210,34 @@ struct AvatarConfigureView: View {
                                 Text("Personality")
                                     .foregroundColor(.white)
                                     .font(.system(size: 16, weight: .bold))
-
-                                PickerRow(title: "Vibe", selection: $draft.persona.vibe) {
-                                    ForEach(YunaVibe.allCases, id: \.self) { v in
-                                        Text(v.rawValue.capitalized).tag(v)
-                                    }
-                                }
-
-                                DividerLine()
-
-                                PickerRow(title: "Expressiveness", selection: $draft.persona.expressiveness) {
-                                    ForEach(YunaExpressiveness.allCases, id: \.self) { v in
-                                        Text(v.rawValue.capitalized).tag(v)
-                                    }
-                                }
+                                
+                                PremiumEnumSelectorRow(
+                                    title: "Vibe",
+                                    selection: $draft.persona.vibe
+                                )
 
                                 DividerLine()
 
-                                PickerRow(title: "Verbosity", selection: $draft.persona.verbosity) {
-                                    ForEach(YunaVerbosity.allCases, id: \.self) { v in
-                                        Text(v.rawValue.capitalized).tag(v)
-                                    }
-                                }
+                                PremiumEnumSelectorRow(
+                                    title: "Expressiveness",
+                                    selection: $draft.persona.expressiveness
+                                )
 
                                 DividerLine()
 
-                                PickerRow(title: "Playfulness", selection: $draft.persona.playfulness) {
-                                    ForEach(YunaPlayfulness.allCases, id: \.self) { v in
-                                        Text(v.rawValue.capitalized).tag(v)
-                                    }
-                                }
+                                PremiumEnumSelectorRow(
+                                    title: "Verbosity",
+                                    selection: $draft.persona.verbosity
+                                )
+
+                                DividerLine()
+
+                                PremiumEnumSelectorRow(
+                                    title: "Playfulness",
+                                    selection: $draft.persona.playfulness
+                                )
+
+                               
                             }
                         }
                         .padding(.horizontal, 16) // ✅
