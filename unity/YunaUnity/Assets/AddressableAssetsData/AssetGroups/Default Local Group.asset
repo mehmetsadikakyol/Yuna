@@ -42,11 +42,6 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 7b3090df76f88422cbae2806c8a94d75
-    m_Address: avatar_kevin_c2
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: c37e33c0fb2df724da74250a01b40660
     m_Address: avatar_yuna_c1
     m_ReadOnly: 0
@@ -54,6 +49,11 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: cef6ada31eec245b7ae8bfab89d19251
     m_Address: Room_A
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d0c9f945cdef84b58ba0c2dac46e88bc
+    m_Address: avatar_kevin_c2
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
