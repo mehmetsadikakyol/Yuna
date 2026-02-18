@@ -664,6 +664,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             queue: .main
         ) { [weak self] _ in
             
+            print("✅ UnityBridge: YunaUnityReady")
             
             //DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
                 self?.resetButton?.alpha = 1.0
