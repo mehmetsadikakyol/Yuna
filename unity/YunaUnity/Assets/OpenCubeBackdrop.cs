@@ -1,4 +1,7 @@
 using UnityEngine;
+using System.IO;
+using System.Collections;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class OpenCubeBackdrop : MonoBehaviour
@@ -14,6 +17,8 @@ public class OpenCubeBackdrop : MonoBehaviour
     public Material topMat;
     public Material bottomMat;
     public Material backMat;
+
+    private List<Texture2D> loadedTextures = new List<Texture2D>();
 
     void Start()
     {
@@ -121,4 +126,49 @@ public class OpenCubeBackdrop : MonoBehaviour
             tris[i + 2] = tmp;
         }
     }
+    
+    public IEnumerator LoadMaterialsFromStreamingAssets(string roomName)
+    {
+        foreach (var tex in loadedTextures)
+        {
+            if (tex != null)
+                Destroy(tex);
+        }
+
+        loadedTextures.Clear();
+
+        string basePath = Path.Combine(Application.streamingAssetsPath, "Textures");
+
+        // Dosya isimlerini parametreye göre üret
+        (Material mat, string fileName)[] matFiles = new (Material, string)[]
+        {
+            (leftMat,   $"{roomName}_Left.jpg"),
+            (rightMat,  $"{roomName}_Right.jpg"),
+            (topMat,    $"{roomName}_Top.jpg"),
+            (bottomMat, $"{roomName}_Bottom.jpg"),
+            (backMat,   $"{roomName}_Back.jpg")
+        };
+
+        foreach (var (mat, fileName) in matFiles)
+        {
+            string fullPath = Path.Combine(basePath, fileName);
+
+            if (!File.Exists(fullPath))
+            {
+                Debug.LogError("File not found: " + fullPath);
+                continue;
+            }
+
+            byte[] data = File.ReadAllBytes(fullPath);
+
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            tex.LoadImage(data, true); // true = nonReadable (mobil için daha iyi)
+
+            mat.mainTexture = tex;
+            loadedTextures.Add(tex);
+
+            yield return null; // frame'i kilitlememek için
+        }
+    }
+
 }

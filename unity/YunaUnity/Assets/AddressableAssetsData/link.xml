@@ -2,7 +2,6 @@
   <assembly fullname="Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="AnimationPlayer" preserve="all" />
     <type fullname="HeadRotationOffset" preserve="all" />
-    <type fullname="OpenCubeBackdrop" preserve="all" />
     <type fullname="YunaFaceExpressions" preserve="all" />
     <type fullname="YunaTTSPlayer" preserve="all" />
     <type fullname="YunaFaceExpressions/ExpressionPreset" preserve="nothing" serialized="true" />
@@ -77,8 +76,6 @@
     <type fullname="UnityEngine.GameObject" preserve="all" />
     <type fullname="UnityEngine.Material" preserve="all" />
     <type fullname="UnityEngine.Mesh" preserve="all" />
-    <type fullname="UnityEngine.MeshFilter" preserve="all" />
-    <type fullname="UnityEngine.MeshRenderer" preserve="all" />
     <type fullname="UnityEngine.Object" preserve="all" />
     <type fullname="UnityEngine.Shader" preserve="all" />
     <type fullname="UnityEngine.SkinnedMeshRenderer" preserve="all" />

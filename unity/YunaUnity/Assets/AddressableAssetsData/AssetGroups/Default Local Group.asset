@@ -22,13 +22,8 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 310f37bdba72f4fc2a885ffe57663821
-    m_Address: Room_D
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 321e03fe9a31140f4ae82acef1afb958
-    m_Address: Room_B
+  - m_GUID: 4f86228bf78994e1d9300d88f5c76b86
+    m_Address: avatar_kevin_c2
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -37,23 +32,8 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 77d53bb6cfc9847ee8e430e62c22937f
-    m_Address: Room_C
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: c37e33c0fb2df724da74250a01b40660
     m_Address: avatar_yuna_c1
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: cef6ada31eec245b7ae8bfab89d19251
-    m_Address: Room_A
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: d0c9f945cdef84b58ba0c2dac46e88bc
-    m_Address: avatar_kevin_c2
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

@@ -13,13 +13,11 @@ public class AvatarManager : MonoBehaviour
 
 
     [SerializeField] private Transform spawnPoint;
-    [SerializeField] private Transform roomSpawnPoint;
+  
 
     private GameObject currentAvatar;
-    private GameObject currentRoom;
     private AsyncOperationHandle<GameObject>? currentHandle;
-    private AsyncOperationHandle<GameObject>? currentHandleRoom;
-
+  
     private void Start()
     {
         
@@ -41,11 +39,7 @@ public class AvatarManager : MonoBehaviour
             Destroy(currentAvatar);
             currentAvatar = null;
         }
-        if (currentRoom != null)
-        {
-            Destroy(currentRoom);
-            currentRoom = null;
-        }
+        
 
         
 
@@ -55,12 +49,7 @@ public class AvatarManager : MonoBehaviour
             Addressables.Release(currentHandle.Value);
             currentHandle = null;
         }
-        if (currentHandleRoom.HasValue)
-        {
-            Addressables.Release(currentHandleRoom.Value);
-            currentHandleRoom = null;
-        }
-
+        
         // 3) iOS için bellek temizliği (fark ettirir)
         yield return Resources.UnloadUnusedAssets();
         System.GC.Collect();
@@ -105,20 +94,22 @@ public class AvatarManager : MonoBehaviour
 
         string keyRoom = rooms[UnityEngine.Random.Range(0, rooms.Length)];
 
-        var handleRoom = Addressables.LoadAssetAsync<GameObject>(keyRoom);
-        currentHandleRoom = handleRoom;
+      
 
-        yield return handleRoom;
-
-        if (handleRoom.Status != AsyncOperationStatus.Succeeded || handleRoom.Result == null)
+        GameObject roomA = GameObject.Find(keyRoom);
+        if(roomA != null)
         {
-            Debug.LogError("Room load failed: " + keyRoom);
-            yield break;
+            OpenCubeBackdrop backdrop = roomA.GetComponent<OpenCubeBackdrop>();
+            if(backdrop != null)
+            {
+                // Örnek: coroutine çağır
+                yield return StartCoroutine(backdrop.LoadMaterialsFromStreamingAssets("Room_A"));
+            }
         }
-
-        // 5) Spawn et
-        currentRoom = Instantiate(handleRoom.Result, roomSpawnPoint.position, roomSpawnPoint.rotation, roomSpawnPoint);
-
+        else
+        {
+            Debug.LogError("Room_A bulunamadı!");
+        }
 
 
         // İlk frame'de çalışır -> sahne yüklenmiş olur.
