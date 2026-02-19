@@ -96,14 +96,14 @@ public class AvatarManager : MonoBehaviour
 
       
 
-        GameObject roomA = GameObject.Find(keyRoom);
+        GameObject roomA = GameObject.Find("Room_A");
         if(roomA != null)
         {
             OpenCubeBackdrop backdrop = roomA.GetComponent<OpenCubeBackdrop>();
             if(backdrop != null)
             {
                 // Örnek: coroutine çağır
-                yield return StartCoroutine(backdrop.LoadMaterialsFromStreamingAssets("Room_A"));
+                yield return StartCoroutine(backdrop.LoadMaterialsFromStreamingAssets(keyRoom));
             }
         }
         else
