@@ -80,11 +80,14 @@ public class AvatarManager : MonoBehaviour
 
             for (int i = 0; i < mats.Length; i++)
             {
-                if (mats[i].HasProperty("_ShadowReceive"))
-                    mats[i].SetFloat("_ShadowReceive", 0f);
+                if (mats[i].HasProperty("_ShadowStrength"))
+                    mats[i].SetFloat("_ShadowStrength", 0.5f);
 
-                if (mats[i].HasProperty("_UseShadow"))
-                    mats[i].SetInt("_UseShadow", 0);
+                //if (mats[i].HasProperty("_ShadowReceive"))
+                  //  mats[i].SetFloat("_ShadowReceive", 0f);
+
+                //if (mats[i].HasProperty("_UseShadow"))
+                  //  mats[i].SetInt("_UseShadow", 0);
             }
 
             r.materials = mats;
