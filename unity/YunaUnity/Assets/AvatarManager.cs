@@ -20,7 +20,7 @@ public class AvatarManager : MonoBehaviour
   
     private void Start()
     {
-        
+
     }
 
     // iOS'tan UnitySendMessage ile çağrılacak
@@ -68,6 +68,30 @@ public class AvatarManager : MonoBehaviour
 
         // 5) Spawn et
         currentAvatar = Instantiate(handle.Result, spawnPoint.position, spawnPoint.rotation, spawnPoint);
+
+
+        yield return null; // iOS için güvenli frame
+
+        Renderer[] renderers = currentAvatar.GetComponentsInChildren<Renderer>(true);
+
+        foreach (Renderer r in renderers)
+        {
+            Material[] mats = r.materials;
+
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i].HasProperty("_ShadowReceive"))
+                    mats[i].SetFloat("_ShadowReceive", 0f);
+
+                if (mats[i].HasProperty("_UseShadow"))
+                    mats[i].SetInt("_UseShadow", 0);
+            }
+
+            r.materials = mats;
+        }
+
+
+        
 
         // Bridge'e bildir
         var bridge = FindObjectOfType<YunaUnityBridge>();
