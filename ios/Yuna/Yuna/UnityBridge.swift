@@ -3,6 +3,7 @@ import AVFAudio
 import UnityFramework
 import Security
 import WebKit
+import PhotosUI
 
 @_silgen_name("UnitySendMessage")
 func UnitySendMessage(
@@ -431,6 +432,17 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private var chatMessages: [ChatMessage] = []
     private var isChatOverlayOpen: Bool = false
     private var isChatSending: Bool = false
+
+    // ✅ Photo Ask state
+    private var selectedPhotoBase64: String?
+    private var selectedPhotoMimeType: String = "image/jpeg"
+    private var selectedPhotoImage: UIImage?
+    private enum PhotoAttachContext { case askPill, chatOverlay }
+    private var photoSourceContext: PhotoAttachContext = .askPill
+    private weak var askPhotoThumbView: UIView?
+    private weak var chatPhotoThumbView: UIView?
+    private weak var askAttachButton: UIButton?
+    private weak var chatAttachButton: UIButton?
 
     // MARK: - Public
     func loadAvatar(_ avatarId: String) {
@@ -1191,6 +1203,15 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             forImageIn: .normal
         )
 
+        // Paperclip attach button (left side of pill)
+        let askAttach = UIButton(type: .system)
+        askAttach.translatesAutoresizingMaskIntoConstraints = false
+        askAttach.tintColor = UIColor.white.withAlphaComponent(0.75)
+        askAttach.setImage(UIImage(systemName: "paperclip", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
+        askAttach.addTarget(self, action: #selector(askAttachTapped), for: .touchUpInside)
+        self.askAttachButton = askAttach
+
+        pill.addSubview(askAttach)
         pill.addSubview(tv)
         pill.addSubview(send)
 
@@ -1244,7 +1265,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             pill.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
             pill.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
 
-            tv.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
+            askAttach.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 10),
+            askAttach.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            askAttach.widthAnchor.constraint(equalToConstant: 28),
+            askAttach.heightAnchor.constraint(equalToConstant: 28),
+
+            tv.leadingAnchor.constraint(equalTo: askAttach.trailingAnchor, constant: 6),
             tv.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -8),
             tv.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
             tv.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4),
@@ -1466,14 +1492,30 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     private func sendAskAnythingIfNeeded() {
         let raw = askTextView?.text ?? ""
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || selectedPhotoBase64 != nil else { return }
 
         askTextView?.text = ""
         askPlaceholderLabel?.isHidden = false
         resetAskInputToSingleLine(animated: true)
-
         askTextView?.resignFirstResponder()
-        handleUserText(text)
+
+        if let base64 = selectedPhotoBase64 {
+            let mimeType = selectedPhotoMimeType
+            clearPhotoAttachment()
+            askPhotoThumbView?.removeFromSuperview()
+            askPhotoThumbView = nil
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let response = try await self.callBackendAskPhoto(message: text, imageBase64: base64, mimeType: mimeType)
+                    DispatchQueue.main.async { speakInUnity(from: response) }
+                } catch {
+                    print("❌ askPhoto (ask pill) error:", error)
+                }
+            }
+        } else {
+            handleUserText(text)
+        }
     }
 
     func addSoftShadow(_ v: UIView) {
@@ -1637,6 +1679,15 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         
         send.addTarget(self, action: #selector(chatOverlaySendTapped), for: .touchUpInside)
         
+        // Paperclip attach button inside inputPill (left side)
+        let chatAttach = UIButton(type: .system)
+        chatAttach.translatesAutoresizingMaskIntoConstraints = false
+        chatAttach.tintColor = UIColor.white.withAlphaComponent(0.75)
+        chatAttach.setImage(UIImage(systemName: "paperclip", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
+        chatAttach.addTarget(self, action: #selector(chatAttachTapped), for: .touchUpInside)
+        self.chatAttachButton = chatAttach
+
+        inputPill.addSubview(chatAttach)
         inputPill.addSubview(tv)
         inputBar.addSubview(inputPill)
         inputBar.addSubview(send)
@@ -1693,7 +1744,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             inputPillMinH,
             inputPill.trailingAnchor.constraint(equalTo: send.leadingAnchor, constant: -10),
 
-            tv.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 14),
+            chatAttach.leadingAnchor.constraint(equalTo: inputPill.leadingAnchor, constant: 10),
+            chatAttach.centerYAnchor.constraint(equalTo: inputPill.centerYAnchor),
+            chatAttach.widthAnchor.constraint(equalToConstant: 28),
+            chatAttach.heightAnchor.constraint(equalToConstant: 28),
+
+            tv.leadingAnchor.constraint(equalTo: chatAttach.trailingAnchor, constant: 6),
             tv.trailingAnchor.constraint(equalTo: inputPill.trailingAnchor, constant: -14),
             tv.topAnchor.constraint(equalTo: inputPill.topAnchor, constant: 6),
             tv.bottomAnchor.constraint(equalTo: inputPill.bottomAnchor, constant: -6),
@@ -2030,15 +2086,25 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         guard !isChatSending else { return }
         let raw = chatTextView?.text ?? ""
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || selectedPhotoBase64 != nil else { return }
+
+        let photoBase64 = selectedPhotoBase64
+        let photoMime = selectedPhotoMimeType
+        if photoBase64 != nil {
+            clearPhotoAttachment()
+            chatPhotoThumbView?.removeFromSuperview()
+            chatPhotoThumbView = nil
+        }
 
         chatTextView?.text = ""
         chatTextPlaceholderLabel?.isHidden = false
         resetChatInputToSingleLine(animated: true)
-        
-        
+
         // ✅ Chat overlay: DO NOT send to Unity TTS. Show in UI + fetch backend + show assistant text.
-        appendChat(.user, text)
+        let userDisplayText = photoBase64 != nil
+            ? (text.isEmpty ? "📷" : "📷 \(text)")
+            : text
+        appendChat(.user, userDisplayText)
         setChatSending(true)
 
         Task { [weak self] in
@@ -2088,17 +2154,25 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                 
                 if (!isVideoPickerActive || wontOpenVideo)
                 {
-                    let out = try await self.callBackendChatTextOnly(message: text)
-                    
-                    let assistantText = self.resolveText(out.parsed)
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self else { return }
-                        self.appendChat(.assistant, assistantText)
-
-                        // actions follow-ups in chat overlay (text-only)
-                        self.handleTextChatActionsIfNeeded(userMessage: text, decoded: out.parsed)
-
-                        self.setChatSending(false)
+                    if let base64 = photoBase64 {
+                        // ✅ Photo ask path
+                        let response = try await self.callBackendAskPhoto(message: text, imageBase64: base64, mimeType: photoMime)
+                        let assistantText = self.resolveText(response)
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+                            self.appendChat(.assistant, assistantText)
+                            self.setChatSending(false)
+                        }
+                    } else {
+                        // ✅ Normal text chat path
+                        let out = try await self.callBackendChatTextOnly(message: text)
+                        let assistantText = self.resolveText(out.parsed)
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self else { return }
+                            self.appendChat(.assistant, assistantText)
+                            self.handleTextChatActionsIfNeeded(userMessage: text, decoded: out.parsed)
+                            self.setChatSending(false)
+                        }
                     }
                 }
                 
@@ -2998,6 +3072,232 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
     }
 
+    // MARK: - Photo Ask
+
+    @objc private func askAttachTapped() {
+        photoSourceContext = .askPill
+        guard let btn = askAttachButton else { return }
+        showPhotoPickerOptions(from: btn)
+    }
+
+    @objc private func chatAttachTapped() {
+        photoSourceContext = .chatOverlay
+        guard let btn = chatAttachButton else { return }
+        showPhotoPickerOptions(from: btn)
+    }
+
+    private func showPhotoPickerOptions(from sourceView: UIView) {
+        guard let vc = topMostViewController() else { return }
+        let alert = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Camera", comment: ""), style: .default) { [weak self] _ in
+            self?.presentCamera(from: vc)
+        })
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Photo Library", comment: ""), style: .default) { [weak self] _ in
+            self?.presentPhotoPicker(from: vc)
+        })
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        if let popover = alert.popoverPresentationController {
+            popover.sourceView = sourceView
+            popover.sourceRect = sourceView.bounds
+        }
+        vc.present(alert, animated: true)
+    }
+
+    private func presentPhotoPicker(from vc: UIViewController) {
+        var config = PHPickerConfiguration()
+        config.filter = .images
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = self
+        vc.present(picker, animated: true)
+    }
+
+    private func presentCamera(from vc: UIViewController) {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = self
+        vc.present(picker, animated: true)
+    }
+
+    private func handlePickedImage(_ image: UIImage) {
+        let (base64, mimeType) = processSelectedImage(image)
+        selectedPhotoBase64 = base64
+        selectedPhotoMimeType = mimeType
+        selectedPhotoImage = image
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch self.photoSourceContext {
+            case .askPill:
+                self.showAskPhotoThumbnail(image)
+            case .chatOverlay:
+                self.showChatPhotoThumbnail(image)
+            }
+        }
+    }
+
+    private func processSelectedImage(_ image: UIImage) -> (base64: String, mimeType: String) {
+        let maxDim: CGFloat = 1024
+        let scale = min(maxDim / max(image.size.width, 1), maxDim / max(image.size.height, 1), 1.0)
+        let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
+        image.draw(in: CGRect(origin: .zero, size: newSize))
+        let resized = UIGraphicsGetImageFromCurrentImageContext() ?? image
+        UIGraphicsEndImageContext()
+        let data = resized.jpegData(compressionQuality: 0.70) ?? Data()
+        return (data.base64EncodedString(), "image/jpeg")
+    }
+
+    private func showAskPhotoThumbnail(_ image: UIImage) {
+        askPhotoThumbView?.removeFromSuperview()
+        askPhotoThumbView = nil
+        guard let container = chatBarContainer, let superview = container.superview else { return }
+        let thumb = makeThumbnailView(image: image, removeAction: #selector(removeAskPhoto))
+        thumb.translatesAutoresizingMaskIntoConstraints = false
+        superview.addSubview(thumb)
+        superview.bringSubviewToFront(thumb)
+        NSLayoutConstraint.activate([
+            thumb.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            thumb.bottomAnchor.constraint(equalTo: container.topAnchor, constant: -8),
+            thumb.widthAnchor.constraint(equalToConstant: 60),
+            thumb.heightAnchor.constraint(equalToConstant: 60),
+        ])
+        self.askPhotoThumbView = thumb
+    }
+
+    private func showChatPhotoThumbnail(_ image: UIImage) {
+        chatPhotoThumbView?.removeFromSuperview()
+        chatPhotoThumbView = nil
+        guard let inputBar = chatInputBar, let superview = inputBar.superview else { return }
+        let thumb = makeThumbnailView(image: image, removeAction: #selector(removeChatPhoto))
+        thumb.translatesAutoresizingMaskIntoConstraints = false
+        superview.addSubview(thumb)
+        superview.bringSubviewToFront(thumb)
+        NSLayoutConstraint.activate([
+            thumb.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor, constant: -12),
+            thumb.bottomAnchor.constraint(equalTo: inputBar.topAnchor, constant: -8),
+            thumb.widthAnchor.constraint(equalToConstant: 60),
+            thumb.heightAnchor.constraint(equalToConstant: 60),
+        ])
+        self.chatPhotoThumbView = thumb
+    }
+
+    private func makeThumbnailView(image: UIImage, removeAction: Selector) -> UIView {
+        let container = UIView()
+        container.layer.cornerRadius = 8
+        container.layer.shadowColor = UIColor.black.cgColor
+        container.layer.shadowOpacity = 0.3
+        container.layer.shadowRadius = 4
+        container.layer.shadowOffset = CGSize(width: 0, height: 2)
+        let iv = UIImageView(image: image)
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.contentMode = .scaleAspectFill
+        iv.clipsToBounds = true
+        iv.layer.cornerRadius = 8
+        container.addSubview(iv)
+        let xBtn = UIButton(type: .system)
+        xBtn.translatesAutoresizingMaskIntoConstraints = false
+        xBtn.tintColor = .white
+        xBtn.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        xBtn.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)), for: .normal)
+        xBtn.layer.cornerRadius = 9
+        xBtn.clipsToBounds = true
+        xBtn.addTarget(self, action: removeAction, for: .touchUpInside)
+        container.addSubview(xBtn)
+        NSLayoutConstraint.activate([
+            iv.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            iv.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            iv.topAnchor.constraint(equalTo: container.topAnchor),
+            iv.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            xBtn.topAnchor.constraint(equalTo: container.topAnchor, constant: -5),
+            xBtn.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: 5),
+            xBtn.widthAnchor.constraint(equalToConstant: 18),
+            xBtn.heightAnchor.constraint(equalToConstant: 18),
+        ])
+        return container
+    }
+
+    @objc private func removeAskPhoto() {
+        clearPhotoAttachment()
+        askPhotoThumbView?.removeFromSuperview()
+        askPhotoThumbView = nil
+    }
+
+    @objc private func removeChatPhoto() {
+        clearPhotoAttachment()
+        chatPhotoThumbView?.removeFromSuperview()
+        chatPhotoThumbView = nil
+    }
+
+    private func clearPhotoAttachment() {
+        selectedPhotoBase64 = nil
+        selectedPhotoMimeType = "image/jpeg"
+        selectedPhotoImage = nil
+    }
+
+    private func callBackendAskPhoto(message: String, imageBase64: String, mimeType: String) async throws -> YunaResponse {
+        let endpoint = "https://yuna-api.coreapps.co/askPhoto"
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad askPhoto endpoint URL"])
+        }
+        let userId = YunaIdentity.getOrCreateUserId()
+        let existingConversationId = YunaIdentity.getConversationId()
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer yuna_app_2026_8dfg9b8kjsk0ocsknf4u3ivhdxa356ydvcd", forHTTPHeaderField: "Authorization")
+        var gender = "female"
+        if activeAvatarId == 1 { gender = "male" }
+        let cfg = activeAvatarConfig.persona
+        var persona: [String: Any] = [
+            "assistantName": activeAvatarConfig.assistantName,
+            "assistantGender": gender
+        ]
+        for (k, v) in cfg.asPayload() { persona[k] = v }
+        if let style = UserDefaults.standard.string(forKey: "yuna_persona_style")?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !style.isEmpty {
+            persona["style"] = String(style.prefix(120))
+        }
+        var body: [String: Any] = [
+            "userId": userId,
+            "message": message,
+            "imageBase64": imageBase64,
+            "mimeType": mimeType,
+            "persona": persona,
+            "timezone": TimeZone.current.identifier
+        ]
+        if let cid = existingConversationId, !cid.isEmpty {
+            body["conversationId"] = cid
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+        let (data, resp) = try await URLSession.shared.data(for: request)
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "UnityBridge", code: -2, userInfo: [NSLocalizedDescriptionKey: "No HTTP response"])
+        }
+        if http.statusCode == 429 {
+            if let limit = try? JSONDecoder().decode(BackendLimitError.self, from: data),
+               limit.error == "TEXT_LIMIT_REACHED" {
+                AppRepo.showMessage(
+                    question: NSLocalizedString("Daily Limit Reached", comment: ""),
+                    text: NSLocalizedString("You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions.", comment: ""),
+                    showCancel: false,
+                    completion: { _ in
+                        DispatchQueue.main.async {
+                            self.hideUnity()
+                            if AppRepo.cachedPlan() != .ultra { self.onShowPaywall?() }
+                        }
+                    }
+                )
+                throw NSError(domain: "UnityBridge", code: 429, userInfo: [NSLocalizedDescriptionKey: "TEXT_LIMIT_REACHED"])
+            }
+        }
+        let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
+        if let newCid = decoded.conversationId, !newCid.isEmpty {
+            YunaIdentity.setConversationId(newCid)
+        }
+        return decoded
+    }
+
     private func callBackendCommandVideo(
         userMessage: String,
         conversationId: String?,
@@ -3040,6 +3340,31 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
 
         return try JSONDecoder().decode(CommandVideoResponse.self, from: data)
+    }
+}
+
+// MARK: - Photo Picker Delegates
+
+extension UnityBridge: PHPickerViewControllerDelegate {
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider,
+              provider.canLoadObject(ofClass: UIImage.self) else { return }
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+            guard let self, let image = object as? UIImage else { return }
+            self.handlePickedImage(image)
+        }
+    }
+}
+
+extension UnityBridge: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        let image = (info[.editedImage] ?? info[.originalImage]) as? UIImage
+        if let image { handlePickedImage(image) }
+    }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
     }
 }
 

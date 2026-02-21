@@ -29,7 +29,7 @@ const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
 const VERTEX_MODEL = process.env.VERTEX_GEMINI_MODEL || "gemini-2.0-flash";
 
 const app = express();
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({ limit: "10mb" }));
 
 const PORT = Number(process.env.PORT || 3000);
 const REGION = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-1";
@@ -1673,6 +1673,170 @@ app.post("/search", async (req, res) => {
     });
   }
 });
+// --------------------
+// POST /askPhoto
+// Vision: Gemini multimodal image analysis
+// --------------------
+app.post("/askPhoto", async (req, res) => {
+  const startAll = Date.now();
+
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  const userId = readUserIdAsIs(input);
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  const imageBase64 = typeof input.imageBase64 === "string" ? input.imageBase64.trim() : "";
+  const mimeTypeRaw = typeof input.mimeType === "string" ? input.mimeType.trim().toLowerCase() : "";
+  const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+  const mimeType = ALLOWED_MIME.includes(mimeTypeRaw) ? mimeTypeRaw : "image/jpeg";
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  if (!imageBase64) return res.status(400).json({ error: "Missing imageBase64" });
+
+  // ---- Credit check (text) ----
+  const now = Date.now();
+  const day = dayKeyUTC(now);
+  const plan = await getUserPlan(userId);
+
+  let usage = null;
+  try {
+    usage = await chargeUsageDaily({ userId, plan, day, addVoice: 0, addText: 1 });
+  } catch (e) {
+    return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+  }
+  if (!usage.ok) {
+    return res.status(429).json({ error: "TEXT_LIMIT_REACHED", plan, day });
+  }
+
+  // ---- Conversation ----
+  let conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+  if (!conversationId) conversationId = makeConversationId(userId);
+
+  // ---- Save user message (text only, never base64) ----
+  const userMsgText = message ? `[📷 Photo] ${message}` : "[📷 Photo]";
+  const userMsgTs = uniqMs(now);
+  try {
+    await doc.send(new PutCommand({
+      TableName: T_MSG,
+      Item: {
+        conversation_id: conversationId,
+        created_at: userMsgTs,
+        role: "user",
+        content: userMsgText,
+      },
+    }));
+  } catch (e) {
+    console.warn("[/askPhoto] user message write failed:", errText(e));
+  }
+
+  // ---- Gemini multimodal call ----
+  if (!GEMINI_API_KEY) {
+    return res.status(500).json({ error: "Missing GEMINI_API_KEY" });
+  }
+
+  const assistantName =
+    (input?.persona?.assistantName && String(input.persona.assistantName).trim().slice(0, 24)) || "Yuna";
+
+  const systemPrompt = [
+    `You are ${assistantName}, a helpful and friendly AI assistant.`,
+    "The user has shared an image and may have a question about it.",
+    "Analyze the image carefully and provide a helpful, accurate response.",
+    "Be concise. Answer in the same language as the user's message.",
+    "If no specific question is asked, describe what you see and offer to help.",
+    "",
+    "Return ONLY a JSON object with these exact fields:",
+    '  text (string): your response',
+    '  action (string): always "OnlyTalk"',
+    '  emotion (string): one of Neutral, Happy, Joy, Excited, Calm, Sad, Angry, Confused, Surprised, Flirty, Cute, Pouty',
+    '  speed (number): between 0.9 and 1.1',
+  ].join("\n");
+
+  const schema = buildYunaSchema();
+  const geminiStart = Date.now();
+  let parsed = null;
+
+  try {
+    const userParts = [
+      { text: message || "Please analyze this image and help me." },
+      { inlineData: { mimeType, data: imageBase64 } },
+    ];
+
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: "user", parts: userParts }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        temperature: 0.55,
+        topP: 0.9,
+        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+        thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET },
+      },
+    };
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent` +
+      `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await r.json().catch(() => null);
+    const text = extractGeminiText(data);
+    let obj = safeParseJson(text);
+    if (typeof obj === "string") obj = safeParseJson(obj);
+    if (obj && isValidYunaResponse(obj)) parsed = normalize(obj);
+
+    if (!parsed) {
+      parsed = fallbackResponse(FALLBACK.CHAT_GENERIC);
+    }
+  } catch (e) {
+    console.warn("[/askPhoto] gemini error:", errText(e));
+    parsed = fallbackResponse(FALLBACK.CHAT_GENERIC);
+  }
+
+  const geminiMs = Date.now() - geminiStart;
+
+  // ---- Save assistant message ----
+  try {
+    const storedText =
+      (typeof parsed?.text === "string" && parsed.text.trim().length > 0)
+        ? parsed.text
+        : (parsed?.fallbackCode ? `[${String(parsed.fallbackCode).trim()}]` : "[FALLBACK]");
+
+    const assistantMsgTs = uniqMs(Date.now());
+    await doc.send(new PutCommand({
+      TableName: T_MSG,
+      Item: {
+        conversation_id: conversationId,
+        created_at: assistantMsgTs,
+        role: "assistant",
+        content: storedText,
+      },
+    }));
+  } catch (e) {
+    console.warn("[/askPhoto] assistant write failed:", errText(e));
+  }
+
+  const totalMs = Date.now() - startAll;
+  res.setHeader("X-Photo-Ms", String(totalMs));
+  res.setHeader("X-Gemini-Ms", String(geminiMs));
+
+  return res.json({
+    ...parsed,
+    conversationId,
+    assistantName,
+  });
+});
+
 // --------------------
 // Boot
 // --------------------

@@ -76,6 +76,9 @@
         }
       }
     },
+    "Camera" : {
+
+    },
     "Cancel" : {
       "localizations" : {
         "ja" : {
@@ -439,6 +442,9 @@
           }
         }
       }
+    },
+    "Photo Library" : {
+
     },
     "Playfulness" : {
       "localizations" : {
@@ -807,6 +813,9 @@
           }
         }
       }
+    },
+    "You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
+
     },
     "You’ve reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
       "localizations" : {
