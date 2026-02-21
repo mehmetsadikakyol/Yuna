@@ -1698,19 +1698,39 @@ app.post("/askPhoto", async (req, res) => {
   if (!userId) return res.status(400).json({ error: "Missing userId" });
   if (!imageBase64) return res.status(400).json({ error: "Missing imageBase64" });
 
-  // ---- Credit check (text) ----
+  // ---- Credit check (mirrors /chat logic) ----
+  const creditMode =
+    input.creditMode === "text" || input.creditMode === "voice"
+      ? input.creditMode
+      : "voice"; // default: voice
+
   const now = Date.now();
   const day = dayKeyUTC(now);
   const plan = await getUserPlan(userId);
 
-  let usage = null;
-  try {
-    usage = await chargeUsageDaily({ userId, plan, day, addVoice: 0, addText: 1 });
-  } catch (e) {
-    return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
-  }
-  if (!usage.ok) {
-    return res.status(429).json({ error: "TEXT_LIMIT_REACHED", plan, day });
+  if (creditMode === "text") {
+    let usage = null;
+    try {
+      usage = await chargeUsageDaily({ userId, plan, day, addVoice: 0, addText: 1 });
+    } catch (e) {
+      return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+    }
+    if (!usage.ok) {
+      return res.status(429).json({ error: "TEXT_LIMIT_REACHED", plan, day });
+    }
+  } else {
+    // voice: only check limit, actual deduction happens in /tts-elevenlabs
+    const g = await doc.send(new GetCommand({
+      TableName: T_USAGE,
+      Key: { user_id: userId, day },
+      ConsistentRead: true,
+    }));
+    const attrs = g?.Item || {};
+    const voiceUsed = Number(attrs.voice_used || 0);
+    const { voiceLimit } = planLimits(plan);
+    if (voiceLimit - voiceUsed <= 0) {
+      return res.status(429).json({ error: "VOICE_LIMIT_REACHED", plan, day });
+    }
   }
 
   // ---- Conversation ----

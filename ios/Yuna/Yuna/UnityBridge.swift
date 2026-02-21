@@ -409,8 +409,12 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
     }
     
     func stopDanceMP3() {
-        self.speechManager?.dancing = false
-        Task { await self.speechManager?.startListeningFlow() }
+        // hard bug
+        if (self.speechManager?.dancing == true)
+        {
+            self.speechManager?.dancing = false
+            Task { await self.speechManager?.startListeningFlow() }
+        }
         
         audioPlayer?.stop()
         audioPlayer = nil
@@ -2175,7 +2179,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                 {
                     if let base64 = photoBase64 {
                         // ✅ Photo ask path
-                        let response = try await self.callBackendAskPhoto(message: text, imageBase64: base64, mimeType: photoMime)
+                        let response = try await self.callBackendAskPhoto(message: text, imageBase64: base64, mimeType: photoMime, creditMode: "text")
                         let assistantText = self.resolveText(response)
                         DispatchQueue.main.async { [weak self] in
                             guard let self else { return }
@@ -3254,7 +3258,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         selectedPhotoImage = nil
     }
 
-    private func callBackendAskPhoto(message: String, imageBase64: String, mimeType: String) async throws -> YunaResponse {
+    private func callBackendAskPhoto(message: String, imageBase64: String, mimeType: String, creditMode: String = "voice") async throws -> YunaResponse {
         let endpoint = "https://yuna-api.coreapps.co/askPhoto"
         guard let url = URL(string: endpoint) else {
             throw NSError(domain: "UnityBridge", code: -1, userInfo: [NSLocalizedDescriptionKey: "Bad askPhoto endpoint URL"])
@@ -3282,6 +3286,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             "message": message,
             "imageBase64": imageBase64,
             "mimeType": mimeType,
+            "creditMode": creditMode,
             "persona": persona,
             "timezone": TimeZone.current.identifier
         ]
@@ -3295,7 +3300,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         }
         if http.statusCode == 429 {
             if let limit = try? JSONDecoder().decode(BackendLimitError.self, from: data),
-               limit.error == "TEXT_LIMIT_REACHED" {
+               limit.error == "TEXT_LIMIT_REACHED" || limit.error == "VOICE_LIMIT_REACHED" {
                 AppRepo.showMessage(
                     question: NSLocalizedString("Daily Limit Reached", comment: ""),
                     text: NSLocalizedString("You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions.", comment: ""),
@@ -3307,7 +3312,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
                         }
                     }
                 )
-                throw NSError(domain: "UnityBridge", code: 429, userInfo: [NSLocalizedDescriptionKey: "TEXT_LIMIT_REACHED"])
+                throw NSError(domain: "UnityBridge", code: 429, userInfo: [NSLocalizedDescriptionKey: limit.error])
             }
         }
         let decoded = try JSONDecoder().decode(YunaResponse.self, from: data)
