@@ -71,6 +71,9 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const GEMINI_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_THINKING_BUDGET))
   ? Number(process.env.GEMINI_THINKING_BUDGET)
   : 32;
+const GEMINI_PHOTO_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_PHOTO_THINKING_BUDGET))
+  ? Number(process.env.GEMINI_PHOTO_THINKING_BUDGET)
+  : 256;
 const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_OUTPUT_TOKENS))
   ? Number(process.env.GEMINI_MAX_OUTPUT_TOKENS)
   : 240;
@@ -1795,7 +1798,7 @@ app.post("/askPhoto", async (req, res) => {
         temperature: 0.55,
         topP: 0.9,
         maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
-        thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET },
+        thinkingConfig: { thinkingBudget: GEMINI_PHOTO_THINKING_BUDGET },
       },
     };
 
