@@ -73,7 +73,7 @@ const GEMINI_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_THINKIN
   : 32;
 const GEMINI_PHOTO_THINKING_BUDGET = Number.isFinite(Number(process.env.GEMINI_PHOTO_THINKING_BUDGET))
   ? Number(process.env.GEMINI_PHOTO_THINKING_BUDGET)
-  : 256;
+  : 200;
 const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_OUTPUT_TOKENS))
   ? Number(process.env.GEMINI_MAX_OUTPUT_TOKENS)
   : 240;
@@ -1044,7 +1044,7 @@ app.post("/tts_gemini", async (req, res) => {
     "Kore";
 
   // Style control Gemini’de prompt ile olur (parametre yok).
-  // Basit ve etkili: “Say cheerfully: …” gibi.
+  // Basit ve etkili: "Say cheerfully: …" gibi.
   const stylePrefix = emotionToGeminiStylePrefix(emotion);
   const prompt = `${stylePrefix}${text}`;
 
@@ -1590,7 +1590,7 @@ app.post("/searchVideo", async (req, res) => {
         conversationId,
         debugQuery: query,
 
-        // ✅ if header translation came back empty, let client show localized “I found some videos…”
+        // ✅ if header translation came back empty, let client show localized "I found some videos…"
         fallbackCode: headerOk ? undefined : FALLBACK.SEARCH_VIDEO_HEADER_FALLBACK,
       });
       
@@ -1765,12 +1765,18 @@ app.post("/askPhoto", async (req, res) => {
   const assistantName =
     (input?.persona?.assistantName && String(input.persona.assistantName).trim().slice(0, 24)) || "Yuna";
 
+  const langInstruction = message.trim()
+    ? `Respond in the same language as this message: "${message.trim().slice(0, 120)}".`
+    : "";
+
   const systemPrompt = [
     `You are ${assistantName}, a helpful and friendly AI assistant.`,
     "The user has shared an image and may have a question about it.",
     "Analyze the image carefully and provide a helpful, accurate response.",
-    "Be concise. Answer in the same language as the user's message.",
+    "Be concise.",
+    langInstruction,
     "If no specific question is asked, describe what you see and offer to help.",
+    "",
     "",
     "Return ONLY a JSON object with these exact fields:",
     '  text (string): your response',
@@ -1797,7 +1803,7 @@ app.post("/askPhoto", async (req, res) => {
         responseSchema: schema,
         temperature: 0.55,
         topP: 0.9,
-        maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+        maxOutputTokens: creditMode === "text" ? 600 : 350,
         thinkingConfig: { thinkingBudget: GEMINI_PHOTO_THINKING_BUDGET },
       },
     };
@@ -1817,6 +1823,33 @@ app.post("/askPhoto", async (req, res) => {
     let obj = safeParseJson(text);
     if (typeof obj === "string") obj = safeParseJson(obj);
     if (obj && isValidYunaResponse(obj)) parsed = normalize(obj);
+
+    // Truncated JSON fallback: manually scan for "text" field value
+    if (!parsed && text) {
+      const marker = '"text":';
+      const ki = text.indexOf(marker);
+      if (ki !== -1) {
+        let rest = text.slice(ki + marker.length).trimStart();
+        if (rest.startsWith('"')) {
+          rest = rest.slice(1);
+          let extracted = "";
+          for (let i = 0; i < rest.length; i++) {
+            if (rest[i] === "\\" && i + 1 < rest.length) {
+              const esc = rest[i + 1];
+              extracted += esc === "n" ? "\n" : esc === "t" ? "\t" : esc;
+              i++;
+            } else if (rest[i] === '"') {
+              break; // clean end
+            } else {
+              extracted += rest[i];
+            }
+          }
+          if (extracted.trim().length > 0) {
+            parsed = { text: extracted.trim(), action: "OnlyTalk", emotion: "Neutral", speed: 1.0 };
+          }
+        }
+      }
+    }
 
     if (!parsed) {
       parsed = fallbackResponse(FALLBACK.CHAT_GENERIC);
@@ -2230,7 +2263,7 @@ function historyToGemini(history) {
 function extractGeminiText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return "";
-  return String(parts.map((p) => p?.text || "").join("")).trim();
+  return String(parts.filter((p) => !p?.thought).map((p) => p?.text || "").join("")).trim();
 }
 
 function safeParseJson(text) {
@@ -2604,7 +2637,7 @@ function buildGroundedResponseSchema() {
       action: { type: "STRING", enum: ["OnlyTalk"] },
       emotion: { type: "STRING", enum: ["Neutral"] },
       speed: { type: "NUMBER", minimum: 0.9, maximum: 1.1 },
-      // opsiyonel: kaynakları debug etmek istersen açabilirsin ama sen “extra key istemiyoruz” diyorsun.
+      // opsiyonel: kaynakları debug etmek istersen açabilirsin ama sen "extra key istemiyoruz" diyorsun.
       // o yüzden response'da source döndürmüyorum.
     },
     required: ["text", "action", "emotion", "speed"],
@@ -2832,7 +2865,7 @@ function buildVideoChoiceMessage({ header, videos }) {
   const cleanHeader = String(header || "")
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .replace(/^["'""]+|["'""]+$/g, "")
     .trim();
 
   const items = (Array.isArray(videos) ? videos : [])
@@ -2907,7 +2940,7 @@ Rules (strict):
   const text = extractGeminiText(data)
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .replace(/^["'""]+|["'""]+$/g, "")
     .trim();
 
   // son emniyet: boş dönerse default EN cümleyi kullan
@@ -3069,7 +3102,7 @@ function iso8601DurationToSeconds(iso) {
 // --------------------
 function emotionToGeminiStylePrefix(emotion) {
   // Gemini TTS style yönlendirmesi prompt ile olur.
-  // Çok uzatmadan “Say X:” formatı iyi çalışır.
+  // Çok uzatmadan "Say X:" formatı iyi çalışır.
   switch (String(emotion || "Neutral")) {
     case "Happy":
     case "Joy":
@@ -3191,43 +3224,30 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
 
   if (dvReq < 0 || dtReq < 0) throw new Error("Invalid usage increment (negative).");
 
-  // Text için eski mantığı koruyorsun diyelim
-  const tlimMinusDt = textLimit - dtReq;
-
-  // ✅ 1) Önce normal dene (aynı senin Condition yaklaşımı)
+  // ✅ 1) Önce normal dene — sadece ilgili limiti kontrol et
   const tryUpdate = async (dv) => {
-    const vlimMinusDv = voiceLimit - dv;
+    const checkVoice = dv > 0;
+    const checkText = dtReq > 0;
 
-    return doc.send(new UpdateCommand({
+    const condParts = [];
+    if (checkVoice) condParts.push("(attribute_not_exists(#vu) OR #vu <= :vlimMinusDv)");
+    if (checkText)  condParts.push("(attribute_not_exists(#tu) OR #tu <= :tlimMinusDt)");
+
+    const exprAttrValues = { ":dv": dv, ":dt": dtReq, ":now": now, ":ttlV": ttl };
+    if (checkVoice) exprAttrValues[":vlimMinusDv"] = voiceLimit - dv;
+    if (checkText)  exprAttrValues[":tlimMinusDt"] = textLimit - dtReq;
+
+    const cmd = {
       TableName: T_USAGE,
       Key: { user_id: userId, day },
-
-      ConditionExpression:
-        // voice: yoksa geç, varsa limit - dv içinde olmalı
-        "(attribute_not_exists(#vu) OR #vu <= :vlimMinusDv) AND " +
-        // text: aynen kalsın
-        "(attribute_not_exists(#tu) OR #tu <= :tlimMinusDt)",
-
-      UpdateExpression:
-        "SET #ua = :now, #ttl = :ttlV " +
-        "ADD #vu :dv, #tu :dt",
-
-      ExpressionAttributeNames: {
-        "#vu": "voice_used",
-        "#tu": "text_used",
-        "#ua": "updated_at",
-        "#ttl": "ttl",
-      },
-      ExpressionAttributeValues: {
-        ":dv": dv,
-        ":dt": dtReq,
-        ":vlimMinusDv": vlimMinusDv,
-        ":tlimMinusDt": tlimMinusDt,
-        ":now": now,
-        ":ttlV": ttl,
-      },
+      UpdateExpression: "SET #ua = :now, #ttl = :ttlV ADD #vu :dv, #tu :dt",
+      ExpressionAttributeNames: { "#vu": "voice_used", "#tu": "text_used", "#ua": "updated_at", "#ttl": "ttl" },
+      ExpressionAttributeValues: exprAttrValues,
       ReturnValues: "ALL_NEW",
-    }));
+    };
+    if (condParts.length > 0) cmd.ConditionExpression = condParts.join(" AND ");
+
+    return doc.send(new UpdateCommand(cmd));
   };
 
   try {
@@ -3246,10 +3266,15 @@ async function chargeUsageDaily({ userId, plan, day, addVoice, addText }) {
       textLimit,
     };
   } catch (e) {
-    // ✅ 2) Voice condition patladıysa: kalan kadar yaz
     if (!String(e?.name || "").includes("ConditionalCheckFailed")) throw e;
 
-    // burada “kalanı” bilmek için 1 tane GET şart
+    // text-only operasyonda condition fail → text limiti dolmuş demektir
+    if (dvReq === 0) {
+      return { ok: false, code: "TEXT_LIMIT_REACHED", voiceLimit, textLimit };
+    }
+
+    // voice condition fail → kalan kadar yaz
+    // burada "kalanı" bilmek için 1 tane GET şart
     const g = await doc.send(new GetCommand({
       TableName: T_USAGE,
       Key: { user_id: userId, day },
