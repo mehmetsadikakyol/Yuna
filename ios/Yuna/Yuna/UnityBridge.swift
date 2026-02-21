@@ -558,7 +558,26 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         sm.hideHeardOverlay = { [weak self] in self?.hideHeardOverlay() }
 
         sm.prepareForPlayback = { [weak self] in self?.prepareForPlayback() }
-        sm.sendChatToBackend = { [weak self] text in self?.handleUserText(text) }
+        sm.sendChatToBackend = { [weak self] text in
+            guard let self else { return }
+            if let base64 = self.selectedPhotoBase64 {
+                let mimeType = self.selectedPhotoMimeType
+                self.clearPhotoAttachment()
+                self.askPhotoThumbView?.removeFromSuperview()
+                self.askPhotoThumbView = nil
+                Task { [weak self] in
+                    guard let self else { return }
+                    do {
+                        let response = try await self.callBackendAskPhoto(message: text, imageBase64: base64, mimeType: mimeType)
+                        DispatchQueue.main.async { speakInUnity(from: response) }
+                    } catch {
+                        print("❌ askPhoto (voice) error:", error)
+                    }
+                }
+            } else {
+                self.handleUserText(text)
+            }
+        }
 
         sm.onBargeIn = { [weak self] in
             guard let self else { return }
