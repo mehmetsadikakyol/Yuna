@@ -150,7 +150,7 @@ public class YunaTTSPlayer : MonoBehaviour
                 case "sv":
                     voiceIdCartesia   = "CARTESIA_SV_VOICE_ID";
                     break;
-                case "no":
+                case "nb":
                     voiceIdCartesia   = "CARTESIA_NO_VOICE_ID";
                     break;
                 case "fi":
@@ -208,7 +208,7 @@ public class YunaTTSPlayer : MonoBehaviour
                 case "sv":
                     voiceIdCartesia   = "CARTESIA_SV_VOICE_ID";
                     break;
-                case "no":
+                case "nb":
                     voiceIdCartesia   = "CARTESIA_NO_VOICE_ID";
                     break;
                 case "fi":

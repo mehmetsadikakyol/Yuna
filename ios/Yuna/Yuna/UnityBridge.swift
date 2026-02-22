@@ -66,27 +66,7 @@ func speakInUnity(from decoded: YunaResponse) {
     let userId = YunaIdentity.getOrCreateUserId()
 
     let lang = YunaIdentity.getSettings().answerLanguage
-    let langCode: String = {
-        switch lang {
-        case .tr:   return "tr"
-        case .en:   return "en"
-        case .es:   return "es"
-        case .ptBR: return "pt"
-        case .de:   return "de"
-        case .fr:   return "fr"
-        case .it:   return "it"
-        case .ruRU: return "ru"
-        case .zhCN: return "zh"
-        case .jaJP: return "ja"
-        case .koKR: return "ko"
-        case .arSA: return "ar"
-        case .nlNL: return "nl"
-        case .svSE: return "sv"
-        case .nbNO: return "no"
-        case .fiFI: return "fi"
-        case .auto: return "en"
-        }
-    }()
+    let langCode = YunaLocaleResolver.resolveLocale(for: lang).languageCode ?? "en"
 
     let payload: [String: Any] = [
         "text": decoded.text,
