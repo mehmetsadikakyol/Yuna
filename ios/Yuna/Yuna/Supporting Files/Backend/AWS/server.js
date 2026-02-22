@@ -82,6 +82,12 @@ const GEMINI_MAX_OUTPUT_TOKENS = Number.isFinite(Number(process.env.GEMINI_MAX_O
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
 const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
 
+// ---- Cartesia env ----
+const CARTESIA_API_KEY = process.env.CARTESIA_API_KEY || "";
+const CARTESIA_MODEL_ID = process.env.CARTESIA_MODEL_ID || "sonic-3";
+const CARTESIA_VOICE_ID = process.env.CARTESIA_VOICE_ID || "";
+const CARTESIA_VERSION  = "2024-06-10";
+
 // ---- Auth ----
 const APP_AUTH_TOKEN = process.env.APP_AUTH_TOKEN || "";
 
@@ -1370,6 +1376,121 @@ app.post("/tts-elevenlabs", async (req, res) => {
 });
 
 // --------------------
+// TTS (Cartesia) — chunk + concat + stream (MP3)
+// Body: { text, userId, voiceId?, modelId?, emotion?, speed?, language? }
+// --------------------
+app.post("/tts-cartesia", async (req, res) => {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = req.body || {};
+  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+    return res.status(400).json({ error: "Bad request. Expected JSON: { text: string, userId: string, voiceId?: string }" });
+  }
+
+  if (!CARTESIA_API_KEY) {
+    return res.status(500).json({ error: "Missing CARTESIA_API_KEY env var" });
+  }
+
+  const userId = readUserIdAsIs(input);
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+
+  const text     = input.text.trim();
+  const emotion  = typeof input.emotion === "string" ? input.emotion : "Neutral";
+  const speed    = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+  const voiceId  = (input.voiceId && String(input.voiceId).trim()) || CARTESIA_VOICE_ID;
+  const modelId  = (input.modelId && String(input.modelId).trim()) || CARTESIA_MODEL_ID;
+  const language = (input.language && String(input.language).trim()) || "tr";
+
+  if (!voiceId) {
+    return res.status(500).json({ error: "Missing voiceId (set CARTESIA_VOICE_ID env or pass voiceId in body)" });
+  }
+
+  // ---- Credit charge ----
+  const now  = Date.now();
+  const day  = dayKeyUTC(now);
+  const plan = await getUserPlan(userId);
+  const chars = text.length;
+
+  let usage;
+  try {
+    usage = await chargeUsageDaily({ userId, plan, day, addVoice: chars, addText: 0 });
+  } catch (e) {
+    return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+  }
+  if (!usage.ok) {
+    return res.status(402).json({ error: "VOICE_LIMIT_REACHED", plan, day });
+  }
+
+  // ---- Cartesia'nın 500 karakter limitine göre chunk'la ----
+  const chunks   = chunkText(text);
+  const emotions = emotionToCartesia(emotion);
+
+  const cartesiaSpeed = Math.min(1.5, Math.max(0.6, speed));
+
+  const generationConfig = {};
+  if (emotions.length > 0) generationConfig.emotion = emotions;
+  // speed: sadece sonic-3'te generation_config içinde destekleniyor
+  generationConfig.speed = cartesiaSpeed;
+
+  // ---- Her chunk için Cartesia'ya istek at, MP3 buffer'larını birleştir ----
+  const buffers = [];
+  for (const chunk of chunks) {
+    const body = {
+      model_id:   modelId,
+      transcript: chunk,
+      voice:      { mode: "id", id: voiceId },
+      output_format: {
+        container:   "mp3",
+        sample_rate: 44100,
+        bit_rate:    128000,
+      },
+      language,
+      ...(Object.keys(generationConfig).length > 0 ? { generation_config: generationConfig } : {}),
+    };
+
+    let upstream;
+    try {
+      upstream = await fetch("https://api.cartesia.ai/tts/bytes", {
+        method: "POST",
+        headers: {
+          "Authorization":   `Bearer ${CARTESIA_API_KEY}`,
+          "Cartesia-Version": CARTESIA_VERSION,
+          "Content-Type":    "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      return res.status(502).json({ error: "Cartesia fetch failed", details: errText(e) });
+    }
+
+    if (!upstream.ok) {
+      let errBody = "";
+      try { errBody = await upstream.text(); } catch {}
+      console.warn(`⚠️ Cartesia HTTP ${upstream.status}: ${String(errBody).slice(0, 300)}`);
+      return res.status(502).json({ error: "Cartesia error", status: upstream.status, details: errBody || "(no body)" });
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    buffers.push(buf);
+  }
+
+  const audio = Buffer.concat(buffers);
+
+  res.status(200);
+  res.setHeader("Content-Type", "audio/mpeg");
+  res.setHeader("Content-Length", String(audio.length));
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Yuna-Emotion", String(emotion));
+  res.setHeader("X-Yuna-Speed", String(speed));
+  res.end(audio);
+});
+
+// --------------------
 // Memorywrite (async, idempotent, rate-limited, eviction)
 // - Accepts: { userId, message, eventId, conversationId?, createdAt?, displayName?, timezone? }
 // - Returns quickly: 202 Accepted
@@ -2326,6 +2447,47 @@ function normalize(obj) {
 
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
+
+// ---------------- Cartesia helpers ----------------
+
+// Cartesia'nın 500 karakter limitini aşmamak için metni kelime sınırlarında böler.
+function chunkText(text, maxLen = 490) {
+  if (text.length <= maxLen) return [text];
+  const chunks = [];
+  let remaining = text;
+  while (remaining.length > 0) {
+    if (remaining.length <= maxLen) { chunks.push(remaining); break; }
+    let cut = maxLen;
+    const s = remaining.lastIndexOf(". ", maxLen);
+    const c = remaining.lastIndexOf(", ", maxLen);
+    const w = remaining.lastIndexOf(" ", maxLen);
+    if (s > maxLen * 0.4) cut = s + 1;
+    else if (c > maxLen * 0.4) cut = c + 1;
+    else if (w > 0) cut = w;
+    chunks.push(remaining.slice(0, cut).trim());
+    remaining = remaining.slice(cut).trim();
+  }
+  return chunks;
+}
+
+// Yuna emotion → Cartesia generation_config.emotion array
+function emotionToCartesia(emotion) {
+  switch (String(emotion || "Neutral")) {
+    case "Happy":     return ["positivity:high"];
+    case "Joy":       return ["positivity:high"];
+    case "Excited":   return ["positivity:high", "surprise:high"];
+    case "Flirty":    return ["positivity:medium"];
+    case "Cute":      return ["positivity:low"];
+    case "Pouty":     return ["sadness:low"];
+    case "Sad":       return ["sadness:high"];
+    case "Angry":     return ["anger:high"];
+    case "Confused":  return ["curiosity:high"];
+    case "Surprised": return ["surprise:high"];
+    case "Calm":      return [];
+    case "Neutral":
+    default:          return [];
+  }
+}
 
 // ---------------- ElevenLabs helpers ----------------
 function emotionToStability(emotion) {
