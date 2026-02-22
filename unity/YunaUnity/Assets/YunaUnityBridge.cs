@@ -73,7 +73,7 @@ public class YunaUnityBridge : MonoBehaviour
         }
 
         // ✅ userId’yi TTS’ye geçir
-        tts.Speak(data.text, data.action, data.emotion, data.speed, data.userId);
+        tts.Speak(data.text, data.action, data.emotion, data.speed, data.userId, data.language);
     }
 
     [System.Serializable]
@@ -85,5 +85,6 @@ public class YunaUnityBridge : MonoBehaviour
         public string action;
 
         public string userId; // ✅ NEW
+        public string language;
     }
 }

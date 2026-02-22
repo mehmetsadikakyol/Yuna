@@ -109,10 +109,10 @@ public class YunaTTSPlayer : MonoBehaviour
             switch (language)
             {
                 case "tr":
-                    voiceIdCartesia   = "CARTESIA_TR_VOICE_ID";
+                    voiceIdCartesia   = "fa7bfcdc-603c-4bf1-a600-a371400d2f8c"; // leyla
                     break;
                 case "en":
-                    voiceIdCartesia   = "6ccbfb76-1fc6-48f7-b71d-91ac6298247b";
+                    voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // brooke
                     break;
                 case "es":
                     voiceIdCartesia   = "CARTESIA_ES_VOICE_ID";
@@ -157,7 +157,7 @@ public class YunaTTSPlayer : MonoBehaviour
                     voiceIdCartesia   = "CARTESIA_FI_VOICE_ID";
                     break;
                 default:
-                    voiceIdCartesia   = "6ccbfb76-1fc6-48f7-b71d-91ac6298247b";
+                    voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // brooke
                     break;
             }
         }
@@ -167,10 +167,10 @@ public class YunaTTSPlayer : MonoBehaviour
             switch (language)
             {
                 case "tr":
-                    voiceIdCartesia   = "CARTESIA_TR_VOICE_ID";
+                    voiceIdCartesia   = "39f753ef-b0eb-41cd-aa53-2f3c284f948f"; // emre
                     break;
                 case "en":
-                    voiceIdCartesia   = "6ccbfb76-1fc6-48f7-b71d-91ac6298247b";
+                    voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // daniel
                     break;
                 case "es":
                     voiceIdCartesia   = "CARTESIA_ES_VOICE_ID";
@@ -215,7 +215,7 @@ public class YunaTTSPlayer : MonoBehaviour
                     voiceIdCartesia   = "CARTESIA_FI_VOICE_ID";
                     break;
                 default:
-                    voiceIdCartesia   = "6ccbfb76-1fc6-48f7-b71d-91ac6298247b";
+                    voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // daniel
                     break;
             }
         }
