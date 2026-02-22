@@ -1428,15 +1428,13 @@ async function ttsCartesiaHandler(req, res, bodyOverrides = {}) {
   }
 
   // ---- Cartesia'nın 500 karakter limitine göre chunk'la ----
-  const chunks   = chunkText(text);
-  const emotions = emotionToCartesia(emotion);
+  const chunks     = chunkText(text);
+  const emotionStr = emotionToCartesia(emotion);
 
   const cartesiaSpeed = Math.min(1.5, Math.max(0.6, speed));
 
-  const generationConfig = {};
-  if (emotions.length > 0) generationConfig.emotion = emotions;
-  // speed: sadece sonic-3'te generation_config içinde destekleniyor
-  generationConfig.speed = cartesiaSpeed;
+  const generationConfig = { speed: cartesiaSpeed };
+  if (emotionStr) generationConfig.emotion = emotionStr;
 
   // ---- Her chunk için Cartesia'ya istek at, MP3 buffer'larını birleştir ----
   const buffers = [];
@@ -2496,22 +2494,22 @@ function chunkText(text, maxLen = 490) {
   return chunks;
 }
 
-// Yuna emotion → Cartesia generation_config.emotion array
+// Yuna emotion → Cartesia generation_config.emotion string (null = omit field)
 function emotionToCartesia(emotion) {
   switch (String(emotion || "Neutral")) {
-    case "Happy":     return ["positivity:high"];
-    case "Joy":       return ["positivity:high"];
-    case "Excited":   return ["positivity:high", "surprise:high"];
-    case "Flirty":    return ["positivity:medium"];
-    case "Cute":      return ["positivity:low"];
-    case "Pouty":     return ["sadness:low"];
-    case "Sad":       return ["sadness:high"];
-    case "Angry":     return ["anger:high"];
-    case "Confused":  return ["curiosity:high"];
-    case "Surprised": return ["surprise:high"];
-    case "Calm":      return [];
+    case "Happy":     return "positivity:high";
+    case "Joy":       return "positivity:high";
+    case "Excited":   return "positivity:high";
+    case "Flirty":    return "positivity:medium";
+    case "Cute":      return "positivity:low";
+    case "Pouty":     return "sadness:low";
+    case "Sad":       return "sadness:high";
+    case "Angry":     return "anger:high";
+    case "Confused":  return "curiosity:high";
+    case "Surprised": return "surprise:high";
+    case "Calm":
     case "Neutral":
-    default:          return [];
+    default:          return null;
   }
 }
 
