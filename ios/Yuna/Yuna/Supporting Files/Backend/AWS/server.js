@@ -1238,7 +1238,7 @@ app.post("/tts-openai", async (req, res) => {
 // --------------------
 // TTS (ElevenLabs) — STREAM THROUGH (no buffering)
 // --------------------
-app.post("/tts-elevenlabs", async (req, res) => {
+async function ttsElevenLabsHandler(req, res, bodyOverrides = {}) {
   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
@@ -1246,7 +1246,7 @@ app.post("/tts-elevenlabs", async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const input = req.body || {};
+  const input = { ...(req.body || {}), ...bodyOverrides };
   if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
     return res.status(400).json({
       error: "Bad request. Expected JSON: { text: string, emotion?: string, speed?: number, voiceId?: string, modelId?: string, similarityBoost?: number }",
@@ -1373,13 +1373,14 @@ app.post("/tts-elevenlabs", async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: "TTS stream setup failed", details: errText(e) });
   }
-});
+}
+app.post("/tts-elevenlabs", (req, res) => ttsElevenLabsHandler(req, res));
 
 // --------------------
 // TTS (Cartesia) — chunk + concat + stream (MP3)
 // Body: { text, userId, voiceId?, modelId?, emotion?, speed?, language? }
 // --------------------
-app.post("/tts-cartesia", async (req, res) => {
+async function ttsCartesiaHandler(req, res, bodyOverrides = {}) {
   // ---- Bearer auth ----
   const auth = String(req.headers.authorization || "");
   const expected = `Bearer ${APP_AUTH_TOKEN}`;
@@ -1387,7 +1388,7 @@ app.post("/tts-cartesia", async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const input = req.body || {};
+  const input = { ...(req.body || {}), ...bodyOverrides };
   if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
     return res.status(400).json({ error: "Bad request. Expected JSON: { text: string, userId: string, voiceId?: string }" });
   }
@@ -1488,6 +1489,31 @@ app.post("/tts-cartesia", async (req, res) => {
   res.setHeader("X-Yuna-Emotion", String(emotion));
   res.setHeader("X-Yuna-Speed", String(speed));
   res.end(audio);
+}
+app.post("/tts-cartesia", (req, res) => ttsCartesiaHandler(req, res));
+
+// --------------------
+// TTS Router — client bu sabit endpoint'i çağırır
+// Body: { text, userId, voiceIdElevenLabs, voiceIdCartesia, emotion?, speed?, language? }
+// TTS_PROVIDER env değişkeni ile yönlendirme yapılır ("elevenlabs" | "cartesia")
+// --------------------
+app.post("/tts", (req, res) => {
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const provider = (process.env.TTS_PROVIDER || "elevenlabs").toLowerCase().trim();
+  const body     = req.body || {};
+
+  if (provider === "cartesia") {
+    const voiceId = (body.voiceIdCartesia && String(body.voiceIdCartesia).trim()) || body.voiceId;
+    return ttsCartesiaHandler(req, res, { voiceId });
+  } else {
+    const voiceId = (body.voiceIdElevenLabs && String(body.voiceIdElevenLabs).trim()) || body.voiceId;
+    return ttsElevenLabsHandler(req, res, { voiceId });
+  }
 });
 
 // --------------------
