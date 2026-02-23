@@ -1410,7 +1410,7 @@ async function ttsCartesiaHandler(req, res, bodyOverrides = {}) {
   const speed    = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
   const voiceId  = (input.voiceId && String(input.voiceId).trim()) || CARTESIA_VOICE_ID;
   const modelId  = (input.modelId && String(input.modelId).trim()) || CARTESIA_MODEL_ID;
-  const language = (input.language && String(input.language).trim()) || "tr";
+  const language = (input.language && String(input.language).trim()) || "en";
 
   if (!voiceId) {
     return res.status(500).json({ error: "Missing voiceId (set CARTESIA_VOICE_ID env or pass voiceId in body)" });
