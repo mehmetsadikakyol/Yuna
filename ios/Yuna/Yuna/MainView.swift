@@ -202,6 +202,7 @@ struct MainView: View {
     @State private var showSettings = false
     @State private var showConfigure = false
     @State private var showProToast = false
+    @State private var showConsentSheet = false
 
     @State private var settings: YunaUserSettings = YunaIdentity.getSettings()
     @State private var avatarIndex: Int = 0
@@ -282,6 +283,15 @@ struct MainView: View {
                 numberOfAvatars: 2
             )
             .environmentObject(appState)
+        }
+        .sheet(isPresented: $showConsentSheet) {
+            AIDataConsentView {
+                UserDefaults.standard.set(true, forKey: "yuna_ai_data_consent_v1")
+                showConsentSheet = false
+                launchUnity()
+            } onDecline: {
+                showConsentSheet = false
+            }
         }
     }
 
@@ -636,19 +646,23 @@ struct MainView: View {
     
     
     
+    private func launchUnity() {
+        settings.avatar = currentAvatar
+        YunaIdentity.setSettings(settings)
+        UnityBridge.shared.setActiveAvatarId(avatarIndex)
+        UnityBridge.shared.showUnity()
+        UnityBridge.shared.onShowPaywall = {
+            presentePaywall()
+        }
+    }
+
     private var startButton: some View {
         Button {
-            settings.avatar = currentAvatar
-            YunaIdentity.setSettings(settings)
-
-            UnityBridge.shared.setActiveAvatarId(avatarIndex)
-            UnityBridge.shared.showUnity()
-            
-            UnityBridge.shared.onShowPaywall = {
-                presentePaywall()
+            if UserDefaults.standard.bool(forKey: "yuna_ai_data_consent_v1") {
+                launchUnity()
+            } else {
+                showConsentSheet = true
             }
-            
-            
         } label: {
             Text("Start")
                 .font(.system(size: 20, weight: .bold))
@@ -881,5 +895,114 @@ private struct ModernCard<Content: View>: View {
                 .stroke(Color.white.opacity(0.10), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 12)
+    }
+}
+
+// MARK: - AI Data Consent Sheet
+
+struct AIDataConsentView: View {
+    var onAgree: () -> Void
+    var onDecline: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.07, green: 0.07, blue: 0.12)
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Handle
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 40, height: 5)
+                    .padding(.top, 16)
+                    .padding(.bottom, 28)
+
+                // Icon
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.4, green: 0.3, blue: 0.9),
+                                         Color(red: 0.6, green: 0.4, blue: 1.0)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 68, height: 68)
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(.white)
+                }
+                .padding(.bottom, 20)
+
+                // Title
+                Text("Data & Privacy")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.bottom, 18)
+
+                // Body text
+                VStack(alignment: .leading, spacing: 14) {
+                    consentRow(
+                        icon: "brain.head.profile",
+                        text: NSLocalizedString("When you send messages in Yuna, your submitted text and conversation context will be securely transmitted to **Google** (Gemini AI models) to generate AI responses.", comment: "")
+                    )
+                    consentRow(
+                        icon: "waveform",
+                        text: NSLocalizedString("If voice output is enabled, generated text may be transmitted to **ElevenLabs** to create speech audio.", comment: "")
+                    )
+                    consentRow(
+                        icon: "hand.raised.fill",
+                        text: NSLocalizedString("Your data is used only to provide the AI features and is **not used for advertising**.", comment: "")
+                    )
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 28)
+
+                // Agree button
+                Button(action: onAgree) {
+                    Text("Agree & Continue")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(
+                            LinearGradient(
+                                colors: [.SellColor1, .SellColor2, .SellColor3],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .padding(.horizontal, 24)
+
+                // Decline button
+                Button(action: onDecline) {
+                    Text("Not Now")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.white.opacity(0.5))
+                        .frame(height: 48)
+                }
+                .padding(.bottom, 8)
+            }
+        }
+        .presentationDetents([.fraction(0.72)])
+        .presentationDragIndicator(.hidden)
+        .preferredColorScheme(.dark)
+    }
+
+    private func consentRow(icon: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Color(red: 0.6, green: 0.5, blue: 1.0))
+                .frame(width: 24)
+                .padding(.top, 1)
+            Text(.init(text))
+                .font(.system(size: 14))
+                .foregroundColor(.white.opacity(0.80))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
