@@ -103,6 +103,9 @@ public class YunaTTSPlayer : MonoBehaviour
         // Dile göre her iki provider için voiceId seç
         string voiceIdElevenLabs, voiceIdCartesia;
 
+        // Inworld dili metinden otomatik algılar, sadece gender belirleyici
+        string voiceIdInworld = female ? "Sarah" : "Mark";
+
         if (female)
         {
             voiceIdElevenLabs = "tnSpp4vdxKPjI9w0GnoV";
@@ -228,6 +231,7 @@ public class YunaTTSPlayer : MonoBehaviour
             ",\"language\":\""         + EscapePlain(language)          + "\"" +
             ",\"voiceIdElevenLabs\":\"" + EscapePlain(voiceIdElevenLabs) + "\"" +
             ",\"voiceIdCartesia\":\""   + EscapePlain(voiceIdCartesia)   + "\"" +
+            ",\"voiceIdInworld\":\""    + EscapePlain(voiceIdInworld)    + "\"" +
             "}";
 
         using (var req = new UnityWebRequest(workerTtsUrl, "POST"))

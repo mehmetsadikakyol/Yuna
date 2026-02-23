@@ -88,6 +88,11 @@ const CARTESIA_MODEL_ID = process.env.CARTESIA_MODEL_ID || "sonic-3";
 const CARTESIA_VOICE_ID = process.env.CARTESIA_VOICE_ID || "";
 const CARTESIA_VERSION  = "2024-06-10";
 
+// ---- Inworld env ----
+const INWORLD_API_KEY  = process.env.INWORLD_API_KEY  || ""; // Inworld Studio'dan alınan Base64 credential
+const INWORLD_MODEL_ID = process.env.INWORLD_MODEL_ID || "inworld-tts-1.5-max";
+const INWORLD_VOICE_ID = process.env.INWORLD_VOICE_ID || "";
+
 // ---- Auth ----
 const APP_AUTH_TOKEN = process.env.APP_AUTH_TOKEN || "";
 
@@ -1491,9 +1496,113 @@ async function ttsCartesiaHandler(req, res, bodyOverrides = {}) {
 app.post("/tts-cartesia", (req, res) => ttsCartesiaHandler(req, res));
 
 // --------------------
+// TTS (Inworld) — Base64 response (MP3)
+// Body: { text, userId, voiceId?, modelId?, emotion?, speed? }
+// Dil metinden otomatik algılanır, ayrıca language parametresi gerekmez.
+// --------------------
+async function ttsInworldHandler(req, res, bodyOverrides = {}) {
+  // ---- Bearer auth ----
+  const auth = String(req.headers.authorization || "");
+  const expected = `Bearer ${APP_AUTH_TOKEN}`;
+  if (!APP_AUTH_TOKEN || auth !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const input = { ...(req.body || {}), ...bodyOverrides };
+  if (!input || typeof input.text !== "string" || input.text.trim().length === 0) {
+    return res.status(400).json({ error: "Bad request. Expected JSON: { text: string, userId: string, voiceId?: string }" });
+  }
+
+  if (!INWORLD_API_KEY) {
+    return res.status(500).json({ error: "Missing INWORLD_API_KEY env var" });
+  }
+
+  const userId = readUserIdAsIs(input);
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+
+  const text    = input.text.trim();
+  const emotion = typeof input.emotion === "string" ? input.emotion : "Neutral";
+  const speed   = Number.isFinite(Number(input.speed)) ? Number(input.speed) : 1.0;
+  const voiceId = (input.voiceId && String(input.voiceId).trim()) || INWORLD_VOICE_ID;
+  const modelId = (input.modelId && String(input.modelId).trim()) || INWORLD_MODEL_ID;
+
+  if (!voiceId) {
+    return res.status(500).json({ error: "Missing voiceId (set INWORLD_VOICE_ID env or pass voiceId in body)" });
+  }
+
+  // ---- Credit charge ----
+  const now   = Date.now();
+  const day   = dayKeyUTC(now);
+  const plan  = await getUserPlan(userId);
+  const chars = text.length;
+
+  let usage;
+  try {
+    usage = await chargeUsageDaily({ userId, plan, day, addVoice: chars, addText: 0 });
+  } catch (e) {
+    return res.status(500).json({ error: "Usage charge failed", details: errText(e) });
+  }
+  if (!usage.ok) {
+    return res.status(402).json({ error: "VOICE_LIMIT_REACHED", plan, day });
+  }
+
+  const speakingRate = Math.min(1.5, Math.max(0.5, speed));
+  const temperature  = emotionToInworld(emotion);
+
+  const body = {
+    text,
+    voiceId,
+    modelId,
+    audioConfig: {
+      audioEncoding:  "MP3",
+      sampleRateHertz: 44100,
+      speakingRate,
+    },
+    temperature,
+  };
+
+  let upstream;
+  try {
+    upstream = await fetch("https://api.inworld.ai/tts/v1/voice", {
+      method: "POST",
+      headers: {
+        "Authorization": `Basic ${INWORLD_API_KEY}`,
+        "Content-Type":  "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return res.status(502).json({ error: "Inworld fetch failed", details: errText(e) });
+  }
+
+  if (!upstream.ok) {
+    let errBody = "";
+    try { errBody = await upstream.text(); } catch {}
+    console.warn(`⚠️ Inworld HTTP ${upstream.status}: ${String(errBody).slice(0, 300)}`);
+    return res.status(502).json({ error: "Inworld error", status: upstream.status, details: errBody || "(no body)" });
+  }
+
+  const data = await upstream.json();
+  const b64  = data?.audioContent;
+  if (!b64 || typeof b64 !== "string") {
+    return res.status(502).json({ error: "Inworld returned no audioContent", details: JSON.stringify(data || {}).slice(0, 500) });
+  }
+
+  const audio = Buffer.from(b64, "base64");
+  res.status(200);
+  res.setHeader("Content-Type",   "audio/mpeg");
+  res.setHeader("Content-Length", String(audio.length));
+  res.setHeader("Cache-Control",  "no-store");
+  res.setHeader("X-Yuna-Emotion", String(emotion));
+  res.setHeader("X-Yuna-Speed",   String(speed));
+  res.end(audio);
+}
+app.post("/tts-inworld", (req, res) => ttsInworldHandler(req, res));
+
+// --------------------
 // TTS Router — client bu sabit endpoint'i çağırır
-// Body: { text, userId, voiceIdElevenLabs, voiceIdCartesia, emotion?, speed?, language? }
-// TTS_PROVIDER env değişkeni ile yönlendirme yapılır ("elevenlabs" | "cartesia")
+// Body: { text, userId, voiceIdElevenLabs, voiceIdCartesia, voiceIdInworld, emotion?, speed?, language? }
+// TTS_PROVIDER env değişkeni ile yönlendirme yapılır ("elevenlabs" | "cartesia" | "inworld")
 // --------------------
 app.post("/tts", (req, res) => {
   const auth = String(req.headers.authorization || "");
@@ -1505,7 +1614,10 @@ app.post("/tts", (req, res) => {
   const provider = (process.env.TTS_PROVIDER || "elevenlabs").toLowerCase().trim();
   const body     = req.body || {};
 
-  if (provider === "cartesia") {
+  if (provider === "inworld") {
+    const voiceId = (body.voiceIdInworld && String(body.voiceIdInworld).trim()) || body.voiceId;
+    return ttsInworldHandler(req, res, { voiceId });
+  } else if (provider === "cartesia") {
     const voiceId = (body.voiceIdCartesia && String(body.voiceIdCartesia).trim()) || body.voiceId;
     return ttsCartesiaHandler(req, res, { voiceId });
   } else {
@@ -2471,6 +2583,27 @@ function normalize(obj) {
 
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
+
+// ---------------- Inworld helpers ----------------
+
+// Yuna emotion → Inworld temperature (0 exclusive - 2 inclusive, default 1.1)
+function emotionToInworld(emotion) {
+  switch (String(emotion || "Neutral")) {
+    case "Happy":     return 1.4;
+    case "Joy":       return 1.5;
+    case "Excited":   return 1.5;
+    case "Flirty":    return 1.3;
+    case "Cute":      return 1.2;
+    case "Pouty":     return 0.9;
+    case "Sad":       return 0.8;
+    case "Angry":     return 1.3;
+    case "Confused":  return 1.1;
+    case "Surprised": return 1.4;
+    case "Calm":      return 1.0;
+    case "Neutral":
+    default:          return 1.1;
+  }
+}
 
 // ---------------- Cartesia helpers ----------------
 
