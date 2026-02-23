@@ -25,45 +25,34 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
 
     case en
     case es
-    case ptBR
     case de
     case fr
     case it
-    case tr
+    case ptPT  // Português (Portugal)
     case ruRU
     case zhCN
     case jaJP
     case koKR
     case arSA
-    
-    // ⭐ NEW MARKETS (importance order)
-        case nlNL     // Dutch
-        case svSE     // Swedish
-        case nbNO     // Norwegian Bokmål
-        case fiFI     // Finnish
+    case nlNL
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .auto: return "Auto"
-        case .en: return "English"
-        case .es: return "Español"
-        case .ptBR: return "Português (Brasil)"
-        case .de: return "Deutsch"
-        case .fr: return "Français"
-        case .it: return "Italiano"
-        case .tr: return "Türkçe"
+        case .en:   return "English"
+        case .es:   return "Español"
+        case .de:   return "Deutsch"
+        case .fr:   return "Français"
+        case .it:   return "Italiano"
+        case .ptPT: return "Português (Portugal)"
         case .ruRU: return "Русский"
         case .zhCN: return "中文 (简体)"
         case .jaJP: return "日本語"
         case .koKR: return "한국어"
         case .arSA: return "العربية"
-            // ⭐ NEW
-            case .nlNL: return "Nederlands"
-            case .svSE: return "Svenska"
-            case .nbNO: return "Norsk (Bokmål)"
-            case .fiFI: return "Suomi"
+        case .nlNL: return "Nederlands"
         }
     }
 }

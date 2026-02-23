@@ -83,22 +83,16 @@ enum YunaLocaleResolver {
         case .auto: return "en-US"
         case .en:   return "en-US"
         case .es:   return "es-ES"
-        case .ptBR: return "pt-BR"
+        case .ptPT: return "pt-PT"
         case .de:   return "de-DE"
         case .fr:   return "fr-FR"
         case .it:   return "it-IT"
-        case .tr:   return "tr-TR"
         case .ruRU: return "ru-RU"
         case .zhCN: return "zh-CN"
         case .jaJP: return "ja-JP"
         case .koKR: return "ko-KR"
         case .arSA: return "ar-SA"
-            
-            // ⭐ NEW
-            case .nlNL: return "nl-NL"
-            case .svSE: return "sv-SE"
-            case .nbNO: return "nb-NO"
-            case .fiFI: return "fi-FI"
+        case .nlNL: return "nl-NL"
         }
     }
 }

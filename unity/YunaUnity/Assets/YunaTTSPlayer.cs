@@ -101,124 +101,125 @@ public class YunaTTSPlayer : MonoBehaviour
     IEnumerator SpeakCoroutine(string text, string action, string emotion, float speed, string userId, string language)
     {
         // Dile göre her iki provider için voiceId seç
-        string voiceIdElevenLabs, voiceIdCartesia;
+        string voiceIdElevenLabs, voiceIdCartesia, voiceIdInworld;
 
-        // Inworld dili metinden otomatik algılar, sadece gender belirleyici
-        string voiceIdInworld = female ? "Sarah" : "Mark";
+
 
         if (female)
         {
             voiceIdElevenLabs = "tnSpp4vdxKPjI9w0GnoV";
             switch (language)
             {
-                case "tr":
-                    voiceIdCartesia   = "fa7bfcdc-603c-4bf1-a600-a371400d2f8c"; // leyla
-                    break;
                 case "en":
                     voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // brooke
+                    voiceIdInworld = "Sarah";
                     break;
                 case "es":
                     voiceIdCartesia   = "ccfea4bf-b3f4-421e-87ed-dd05dae01431"; // alondra
+                    voiceIdInworld = "Lupita";
                     break;
                 case "pt":
-                    voiceIdCartesia   = "d4b44b9a-82bc-4b65-b456-763fce4c52f9"; //  beatriz
+                    voiceIdCartesia   = "d4b44b9a-82bc-4b65-b456-763fce4c52f9"; // beatriz
+                    voiceIdInworld = "Maitê";
                     break;
                 case "de":
                     voiceIdCartesia   = "b9de4a89-2257-424b-94c2-db18ba68c81a"; // viktoria
+                    voiceIdInworld = "Johanna";
                     break;
                 case "fr":
                     voiceIdCartesia   = "187d1cc5-a771-4ccd-9110-9df8c4e39499"; // mika
+                    voiceIdInworld = "Hélène";
                     break;
                 case "it":
                     voiceIdCartesia   = "d718e944-b313-4998-b011-d1cc078d4ef3"; // liv
+                    voiceIdInworld = "Orietta";
                     break;
                 case "ru":
                     voiceIdCartesia   = "642014de-c0e3-4133-adc0-36b5309c23e6"; // irina
+                    voiceIdInworld = "Elena";
                     break;
                 case "zh":
                     voiceIdCartesia   = "7a5d4663-88ae-47b7-808e-8f9b9ee4127b"; // hua
+                    voiceIdInworld = "Jing";
                     break;
                 case "ja":
                     voiceIdCartesia   = "2b568345-1d48-4047-b25f-7baccf842eb0"; // yumiko
+                    voiceIdInworld = "Asuka";
                     break;
                 case "ko":
                     voiceIdCartesia   = "304fdbd8-65e6-40d6-ab78-f9d18b9efdf9"; // jihyun
+                    voiceIdInworld = "Minji";
                     break;
                 case "ar":
                     voiceIdCartesia   = "002622d8-19d0-4567-a16a-f99c7397c062"; // huda
+                    voiceIdInworld = "Nour";
                     break;
                 case "nl":
                     voiceIdCartesia   = "225ba8cf-9fc2-4371-a78c-fe38ba38898a"; // anneliese
-                    break;
-                case "sv":
-                    voiceIdCartesia   = "6c6b05bf-ae5f-4013-82ab-7348e99ffdb2"; // freja
-                    break;
-                case "nb":
-                    voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // no sound
-                    break;
-                case "fi":
-                    voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // no sound
+                    voiceIdInworld = "Lore";
                     break;
                 default:
                     voiceIdCartesia   = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"; // brooke
+                    voiceIdInworld = "Sarah";
                     break;
             }
         }
-        else 
+        else
         {
             voiceIdElevenLabs = "UgBBYS2sOqTuMpoF3BR0";
             switch (language)
             {
-                case "tr":
-                    voiceIdCartesia   = "39f753ef-b0eb-41cd-aa53-2f3c284f948f"; // emre
-                    break;
                 case "en":
                     voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // daniel
+                    voiceIdInworld = "Mark";
                     break;
                 case "es":
                     voiceIdCartesia   = "79743797-2087-422f-8dc7-86f9efca85f1"; // fran
+                    voiceIdInworld = "Miguel";
                     break;
                 case "pt":
                     voiceIdCartesia   = "6a360542-a117-4ed5-9e09-e8bf9b05eabb"; // tiago
+                    voiceIdInworld = "Heitor";
                     break;
                 case "de":
                     voiceIdCartesia   = "b7187e84-fe22-4344-ba4a-bc013fcb533e"; // sebastian
+                    voiceIdInworld = "Josef";
                     break;
                 case "fr":
                     voiceIdCartesia   = "ab636c8b-9960-4fb3-bb0c-b7b655fb9745"; // erwan
+                    voiceIdInworld = "Étienne";
                     break;
                 case "it":
                     voiceIdCartesia   = "e5923af7-a329-4e9b-b95a-5ace4a083535"; // lucio
+                    voiceIdInworld = "Gianni";
                     break;
                 case "ru":
                     voiceIdCartesia   = "888b7df4-e165-4852-bfec-0ab2b96aaa46"; // dmitri
+                    voiceIdInworld = "Nikolai";
                     break;
                 case "zh":
                     voiceIdCartesia   = "16212f18-4955-4be9-a6cd-2196ce2c11d1"; // hao
+                    voiceIdInworld = "Yichen";
                     break;
                 case "ja":
                     voiceIdCartesia   = "e8a863c6-22c7-4671-86ca-91cacffc038d"; // daisuke
+                    voiceIdInworld = "Satoshi";
                     break;
                 case "ko":
                     voiceIdCartesia   = "af6beeea-d732-40b6-8292-73af0035b740"; // byungtae
+                    voiceIdInworld = "Seojun";
                     break;
                 case "ar":
                     voiceIdCartesia   = "664aec8a-64a4-4437-8a0b-a61aa4f51fe6"; // hassan
+                    voiceIdInworld = "Omar";
                     break;
                 case "nl":
                     voiceIdCartesia   = "4b250449-c635-4b63-bd1d-b654b12ffcd4"; // jeroen
-                    break;
-                case "sv": 
-                    voiceIdCartesia   = "0caedb75-417f-4e36-9b64-c21354cb94c8"; // cees
-                    break;
-                case "nb":
-                    voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // no sound
-                    break;
-                case "fi":
-                    voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // no sound
+                    voiceIdInworld = "Lennart";
                     break;
                 default:
                     voiceIdCartesia   = "47c38ca4-5f35-497b-b1a3-415245fb35e1"; // daniel
+                    voiceIdInworld = "Mark";
                     break;
             }
         }

@@ -10,7 +10,7 @@ struct AvatarConfig: Codable, Equatable {
 
     static let `default` = AvatarConfig(
         assistantName: "Yuna",
-        answerLanguage: .tr,    // sende hangi case varsa ona göre değiştir
+        answerLanguage: .en,
         persona: .default,
         costume: 0     // sende hangi case varsa ona göre değiştir
     )
