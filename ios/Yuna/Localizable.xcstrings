@@ -15,7 +15,14 @@
       }
     },
     "Agree & Continue" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意して続行"
+          }
+        }
+      }
     },
     "Anytime You Need" : {
       "comment" : "Title of the first onboarding page.",
@@ -80,7 +87,14 @@
       }
     },
     "Camera" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラ"
+          }
+        }
+      }
     },
     "Cancel" : {
       "localizations" : {
@@ -177,7 +191,14 @@
       }
     },
     "Data & Privacy" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データとプライバシー"
+          }
+        }
+      }
     },
     "Delete" : {
       "localizations" : {
@@ -350,7 +371,14 @@
       }
     },
     "If voice output is enabled, generated text may be transmitted to **ElevenLabs** to create speech audio." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声出力が有効な場合、生成されたテキストは音声を作成するためにElevenLabsへ送信されることがあります。"
+          }
+        }
+      }
     },
     "Language" : {
       "localizations" : {
@@ -433,7 +461,14 @@
       }
     },
     "Not Now" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
+          }
+        }
+      }
     },
     "OK" : {
       "localizations" : {
@@ -456,7 +491,14 @@
       }
     },
     "Photo Library" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真ライブラリ"
+          }
+        }
+      }
     },
     "Playfulness" : {
       "localizations" : {
@@ -827,10 +869,24 @@
       }
     },
     "When you send messages in Yuna, your submitted text and conversation context will be securely transmitted to **Google** (Gemini AI models) to generate AI responses." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yunaでメッセージを送信すると、送信したテキストと会話のコンテキストはAI応答を生成するためにGoogle（Gemini AIモデル）へ安全に送信されます。"
+          }
+        }
+      }
     },
     "You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1日のメッセージ上限に達しました。中断せずにチャットを続けるには、プランをアップグレードしてください。"
+          }
+        }
+      }
     },
     "You’ve reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
       "localizations" : {
@@ -885,7 +941,14 @@
       }
     },
     "Your data is used only to provide the AI features and is **not used for advertising**." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのデータはAI機能の提供のみに使用され、広告目的では使用されません"
+          }
+        }
+      }
     },
     "Your purchase was successful." : {
       "localizations" : {
