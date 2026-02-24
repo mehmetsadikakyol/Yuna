@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ED4156E82F4DD35B008D9363 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED4156E72F4DD35B008D9363 /* WidgetKit.framework */; };
+		ED4156EA2F4DD35B008D9363 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED4156E92F4DD35B008D9363 /* SwiftUI.framework */; };
+		ED4156FB2F4DD35E008D9363 /* YunaControlExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ED4156E62F4DD35B008D9363 /* YunaControlExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		ED5147DB2F1BDC0000CC48EA /* UnityFramework.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */; };
 		ED5147DC2F1BDC0000CC48EA /* UnityFramework.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = ED5147D72F1BDBD400CC48EA /* UnityFramework.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		ED660ED02F1416D40001CAD3 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */; };
@@ -15,6 +18,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		ED4156F92F4DD35D008D9363 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ED6606BE2F13AD6E0001CAD3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED4156E52F4DD35B008D9363;
+			remoteInfo = YunaControlExtension;
+		};
 		ED5147D62F1BDBD400CC48EA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */;
@@ -25,6 +35,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		ED4157002F4DD35E008D9363 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				ED4156FB2F4DD35E008D9363 /* YunaControlExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ED6622C12F17903A0001CAD3 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -39,6 +60,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		ED4156E62F4DD35B008D9363 /* YunaControlExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = YunaControlExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED4156E72F4DD35B008D9363 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		ED4156E92F4DD35B008D9363 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		ED5147C92F1BDBD300CC48EA /* Unity-iPhone.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = "Unity-iPhone.xcodeproj"; path = "/Users/dev/Projects/Yuna/unity-build/Unity-iPhone.xcodeproj"; sourceTree = "<absolute>"; };
 		ED6606C62F13AD6E0001CAD3 /* Yuna.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yuna.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -47,6 +71,20 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		ED4156FF2F4DD35E008D9363 /* Exceptions for "YunaControl" folder in "YunaControlExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = ED4156E52F4DD35B008D9363 /* YunaControlExtension */;
+		};
+		ED4157042F4DD762008D9363 /* Exceptions for "Yuna" folder in "YunaControlExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				YunaControlIntent.swift,
+			);
+			target = ED4156E52F4DD35B008D9363 /* YunaControlExtension */;
+		};
 		ED93DDB72F1EB5AA003F5902 /* Exceptions for "Yuna" folder in "Yuna" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -57,10 +95,19 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		ED4156EB2F4DD35B008D9363 /* YunaControl */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				ED4156FF2F4DD35E008D9363 /* Exceptions for "YunaControl" folder in "YunaControlExtension" target */,
+			);
+			path = YunaControl;
+			sourceTree = "<group>";
+		};
 		ED6606C82F13AD6E0001CAD3 /* Yuna */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				ED93DDB72F1EB5AA003F5902 /* Exceptions for "Yuna" folder in "Yuna" target */,
+				ED4157042F4DD762008D9363 /* Exceptions for "Yuna" folder in "YunaControlExtension" target */,
 			);
 			path = Yuna;
 			sourceTree = "<group>";
@@ -68,6 +115,15 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		ED4156E32F4DD35B008D9363 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ED4156EA2F4DD35B008D9363 /* SwiftUI.framework in Frameworks */,
+				ED4156E82F4DD35B008D9363 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ED6606C32F13AD6E0001CAD3 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -95,6 +151,7 @@
 				ED660F342F164C260001CAD3 /* Localizable.xcstrings */,
 				ED660ECF2F1416D40001CAD3 /* LaunchScreen.storyboard */,
 				ED6606C82F13AD6E0001CAD3 /* Yuna */,
+				ED4156EB2F4DD35B008D9363 /* YunaControl */,
 				ED6606C72F13AD6E0001CAD3 /* Products */,
 				ED660F4B2F1707210001CAD3 /* Frameworks */,
 			);
@@ -104,6 +161,7 @@
 			isa = PBXGroup;
 			children = (
 				ED6606C62F13AD6E0001CAD3 /* Yuna.app */,
+				ED4156E62F4DD35B008D9363 /* YunaControlExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,6 +169,8 @@
 		ED660F4B2F1707210001CAD3 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				ED4156E72F4DD35B008D9363 /* WidgetKit.framework */,
+				ED4156E92F4DD35B008D9363 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -118,6 +178,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		ED4156E52F4DD35B008D9363 /* YunaControlExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ED4156FC2F4DD35E008D9363 /* Build configuration list for PBXNativeTarget "YunaControlExtension" */;
+			buildPhases = (
+				ED4156E22F4DD35B008D9363 /* Sources */,
+				ED4156E32F4DD35B008D9363 /* Frameworks */,
+				ED4156E42F4DD35B008D9363 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				ED4156EB2F4DD35B008D9363 /* YunaControl */,
+			);
+			name = YunaControlExtension;
+			packageProductDependencies = (
+			);
+			productName = YunaControlExtension;
+			productReference = ED4156E62F4DD35B008D9363 /* YunaControlExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		ED6606C52F13AD6E0001CAD3 /* Yuna */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = ED6606D12F13AD710001CAD3 /* Build configuration list for PBXNativeTarget "Yuna" */;
@@ -126,10 +208,12 @@
 				ED6606C32F13AD6E0001CAD3 /* Frameworks */,
 				ED6606C42F13AD6E0001CAD3 /* Resources */,
 				ED6622C12F17903A0001CAD3 /* Embed Frameworks */,
+				ED4157002F4DD35E008D9363 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ED4156FA2F4DD35D008D9363 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				ED6606C82F13AD6E0001CAD3 /* Yuna */,
@@ -151,6 +235,9 @@
 				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
+					ED4156E52F4DD35B008D9363 = {
+						CreatedOnToolsVersion = 26.2;
+					};
 					ED6606C52F13AD6E0001CAD3 = {
 						CreatedOnToolsVersion = 26.2;
 					};
@@ -180,6 +267,7 @@
 			projectRoot = "";
 			targets = (
 				ED6606C52F13AD6E0001CAD3 /* Yuna */,
+				ED4156E52F4DD35B008D9363 /* YunaControlExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -195,6 +283,13 @@
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
+		ED4156E42F4DD35B008D9363 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ED6606C42F13AD6E0001CAD3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -208,6 +303,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		ED4156E22F4DD35B008D9363 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ED6606C22F13AD6E0001CAD3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -217,7 +319,75 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		ED4156FA2F4DD35D008D9363 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ED4156E52F4DD35B008D9363 /* YunaControlExtension */;
+			targetProxy = ED4156F92F4DD35D008D9363 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		ED4156FD2F4DD35E008D9363 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AYNQPA34U2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = YunaControl/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = YunaControl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coreapps.yuna.YunaControl;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		ED4156FE2F4DD35E008D9363 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AYNQPA34U2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = YunaControl/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = YunaControl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coreapps.yuna.YunaControl;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		ED6606CF2F13AD710001CAD3 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -453,6 +623,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		ED4156FC2F4DD35E008D9363 /* Build configuration list for PBXNativeTarget "YunaControlExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ED4156FD2F4DD35E008D9363 /* Debug */,
+				ED4156FE2F4DD35E008D9363 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		ED6606C12F13AD6E0001CAD3 /* Build configuration list for PBXProject "Yuna" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

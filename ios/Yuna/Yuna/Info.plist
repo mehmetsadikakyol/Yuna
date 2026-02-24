@@ -4,5 +4,16 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Yuna'ya soru sormak için fotoğraf çekebilirsiniz.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.coreapps.yuna</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yuna</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
