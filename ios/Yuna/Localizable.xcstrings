@@ -79,6 +79,7 @@
       }
     },
     "BEST VALUE" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

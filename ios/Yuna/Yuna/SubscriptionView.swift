@@ -16,8 +16,7 @@ struct SubscriptionPaywallView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var vm = SubscriptionViewModel.shared
 
-    private let bgColor = Color.appBackgroundColor
-    private let selectedBG = Color(red: 28/255, green: 42/255, blue: 47/255)
+    private let bgColor = Color(red: 0.04, green: 0.05, blue: 0.10)
 
     private var videoSize: (width: CGFloat, height: CGFloat) {
         var h = (WindowSize.width * 5) / 4
@@ -29,8 +28,29 @@ struct SubscriptionPaywallView: View {
     var body: some View {
         ZStack(alignment: .top) {
 
-            Color.appBackgroundColor
-                .ignoresSafeArea()
+            // Deep navy base
+            bgColor.ignoresSafeArea()
+
+            // Aurora glow — visible in bottom section below video
+            VStack {
+                Spacer()
+                ZStack {
+                    RadialGradient(
+                        colors: [Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.28), Color.clear],
+                        center: .init(x: 0.15, y: 0.70),
+                        startRadius: 0,
+                        endRadius: 220
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.18), Color.clear],
+                        center: .init(x: 0.88, y: 0.40),
+                        startRadius: 0,
+                        endRadius: 190
+                    )
+                }
+                .frame(height: 400)
+            }
+            .ignoresSafeArea()
 
             LoopingVideoView(videoName: "paywall")
                 .ignoresSafeArea(edges: .top)
@@ -39,36 +59,43 @@ struct SubscriptionPaywallView: View {
             LinearGradient(
                 gradient: Gradient(stops: [
                     .init(color: .clear, location: 0.0),
-                    .init(color: .clear, location: 0.65),
-                    .init(color: Color.appBackgroundColor, location: 1.0)
+                    .init(color: .clear, location: 0.60),
+                    .init(color: bgColor, location: 1.0)
                 ]),
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(height: videoSize.height)
 
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
 
                 Spacer()
 
-                Text(vm.titleText)
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 30)
+                VStack(spacing: 8) {
+                    Text(vm.titleText)
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 30)
 
-                Text(vm.subtitleText)
-                    .font(.system(size: 14))
-                    .foregroundColor(.white.opacity(0.8))
-                    .padding(.horizontal, 30)
+                    Text(vm.subtitleText)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(.white.opacity(0.65))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 30)
+                }
 
-                ForEach(vm.visiblePlans, id: \.self) { plan in
-                    planRow(
-                        title: plan.displayTitle,
-                        price: vm.priceText(for: plan),
-                        selected: vm.selectedPlan == plan,
-                        isPopular: plan == .ultra
-                    )
-                    .onTapGesture { vm.selectedPlan = plan }
+                VStack(spacing: 10) {
+                    ForEach(vm.visiblePlans, id: \.self) { plan in
+                        planRow(
+                            title: plan.displayTitle,
+                            price: vm.priceText(for: plan),
+                            selected: vm.selectedPlan == plan,
+                            badge: plan == .pro ? "MOST POPULAR" : plan == .ultra ? "BEST VALUE" : nil,
+                            badgeIsGold: plan == .ultra
+                        )
+                        .onTapGesture { vm.selectedPlan = plan }
+                    }
                 }
 
                 Button {
@@ -77,7 +104,7 @@ struct SubscriptionPaywallView: View {
                     Text(vm.ctaText)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.black)
-                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .frame(maxWidth: .infinity, minHeight: 62)
                         .background(
                             LinearGradient(
                                 colors: [.SellColor1, .SellColor2, .SellColor3],
@@ -85,15 +112,15 @@ struct SubscriptionPaywallView: View {
                                 endPoint: .trailing
                             )
                         )
-                        .cornerRadius(16)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: Color.SellColor1.opacity(0.50), radius: 18, x: 0, y: 8)
                 }
-                .padding(.horizontal, 30)
+                .padding(.horizontal, 24)
                 .padding(.bottom, 40)
                 .disabled(vm.isLoading || vm.visiblePlans.isEmpty)
                 .opacity((vm.isLoading || vm.visiblePlans.isEmpty) ? 0.7 : 1.0)
             }
         }
-        .background(bgColor)
         .overlay(alignment: .top) { topBar }
         .onAppear {
             Task {
@@ -120,7 +147,6 @@ struct SubscriptionPaywallView: View {
         Task {
             let prePlan = AppRepo.cachedPlan()
 
-            
             await MainActor.run { vm.isLoading = true }
             defer { Task { @MainActor in vm.isLoading = false
                 ProgressHUD.dismiss() } }
@@ -137,22 +163,16 @@ struct SubscriptionPaywallView: View {
             }
 
             await AppRepo.getCredits()
-            
+
             let currentPlan = AppRepo.cachedPlan()
-            // satın alma sonrası plan cache değişmiş olmalı
             await MainActor.run {
                 vm.forceRefreshUI()
                 ProgressHUD.dismiss()
-                
-                if (currentPlan != prePlan && ( currentPlan == .plus || currentPlan == .pro || currentPlan == .ultra))
-                {
-                    AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful.", comment: ""), showCancel: false, completion:  { (result) in
-                      
+
+                if (currentPlan != prePlan && (currentPlan == .plus || currentPlan == .pro || currentPlan == .ultra)) {
+                    AppRepo.showMessage(question: NSLocalizedString("Thank you", comment: ""), text: NSLocalizedString("Your purchase was successful.", comment: ""), showCancel: false, completion: { (result) in
                         appState.route = .main
-                        
                     })
-                    
-                   
                 }
             }
         }
@@ -165,12 +185,17 @@ struct SubscriptionPaywallView: View {
             Button {
                 appState.route = .main
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(6)
-                    .contentShape(Rectangle())
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.15))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 36, height: 36)
             }
+            .buttonStyle(.plain)
 
             Spacer()
 
@@ -190,7 +215,6 @@ struct SubscriptionPaywallView: View {
                         await MainActor.run {
                             vm.forceRefreshUI()
                             ProgressHUD.dismiss()
-                            
                             appState.route = .main
                         }
                     }
@@ -228,7 +252,7 @@ struct SubscriptionPaywallView: View {
             .padding(.trailing, 30)
         }
         .padding(.top, 2)
-        .padding(.leading, 26)
+        .padding(.leading, 20)
     }
 
     // MARK: - Plan Row
@@ -236,45 +260,74 @@ struct SubscriptionPaywallView: View {
         title: String,
         price: String,
         selected: Bool,
-        isPopular: Bool
+        badge: String? = nil,
+        badgeIsGold: Bool = false
     ) -> some View {
 
         ZStack(alignment: .topLeading) {
             HStack {
                 Text(title)
                     .foregroundColor(.white)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 16, weight: selected ? .bold : .medium))
 
                 Spacer()
 
                 Text(price)
-                    .font(.system(size: 14))
-                    .foregroundColor(.white.opacity(0.8))
-                    .padding(.trailing, 16)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white.opacity(selected ? 1.0 : 0.70))
+                    .padding(.trailing, 4)
             }
-            .padding()
-            .frame(height: 60)
+            .padding(.horizontal, 18)
+            .frame(height: 62)
             .contentShape(Rectangle())
             .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(selected ? selectedBG : Color.clear)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(selected ? Color.white.opacity(0.11) : Color.white.opacity(0.05))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(selected ? Color.MidSellColor : Color.gray.opacity(0.5), lineWidth: 1)
+                Group {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.41, green: 0.19, blue: 0.76),
+                                        Color(red: 0.00, green: 0.79, blue: 0.65)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                lineWidth: 1.5
+                            )
+                    } else {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
+                    }
+                }
             )
 
-            if isPopular {
-                Text("BEST VALUE")
-                    .font(.system(size: 10, weight: .bold))
+            if let badge = badge {
+                Text(badge)
+                    .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color(red: 128/255, green: 64/255, blue: 255/255)))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: badgeIsGold
+                                        ? [Color(red: 0.96, green: 0.83, blue: 0.37), Color(red: 1.00, green: 0.60, blue: 0.15)]
+                                        : [Color(red: 0.00, green: 0.79, blue: 0.65), Color(red: 0.20, green: 0.50, blue: 0.95)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
                     .offset(x: 20, y: -10)
             }
         }
-        .padding(.horizontal, 30)
+        .padding(.horizontal, 24)
     }
 }
 
@@ -286,12 +339,10 @@ final class SubscriptionViewModel: ObservableObject {
     @Published var isLoading: Bool = false
 
     private var didBootstrap = false
-    private var uiRefreshTick: Int = 0 // görünür plan listesi cachedPlan'a bağlı; refresh için
+    private var uiRefreshTick: Int = 0
 
-    
-    var titleText: String {  NSLocalizedString("Unlock more with Yuna", comment: "")
-    }
-    
+    var titleText: String { NSLocalizedString("Unlock more with Yuna", comment: "") }
+
     var subtitleText: String {
         switch selectedPlan {
         case .plus:
@@ -310,7 +361,7 @@ final class SubscriptionViewModel: ObservableObject {
     }
 
     var visiblePlans: [AppRepo.Plan] {
-        _ = uiRefreshTick // depends
+        _ = uiRefreshTick
         let p = AppRepo.cachedPlan()
         if p == .ultra { return [] }
         if p == .pro { return [.ultra] }
@@ -333,7 +384,6 @@ final class SubscriptionViewModel: ObservableObject {
 
     func forceRefreshUI() {
         uiRefreshTick += 1
-        // seçimi de kurala göre düzelt
         let p = AppRepo.cachedPlan()
         if p == .free { selectedPlan = .plus }
         else if p == .plus { selectedPlan = .pro }
@@ -341,13 +391,11 @@ final class SubscriptionViewModel: ObservableObject {
         else { selectedPlan = .ultra }
     }
 
-
     @MainActor
     func bootstrapIfNeeded(appState: AppState) async {
         guard !didBootstrap else { return }
         didBootstrap = true
 
-        // 3) seçim
         let p = AppRepo.cachedPlan()
         if p == .free { selectedPlan = .plus }
         else if p == .plus { selectedPlan = .pro }
