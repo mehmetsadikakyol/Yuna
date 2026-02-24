@@ -26,7 +26,7 @@ import * as crypto from "crypto";
 
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || "";
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
-const VERTEX_MODEL = process.env.VERTEX_GEMINI_MODEL || "gemini-2.0-flash";
+const VERTEX_MODEL = process.env.VERTEX_GEMINI_MODEL || "gemini-2.5-flash";
 
 const app = express();
 app.use(express.json({ limit: "10mb" }));
