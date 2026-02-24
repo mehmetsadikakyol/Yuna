@@ -51,24 +51,35 @@ struct LanguageSelectorPremium: View {
         Button {
             showSheet = true
         } label: {
-
-            HStack(spacing: 8) {
-
+            HStack(spacing: 6) {
                 Text(displayTitle(selected))
                     .foregroundColor(.white)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
 
                 Image(systemName: "chevron.down")
-                    .foregroundColor(.white.opacity(0.6))
-                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white.opacity(0.5))
+                    .font(.system(size: 11, weight: .bold))
             }
             .padding(.horizontal, 12)
-            .frame(height: 40)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(Color.white.opacity(0.10))
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(0.10))
+                    .overlay(
+                        Capsule()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.55),
+                                        Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.40)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1
+                            )
+                    )
             )
         }
         .sheet(isPresented: $showSheet) {
@@ -82,7 +93,7 @@ struct LanguageSelectorPremium: View {
             .presentationDragIndicator(.visible)
         }
     }
-    
+
 }
 
 struct LanguageSheetPremium: View {
@@ -109,10 +120,7 @@ struct LanguageSheetPremium: View {
 
                 ScrollView {
                     VStack(spacing: 10) {
-
-                        // ⭐ Auto en üstte
                         languageRow(.auto)
-
                         ForEach(
                             YunaLanguage.allCases.filter { $0 != .auto }
                         ) { lang in
@@ -131,31 +139,22 @@ struct LanguageSheetPremium: View {
         let isSelected = selected == lang
 
         return Button {
-
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 selected = lang
             }
-
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 onChanged(lang)
             }
-
         } label: {
-
             HStack(spacing: 12) {
-
-                // ⭐ Flag
                 Text(flag(for: resolved.identifier))
                     .font(.system(size: 22))
 
                 VStack(alignment: .leading, spacing: 3) {
-
                     Text(displayTitle(lang))
                         .foregroundColor(.white)
                         .font(.system(size: 15, weight: .semibold))
-
                     if let sub = subtitle(lang) {
                         Text(sub)
                             .foregroundColor(.white.opacity(0.55))
@@ -175,20 +174,13 @@ struct LanguageSheetPremium: View {
             .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 16)
-                    .fill(isSelected
-                          ? Color.white.opacity(0.14)
-                          : Color.white.opacity(0.06))
+                    .fill(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.06))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(Color.white.opacity(isSelected ? 0.25 : 0.08))
                     )
             )
-            .shadow(
-                color: isSelected
-                ? Color.white.opacity(0.15)
-                : .clear,
-                radius: 8
-            )
+            .shadow(color: isSelected ? Color.white.opacity(0.15) : .clear, radius: 8)
         }
     }
 }
@@ -197,7 +189,6 @@ struct LanguageSheetPremium: View {
 struct MainView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
-    
 
     @State private var showSettings = false
     @State private var showConfigure = false
@@ -206,49 +197,45 @@ struct MainView: View {
 
     @State private var settings: YunaUserSettings = YunaIdentity.getSettings()
     @State private var avatarIndex: Int = 0
-
     @State private var avatarName: String = ""
-    
-    private let upgradeButtonPlaceholderWidth: CGFloat = 120 // Upgrade görünürken sağ kolon dengesi
 
-    // ✅ Credits UI state
+    private let upgradeButtonPlaceholderWidth: CGFloat = 120
+
+    // Credits UI state
     @State private var creditsTextRemaining: Int? = nil
     @State private var creditsVoiceRemaining: Int? = nil
     @State private var creditsSubText: String = ""
     @State private var isCreditsLoading: Bool = false
 
-    // ✅ Plan state (FREE / PLUS / PRO / MAX etc.)
+    // Plan state
     @State private var creditsPlan: String = ""
 
     var body: some View {
         ZStack {
-            ModernBackground()
+            YunaBackground()
 
-            VStack(spacing: 16) {
-
+            VStack(spacing: 0) {
                 topBar
                     .padding(.top, 12)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
 
-                Spacer(minLength: 8)
+                avatarHero
+                    .padding(.horizontal, 20)
+                    .padding(.top, 50)
 
-                languageCard
-                    .padding(.horizontal, 16)
-
-                Spacer(minLength: 10)
-
-                avatarCard
-                    .padding(.horizontal, 16)
-
-                configureButton
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-
-                Spacer(minLength: 14)
-
-                startButton
+                VStack(spacing: 10) {
+                    languageRow
+                    configureButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
 
                 Spacer(minLength: 12)
+
+                startButton
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 30)
             }
 
             if showProToast {
@@ -295,60 +282,24 @@ struct MainView: View {
         }
     }
 
-    // MARK: - UI Pieces
+    // MARK: - Top Bar
 
-   
     private var topBar: some View {
         Group {
             if shouldShowUpgradeButton {
-                // FREE/PLUS: Credits ortada kalsın, sağda Upgrade olsun (3 kolon dengeli)
-                HStack(spacing: 12) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 46, height: 46)
-                            .background(.ultraThinMaterial.opacity(0.24))
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                            )
-                    }
-
-                    Spacer(minLength: 8)
-
+                HStack(spacing: 10) {
+                    settingsButton
+                    Spacer(minLength: 6)
                     creditsPill
                         .layoutPriority(2)
-
-                    Spacer(minLength: 8)
-
+                    Spacer(minLength: 6)
                     upgradeButton
-                        .layoutPriority(0)
                         .fixedSize()
                 }
             } else {
-                // PRO/MAX: Upgrade yok → credits sağa yaslı dursun
-                HStack(spacing: 12) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 46, height: 46)
-                            .background(.ultraThinMaterial.opacity(0.24))
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                            )
-                    }
-
-                    Spacer(minLength: 8)
-
+                HStack(spacing: 10) {
+                    settingsButton
+                    Spacer(minLength: 6)
                     creditsPill
                         .layoutPriority(2)
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -357,13 +308,25 @@ struct MainView: View {
         }
     }
 
+    private var settingsButton: some View {
+        Button {
+            showSettings = true
+        } label: {
+            Image(systemName: "gearshape.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white.opacity(0.85))
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                )
+        }
+    }
+
     private var shouldShowUpgradeButton: Bool {
         let p = creditsPlan.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-
-        // İleride MAX eklenince: MAX'ta görünmesin.
         if p == "ULTRA" { return false }
-
-
         return true
     }
 
@@ -374,8 +337,6 @@ struct MainView: View {
                 DispatchQueue.main.async {
                     ProgressHUD.dismiss()
                     if p == .ultra {
-                        // Pro user zaten upgrade butonu normalde görünmüyor ama
-                        // race condition vs. olursa tatlı bir feedback kalsın.
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                             showProToast = true
                         }
@@ -385,135 +346,224 @@ struct MainView: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.up.right.circle.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white)
-
+            HStack(spacing: 6) {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 11, weight: .bold))
                 Text("Upgrade")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.white)
+                    .font(.system(size: 13, weight: .bold))
             }
-            .padding(.horizontal, 16)
-            .frame(height: 46)
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
             .background(
                 LinearGradient(
                     colors: [
-                        Color(red: 80/255, green: 60/255, blue: 230/255),
-                        Color(red: 255/255, green: 60/255, blue: 140/255)
+                        Color(red: 0.41, green: 0.19, blue: 0.76),
+                        Color(red: 0.00, green: 0.79, blue: 0.65)
                     ],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
             )
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 6)
+            .clipShape(Capsule())
+            .shadow(color: Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.45), radius: 10, x: 0, y: 4)
         }
     }
 
     private var creditsPill: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if isCreditsLoading {
                 Spinner()
-                    .frame(width: 14, height: 14)
+                    .frame(width: 12, height: 12)
             } else {
                 Image(systemName: "bolt.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Color(red: 0.96, green: 0.83, blue: 0.37))
+            }
+
+            HStack(spacing: 5) {
+                Text(creditsTextRemaining.map(String.init) ?? "—")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(Color.white.opacity(0.9))
+                    .foregroundColor(.white)
+                    .monospacedDigit()
+
+                Image(systemName: "text.bubble.fill")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.65))
+
+                Text("·")
+                    .foregroundColor(.white.opacity(0.35))
+                    .font(.system(size: 13, weight: .bold))
+
+                Text(creditsVoiceRemaining.map(String.init) ?? "—")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .monospacedDigit()
+
+                Image(systemName: "waveform")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.65))
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(creditsTextRemaining.map(String.init) ?? "—")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-
-                    Image(systemName: "text.bubble.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
-
-                    Text("•")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white.opacity(0.65))
-
-                    Text(creditsVoiceRemaining.map(String.init) ?? "—")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-
-                    Image(systemName: "waveform")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-          
-                if !creditsSubText.isEmpty {
-                    Text(creditsSubText)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.62))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                }
-            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
-        .frame(minWidth: 125)
-        .padding(.horizontal, 10)
-        .frame(height: 46)
-        .background(.ultraThinMaterial.opacity(0.20))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(
+            Capsule()
+                .fill(Color.white.opacity(0.07))
+                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
         )
         .onTapGesture {
             Task { await refreshCredits() }
         }
     }
 
-    private var languageCard: some View {
-        ModernCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Language")
-                        .foregroundColor(.white)
-                        .font(.system(size: 20, weight: .bold))
+    // MARK: - Avatar Hero
 
-                    Spacer()
+    private var avatarHero: some View {
+        VStack(spacing: 8) {
+            // Section title
+            HStack {
+                Text("Choose your avatar")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+            }
 
-                    Image(systemName: "waveform")
-                        .foregroundColor(.white.opacity(0.65))
-                        .font(.system(size: 14, weight: .semibold))
+            // Avatar image — no glow, clean border
+            avatarImage(for: currentAvatar)
+                .frame(maxWidth: .infinity)
+                .frame(height: 240)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.28),
+                                    Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.55),
+                                    Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.45)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.5
+                        )
+                )
+
+            // Avatar name
+            Text(avatarName)
+                .font(.system(size: 26, weight: .bold))
+                .foregroundColor(.white)
+                .shadow(color: Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.40), radius: 14, x: 0, y: 2)
+                .onAppear { refreshAvatarName() }
+                .padding(.top, 2)
+
+            // Navigation: arrows + capsule dots
+            HStack(spacing: 20) {
+                Button { prevAvatar() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white.opacity(0.9))
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle()
+                                .fill(Color.white.opacity(0.09))
+                                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        )
                 }
 
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Speech & voice")
-                            .foregroundColor(.white.opacity(0.85))
-                            .font(.system(size: 13, weight: .semibold))
-
-                        Text("Used for speech recognition and voice features.")
-                            .foregroundColor(.white.opacity(0.55))
-                            .font(.system(size: 12, weight: .medium))
-                            .lineLimit(2)
+                HStack(spacing: 7) {
+                    ForEach(0..<YunaAvatar.allCases.count, id: \.self) { i in
+                        if i == avatarIndex {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.41, green: 0.19, blue: 0.76),
+                                            Color(red: 0.00, green: 0.79, blue: 0.65)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: 22, height: 7)
+                        } else {
+                            Circle()
+                                .fill(Color.white.opacity(0.22))
+                                .frame(width: 7, height: 7)
+                        }
                     }
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: avatarIndex)
 
-                    Spacer(minLength: 8)
-
-                    LanguageSelectorPremium(
-                        selected: $settings.answerLanguage
-                    ) { newLang in
-                        YunaIdentity.clearConversationId()
-                        YunaIdentity.setSettings(settings)
-                        Task { await refreshCredits() }
-                    }
+                Button { nextAvatar() } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white.opacity(0.9))
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle()
+                                .fill(Color.white.opacity(0.09))
+                                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        )
                 }
             }
         }
+    }
+
+    // MARK: - Language Row
+
+    private var languageRow: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.00, green: 0.79, blue: 0.65),
+                                Color(red: 0.18, green: 0.42, blue: 0.88)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 36, height: 36)
+                Image(systemName: "waveform")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Language")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                Text("Speech & voice")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white.opacity(0.42))
+            }
+
+            Spacer()
+
+            LanguageSelectorPremium(
+                selected: $settings.answerLanguage
+            ) { newLang in
+                YunaIdentity.clearConversationId()
+                YunaIdentity.setSettings(settings)
+                Task { await refreshCredits() }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                )
+        )
         .onChange(of: settings.answerLanguage) { _ in
             YunaIdentity.clearConversationId()
             YunaIdentity.setSettings(settings)
@@ -521,140 +571,55 @@ struct MainView: View {
         }
     }
 
-    private func refreshAvatarName() {
-        avatarName = AvatarConfigRepo.shared
-            .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
-            .assistantName
-    }
-
-    private var avatarCard: some View {
-        ModernCard {
-            VStack(spacing: 12) {
-                HStack {
-                    Text("Choose your avatar")
-                        .foregroundColor(.white)
-                        .font(.system(size: 20, weight: .bold))
-                    Spacer()
-                }
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.white.opacity(0.05))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                        )
-
-                    VStack(spacing: 10) {
-                        avatarImage(for: currentAvatar)
-                            .frame(height: 170)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                            )
-
-                        Text(avatarName)
-                            .foregroundColor(.white.opacity(0.92))
-                            .font(.system(size: 14, weight: .semibold))
-                            .onAppear { refreshAvatarName() }
-
-                        avatarControls
-                            .padding(.top, 2)
-                    }
-                    .padding(.vertical, 14)
-                    .padding(.horizontal, 14)
-                }
-                .frame(height: 258)
-            }
-        }
-    }
-
-    private var avatarControls: some View {
-        HStack(spacing: 12) {
-            Button { prevAvatar() } label: {
-                Image(systemName: "chevron.left")
-                    .foregroundColor(.white)
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 46, height: 46)
-                    .background(.ultraThinMaterial.opacity(0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-            }
-
-            HStack(spacing: 6) {
-                ForEach(0..<YunaAvatar.allCases.count, id: \.self) { i in
-                    Circle()
-                        .fill(Color.white.opacity(i == avatarIndex ? 0.95 : 0.25))
-                        .frame(width: i == avatarIndex ? 7 : 6, height: i == avatarIndex ? 7 : 6)
-                        .animation(.easeOut(duration: 0.18), value: avatarIndex)
-                }
-            }
-            .padding(.horizontal, 6)
-
-            Button { nextAvatar() } label: {
-                Image(systemName: "chevron.right")
-                    .foregroundColor(.white)
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 46, height: 46)
-                    .background(.ultraThinMaterial.opacity(0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-            }
-        }
-    }
+    // MARK: - Configure Button
 
     private var configureButton: some View {
         Button {
             showConfigure = true
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.41, green: 0.19, blue: 0.76),
+                                    Color(red: 0.62, green: 0.27, blue: 0.95)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
 
                 Text("Configure Avatar")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.45))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.32))
             }
             .padding(.horizontal, 14)
-            .frame(height: 56)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(0.06))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                    )
             )
         }
     }
 
-    public func presentePaywall() {
-        appState.route = .paywall
-    }
-    
-    
-    
-    private func launchUnity() {
-        settings.avatar = currentAvatar
-        YunaIdentity.setSettings(settings)
-        UnityBridge.shared.setActiveAvatarId(avatarIndex)
-        UnityBridge.shared.showUnity()
-        UnityBridge.shared.onShowPaywall = {
-            presentePaywall()
-        }
-    }
+    // MARK: - Start Button
 
     private var startButton: some View {
         Button {
@@ -664,42 +629,47 @@ struct MainView: View {
                 showConsentSheet = true
             }
         } label: {
-            Text("Start")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(.black)
-                .frame(width: 270, height: 60)
-                .background(
-                    LinearGradient(
-                        colors: [.SellColor1, .SellColor2, .SellColor3],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("Start")
+                    .font(.system(size: 19, weight: .bold))
+            }
+            .foregroundColor(Color(red: 0.05, green: 0.05, blue: 0.15))
+            .frame(maxWidth: .infinity)
+            .frame(height: 62)
+            .background(
+                LinearGradient(
+                    colors: [.SellColor1, .SellColor2, .SellColor3],
+                    startPoint: .leading,
+                    endPoint: .trailing
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: Color.black.opacity(0.30), radius: 14, x: 0, y: 10)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Color.SellColor1.opacity(0.55), radius: 24, x: 0, y: 10)
         }
     }
+
+    // MARK: - Pro Toast
 
     private var proToast: some View {
         VStack {
             HStack(spacing: 10) {
                 Image(systemName: "crown.fill")
                     .foregroundColor(.yellow)
-
                 Text("Enjoy Pro features ✨")
                     .foregroundColor(.white)
                     .font(.system(size: 14, weight: .semibold))
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.ultraThinMaterial.opacity(0.35))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+            .background(
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
             )
-            .padding(.top, 58)
-
+            .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
+            .padding(.top, 54)
             Spacer()
         }
         .onAppear {
@@ -712,6 +682,26 @@ struct MainView: View {
     }
 
     // MARK: - Logic (unchanged)
+
+    public func presentePaywall() {
+        appState.route = .paywall
+    }
+
+    private func launchUnity() {
+        settings.avatar = currentAvatar
+        YunaIdentity.setSettings(settings)
+        UnityBridge.shared.setActiveAvatarId(avatarIndex)
+        UnityBridge.shared.showUnity()
+        UnityBridge.shared.onShowPaywall = {
+            presentePaywall()
+        }
+    }
+
+    private func refreshAvatarName() {
+        avatarName = AvatarConfigRepo.shared
+            .getConfig(avatarId: avatarIndex, numberOfAvatars: 2)
+            .assistantName
+    }
 
     private var currentAvatar: YunaAvatar {
         let all = YunaAvatar.allCases
@@ -790,7 +780,7 @@ struct MainView: View {
         }
 
         print("🧠 refreshCredits userId=", userId)
-        
+
         let base = creditsBaseURL()
         guard var comps = URLComponents(string: base + "/credits") else { return }
         comps.queryItems = [URLQueryItem(name: "userId", value: userId)]
@@ -830,15 +820,14 @@ struct MainView: View {
             creditsTextRemaining = tRem
             creditsVoiceRemaining = vRem
             creditsSubText = plan.isEmpty ? "" : NSLocalizedString("Daily", comment: "") + " • \(plan)"
-            
+
             print("🧾 credits response plan=", decoded.plan ?? "nil", "respUserId=", decoded.userId ?? "nil")
-            
+
             let raw = String(decoded.plan ?? "free").lowercased()
             if let plan = AppRepo.Plan(rawValue: raw) {
                 AppRepo.setCachedPlan(plan)
-         
             }
-          
+
         } catch {
             creditsTextRemaining = nil
             creditsVoiceRemaining = nil
@@ -848,53 +837,58 @@ struct MainView: View {
     }
 }
 
-// MARK: - Reusable UI
+// MARK: - Background
 
-private struct ModernBackground: View {
+private struct YunaBackground: View {
     var body: some View {
         ZStack {
-            Color.appBackgroundColor.ignoresSafeArea()
+            // Logo background — very deep navy
+            LinearGradient(
+                colors: [
+                    Color(red: 0.040, green: 0.038, blue: 0.105),
+                    Color(red: 0.030, green: 0.035, blue: 0.115)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
+            // Logo purple arc — left glow (reduced)
             RadialGradient(
                 colors: [
-                    Color.white.opacity(0.10),
+                    Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.38),
+                    Color.clear
+                ],
+                center: .init(x: 0.15, y: 0.12),
+                startRadius: 10,
+                endRadius: 220
+            )
+            .ignoresSafeArea()
+
+            // Logo teal/cyan arc — top-right shimmer
+            RadialGradient(
+                colors: [
+                    Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.26),
                     Color.clear
                 ],
                 center: .topTrailing,
-                startRadius: 40,
-                endRadius: 340
+                startRadius: 0,
+                endRadius: 240
             )
             .ignoresSafeArea()
 
+            // Logo gold arc — very subtle warm tint at bottom-right
             RadialGradient(
                 colors: [
-                    Color.white.opacity(0.06),
+                    Color(red: 0.96, green: 0.83, blue: 0.37).opacity(0.10),
                     Color.clear
                 ],
-                center: .bottomLeading,
-                startRadius: 40,
-                endRadius: 360
+                center: .init(x: 0.85, y: 0.6),
+                startRadius: 0,
+                endRadius: 260
             )
             .ignoresSafeArea()
         }
-    }
-}
-
-private struct ModernCard<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            content
-        }
-        .padding(16)
-        .background(.ultraThinMaterial.opacity(0.18))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 12)
     }
 }
 
@@ -910,14 +904,12 @@ struct AIDataConsentView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Handle
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Color.white.opacity(0.25))
                     .frame(width: 40, height: 5)
                     .padding(.top, 16)
                     .padding(.bottom, 28)
 
-                // Icon
                 ZStack {
                     Circle()
                         .fill(
@@ -935,13 +927,11 @@ struct AIDataConsentView: View {
                 }
                 .padding(.bottom, 20)
 
-                // Title
                 Text("Data & Privacy")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.white)
                     .padding(.bottom, 18)
 
-                // Body text
                 VStack(alignment: .leading, spacing: 14) {
                     consentRow(
                         icon: "brain.head.profile",
@@ -959,7 +949,6 @@ struct AIDataConsentView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 28)
 
-                // Agree button
                 Button(action: onAgree) {
                     Text("Agree & Continue")
                         .font(.system(size: 17, weight: .semibold))
@@ -977,7 +966,6 @@ struct AIDataConsentView: View {
                 }
                 .padding(.horizontal, 24)
 
-                // Decline button
                 Button(action: onDecline) {
                     Text("Not Now")
                         .font(.system(size: 15, weight: .medium))

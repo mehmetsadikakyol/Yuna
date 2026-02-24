@@ -4,7 +4,11 @@
     "" : {
 
     },
+    "·" : {
+
+    },
     "•" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -849,6 +853,7 @@
       }
     },
     "Used for speech recognition and voice features." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
