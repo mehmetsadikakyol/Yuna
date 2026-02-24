@@ -481,7 +481,14 @@
       }
     },
     "Open Yuna" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yunaを開く"
+          }
+        }
+      }
     },
     "Personality" : {
       "localizations" : {
