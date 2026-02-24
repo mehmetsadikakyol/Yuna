@@ -43,7 +43,7 @@ struct SubscriptionPaywallView: View {
                     )
                     RadialGradient(
                         colors: [Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.18), Color.clear],
-                        center: .init(x: 0.88, y: 0.40),
+                        center: .init(x: 0.88, y: 0.70),
                         startRadius: 0,
                         endRadius: 190
                     )
@@ -85,7 +85,7 @@ struct SubscriptionPaywallView: View {
                         .padding(.horizontal, 30)
                 }
 
-                VStack(spacing: 10) {
+                VStack(spacing: 14) {
                     ForEach(vm.visiblePlans, id: \.self) { plan in
                         planRow(
                             title: plan.displayTitle,
