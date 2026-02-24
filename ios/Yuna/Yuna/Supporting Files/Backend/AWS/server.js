@@ -1836,7 +1836,7 @@ app.post("/searchVideo", async (req, res) => {
         };
       });
 
-      const header = await geminiBuildVideoHeader({ userMessage: query });
+      const header = await geminiBuildVideoHeader({ userMessage: message });
       const outMessage = buildVideoChoiceMessage({ header, videos: pickedWithDur });
 
       const headerOk = typeof header === "string" && header.trim().length > 0;
@@ -3226,6 +3226,7 @@ English sentence to translate (translate this, nothing else):
 
 Rules (strict):
 - Output ONLY the translated sentence.
+- If the user's message is in English, output the sentence exactly as written above without any changes.
 - Do NOT add explanations, notes, quotes, punctuation commentary, or extra lines.
 - Do NOT mention the user message.
 - Do NOT include JSON, markdown, or code fences.
