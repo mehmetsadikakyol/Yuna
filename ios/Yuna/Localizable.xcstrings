@@ -68,6 +68,7 @@
       }
     },
     "Back" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -934,7 +935,11 @@
         }
       }
     },
+    "Your conversations and memory will be cleared. You'll start fresh next time." : {
+
+    },
     "Your conversations and memory will be cleared. You’ll start fresh next time." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
