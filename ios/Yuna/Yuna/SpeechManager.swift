@@ -258,6 +258,10 @@ final class SpeechManager {
             )
         }
 
+        // Re-apply speaker routing after VPIO init so engine starts with correct route.
+        // Must be before audioEngine.start() — applying after start breaks AEC/barge-in.
+        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
+
         startSTTMonitorTimer()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
