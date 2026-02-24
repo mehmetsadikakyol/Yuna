@@ -24,22 +24,33 @@ where T: Hashable & CaseIterable & RawRepresentable,
                 showSheet = true
             } label: {
                 HStack(spacing: 6) {
-
                     Text(selection.rawValue.capitalized)
                         .foregroundColor(.white)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
 
                     Image(systemName: "chevron.down")
-                        .foregroundColor(.white.opacity(0.6))
+                        .foregroundColor(.white.opacity(0.5))
                         .font(.system(size: 11, weight: .bold))
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(Color.white.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.50),
+                                            Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.35)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1
+                                )
+                        )
                 )
             }
         }
@@ -75,7 +86,6 @@ where T: Hashable & CaseIterable & RawRepresentable,
 
             ScrollView {
                 VStack(spacing: 10) {
-
                     ForEach(Array(T.allCases), id: \.self) { value in
                         row(value)
                     }
@@ -93,17 +103,12 @@ where T: Hashable & CaseIterable & RawRepresentable,
         let isSelected = selection == value
 
         return Button {
-
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 selection = value
             }
-
         } label: {
-
             HStack {
-
                 Text(value.rawValue.capitalized)
                     .foregroundColor(.white)
                     .font(.system(size: 15, weight: .semibold))
@@ -120,20 +125,13 @@ where T: Hashable & CaseIterable & RawRepresentable,
             .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isSelected
-                          ? Color.white.opacity(0.14)
-                          : Color.white.opacity(0.06))
+                    .fill(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.06))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Color.white.opacity(isSelected ? 0.25 : 0.08), lineWidth: 1)
             )
-            .shadow(
-                color: isSelected
-                ? Color.white.opacity(0.15)
-                : .clear,
-                radius: 8
-            )
+            .shadow(color: isSelected ? Color.white.opacity(0.15) : .clear, radius: 8)
         }
     }
 }
@@ -153,62 +151,57 @@ struct AvatarConfigureView: View {
 
     var body: some View {
         ZStack {
-            ModernBackground()
+            AvatarConfigBackground()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 0) {
 
                 header
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.top, 12)
+                    .padding(.bottom, 8)
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 14) {
 
-                        // Costume (image-based)
-                        ModernCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    Text("Costume")
-                                        .foregroundColor(.white)
-                                        .font(.system(size: 16, weight: .bold))
-                                    Spacer()
-                                }
-
+                        // Costume
+                        configCard {
+                            VStack(alignment: .leading, spacing: 14) {
+                                cardTitle("Costume", icon: "tshirt.fill",
+                                         gradient: [Color(red: 0.00, green: 0.79, blue: 0.65),
+                                                    Color(red: 0.18, green: 0.42, blue: 0.88)])
                                 costumeSelector
                             }
                         }
-                        .padding(.horizontal, 16) // ✅ burası kenardan boşluğu garantiliyor
 
                         // Name
-                        ModernCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Name")
-                                    .foregroundColor(.white)
-                                    .font(.system(size: 16, weight: .bold))
+                        configCard {
+                            VStack(alignment: .leading, spacing: 14) {
+                                cardTitle("Name", icon: "pencil",
+                                         gradient: [Color(red: 0.41, green: 0.19, blue: 0.76),
+                                                    Color(red: 0.62, green: 0.27, blue: 0.95)])
 
                                 TextField("Yuna", text: $draft.assistantName)
                                     .textInputAutocapitalization(.words)
                                     .autocorrectionDisabled()
                                     .padding(.horizontal, 14)
-                                    .frame(height: 54)
-                                    .background(Color.white.opacity(0.08))
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .frame(height: 50)
+                                    .background(Color.white.opacity(0.07))
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
                                     )
                                     .foregroundColor(.white)
                             }
                         }
-                        .padding(.horizontal, 16) // ✅
 
                         // Personality
-                        ModernCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Personality")
-                                    .foregroundColor(.white)
-                                    .font(.system(size: 16, weight: .bold))
-                                
+                        configCard {
+                            VStack(alignment: .leading, spacing: 14) {
+                                cardTitle("Personality", icon: "sparkles",
+                                         gradient: [Color(red: 0.96, green: 0.83, blue: 0.37),
+                                                    Color(red: 0.85, green: 0.55, blue: 0.20)])
+
                                 PremiumEnumSelectorRow(
                                     title: NSLocalizedString("Vibe", comment: ""),
                                     selection: $draft.persona.vibe
@@ -234,18 +227,15 @@ struct AvatarConfigureView: View {
                                     title: NSLocalizedString("Playfulness", comment: ""),
                                     selection: $draft.persona.playfulness
                                 )
-
-                               
                             }
                         }
-                        .padding(.horizontal, 16) // ✅
 
                         // Apply
                         applyButton
-                            .padding(.horizontal, 16) // ✅
                             .padding(.top, 4)
                             .padding(.bottom, 30)
                     }
+                    .padding(.horizontal, 20)
                     .padding(.top, 14)
                 }
             }
@@ -258,19 +248,50 @@ struct AvatarConfigureView: View {
         .statusBarHidden(true)
     }
 
+    // MARK: - Reusable card builder
+
+    private func configCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content()
+        }
+        .padding(16)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+        )
+    }
+
+    private func cardTitle(_ text: String, icon: String, gradient: [Color]) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 32, height: 32)
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            Text(text)
+                .foregroundColor(.white)
+                .font(.system(size: 16, weight: .bold))
+        }
+    }
+
     // MARK: - Header
 
     private var header: some View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .foregroundColor(.white)
-                    .frame(width: 46, height: 46)
-                    .background(.ultraThinMaterial.opacity(0.24))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 44, height: 44)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.09))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                     )
             }
 
@@ -282,88 +303,96 @@ struct AvatarConfigureView: View {
 
             Spacer()
 
-            Color.clear.frame(width: 46, height: 46)
+            Color.clear.frame(width: 44, height: 44)
         }
     }
 
-    // MARK: - Costume UI
+    // MARK: - Costume Selector
 
     private var costumeSelector: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white.opacity(0.05))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
+        HStack(spacing: 12) {
+            Button { prevCostume() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 40, height: 40)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.09))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    )
+            }
 
-            HStack(spacing: 12) {
-                Button { prevCostume() } label: {
-                    Image(systemName: "chevron.left")
-                        .foregroundColor(.white)
-                        .font(.system(size: 16, weight: .bold))
-                        .frame(width: 46, height: 46)
-                        .background(.ultraThinMaterial.opacity(0.20))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                        )
-                }
+            Spacer()
 
-                Spacer()
-
+            VStack(spacing: 10) {
                 costumeImage(costumeIndex: currentCostume)
-                    .frame(width: 54, height: 93)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .frame(width: 60, height: 104)
+                    .background(Color.white.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.45),
+                                        Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.35)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.5
+                            )
                     )
 
-                VStack(alignment: .center, spacing: 4) {
-                    Text(NSLocalizedString("Costume", comment: "") + " \(currentCostume + 1)")
-                        .foregroundColor(.white.opacity(0.92))
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 90, alignment: .center) // ⬅️ KRİTİK
+                Text(NSLocalizedString("Costume", comment: "") + " \(currentCostume + 1)")
+                    .foregroundColor(.white.opacity(0.85))
+                    .font(.system(size: 13, weight: .semibold))
 
-                    HStack(spacing: 6) {
-                        ForEach(0..<costumeCount, id: \.self) { i in
+                // Capsule dots (logo colors for active)
+                HStack(spacing: 6) {
+                    ForEach(0..<costumeCount, id: \.self) { i in
+                        if i == currentCostume {
+                            Capsule()
+                                .fill(LinearGradient(
+                                    colors: [
+                                        Color(red: 0.41, green: 0.19, blue: 0.76),
+                                        Color(red: 0.00, green: 0.79, blue: 0.65)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ))
+                                .frame(width: 20, height: 6)
+                        } else {
                             Circle()
-                                .fill(Color.white.opacity(i == currentCostume ? 0.95 : 0.25))
-                                .frame(width: i == currentCostume ? 7 : 6,
-                                       height: i == currentCostume ? 7 : 6)
+                                .fill(Color.white.opacity(0.22))
+                                .frame(width: 6, height: 6)
                         }
                     }
                 }
-
-                Spacer()
-
-                Button { nextCostume() } label: {
-                    Image(systemName: "chevron.right")
-                        .foregroundColor(.white)
-                        .font(.system(size: 16, weight: .bold))
-                        .frame(width: 46, height: 46)
-                        .background(.ultraThinMaterial.opacity(0.20))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                        )
-                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: costumeIndex)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 14)
+
+            Spacer()
+
+            Button { nextCostume() } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 40, height: 40)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.09))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    )
+            }
         }
-        .frame(height: 132)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder
     private func costumeImage(costumeIndex: Int) -> some View {
-        // Asset convention: avatar_<avatarId>_costume_<costumeIndex>
         let name = "avatar_\(avatarId)_costume_\(costumeIndex)"
-
         if UIImage(named: name) != nil {
             Image(name)
                 .resizable()
@@ -375,46 +404,36 @@ struct AvatarConfigureView: View {
         }
     }
 
-    // MARK: - Apply
+    // MARK: - Apply Button
 
     private var applyButton: some View {
         Button {
-            
-            if (AppRepo.cachedPlan() == .free)
-            {
-                AppRepo.showMessage(question: NSLocalizedString("Unlock Customization", comment: ""), text: NSLocalizedString("Upgrade to access advanced avatar customization and create a look that matches your vibe.", comment: ""), showCancel: true, completion:  { (result) in
-                  
-                    if result
-                    {
-                        appState.route = .paywall
-                    }
-                })
-                
-               
-            }
-            else
-            {
+            if (AppRepo.cachedPlan() == .free) {
+                AppRepo.showMessage(
+                    question: NSLocalizedString("Unlock Customization", comment: ""),
+                    text: NSLocalizedString("Upgrade to access advanced avatar customization and create a look that matches your vibe.", comment: ""),
+                    showCancel: true
+                ) { result in
+                    if result { appState.route = .paywall }
+                }
+            } else {
                 draft.assistantName = draft.assistantName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if draft.assistantName.isEmpty { draft.assistantName = "Yuna" }
-
                 draft.costume = currentCostume
-
                 AvatarConfigRepo.shared.setConfig(draft, avatarId: avatarId, numberOfAvatars: 2)
                 dismiss()
             }
-                
-                
-
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "crown.fill")
-                    .foregroundColor(.yellow)
-
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Color(red: 0.05, green: 0.05, blue: 0.15).opacity(0.7))
                 Text("Apply")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.black)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(Color(red: 0.05, green: 0.05, blue: 0.15))
             }
-            .frame(width: 270, height: 60)
+            .frame(maxWidth: .infinity)
+            .frame(height: 62)
             .background(
                 LinearGradient(
                     colors: [.SellColor1, .SellColor2, .SellColor3],
@@ -422,8 +441,8 @@ struct AvatarConfigureView: View {
                     endPoint: .trailing
                 )
             )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Color.black.opacity(0.30), radius: 14, x: 0, y: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Color.SellColor1.opacity(0.55), radius: 24, x: 0, y: 10)
         }
     }
 
@@ -443,37 +462,6 @@ struct AvatarConfigureView: View {
     }
 }
 
-// MARK: - Generic picker row
-
-private struct PickerRow<T: Hashable, Content: View>: View {
-    let title: String
-    @Binding var selection: T
-    let content: () -> Content
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .foregroundColor(.white.opacity(0.85))
-                .font(.system(size: 14, weight: .semibold))
-
-            Spacer()
-
-            Picker("", selection: $selection) { content() }
-                .pickerStyle(.menu)
-                .tint(.white)
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(Color.white.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                )
-        }
-        .padding(.vertical, 2)
-    }
-}
-
 // MARK: - Divider
 
 private struct DividerLine: View {
@@ -485,46 +473,44 @@ private struct DividerLine: View {
     }
 }
 
-// MARK: - Shared modern background + card
+// MARK: - Background (logo colors, matches MainView)
 
-private struct ModernBackground: View {
+private struct AvatarConfigBackground: View {
     var body: some View {
         ZStack {
-            Color.appBackgroundColor.ignoresSafeArea()
+            LinearGradient(
+                colors: [
+                    Color(red: 0.040, green: 0.038, blue: 0.105),
+                    Color(red: 0.030, green: 0.035, blue: 0.115)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
             RadialGradient(
-                colors: [Color.white.opacity(0.10), Color.clear],
+                colors: [Color(red: 0.41, green: 0.19, blue: 0.76).opacity(0.38), Color.clear],
+                center: .init(x: 0.15, y: 0.12),
+                startRadius: 10,
+                endRadius: 220
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [Color(red: 0.00, green: 0.79, blue: 0.65).opacity(0.26), Color.clear],
                 center: .topTrailing,
-                startRadius: 40,
-                endRadius: 340
+                startRadius: 0,
+                endRadius: 240
             )
             .ignoresSafeArea()
 
             RadialGradient(
-                colors: [Color.white.opacity(0.06), Color.clear],
-                center: .bottomLeading,
-                startRadius: 40,
-                endRadius: 360
+                colors: [Color(red: 0.96, green: 0.83, blue: 0.37).opacity(0.10), Color.clear],
+                center: .init(x: 0.85, y: 0.6),
+                startRadius: 0,
+                endRadius: 260
             )
             .ignoresSafeArea()
         }
-    }
-}
-
-private struct ModernCard<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            content
-        }
-        .padding(16)
-        .background(.ultraThinMaterial.opacity(0.18))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 12)
     }
 }
