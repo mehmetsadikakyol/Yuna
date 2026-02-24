@@ -103,34 +103,32 @@ struct LanguageSheetPremium: View {
 
     var body: some View {
 
-        ZStack {
+        VStack(spacing: 18) {
 
-            Color.appBackgroundColor.ignoresSafeArea()
+            Capsule()
+                .fill(Color.white.opacity(0.25))
+                .frame(width: 36, height: 5)
+                .padding(.top, 6)
 
-            VStack(spacing: 18) {
+            Text("Select Language")
+                .foregroundColor(.white)
+                .font(.system(size: 20, weight: .bold))
 
-                Capsule()
-                    .fill(Color.white.opacity(0.25))
-                    .frame(width: 36, height: 5)
-                    .padding(.top, 6)
-
-                Text("Select Language")
-                    .foregroundColor(.white)
-                    .font(.system(size: 20, weight: .bold))
-
-                ScrollView {
-                    VStack(spacing: 10) {
-                        languageRow(.auto)
-                        ForEach(
-                            YunaLanguage.allCases.filter { $0 != .auto }
-                        ) { lang in
-                            languageRow(lang)
-                        }
+            ScrollView {
+                VStack(spacing: 10) {
+                    languageRow(.auto)
+                    ForEach(
+                        YunaLanguage.allCases.filter { $0 != .auto }
+                    ) { lang in
+                        languageRow(lang)
                     }
                 }
             }
-            .padding(20)
         }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.appBackgroundColor)
+        .preferredColorScheme(.dark)
     }
 
     private func languageRow(_ lang: YunaLanguage) -> some View {
@@ -173,12 +171,12 @@ struct LanguageSheetPremium: View {
             }
             .padding(14)
             .background(
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.06))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.white.opacity(isSelected ? 0.25 : 0.08))
-                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(isSelected ? 0.25 : 0.08), lineWidth: 1)
             )
             .shadow(color: isSelected ? Color.white.opacity(0.15) : .clear, radius: 8)
         }
@@ -435,6 +433,7 @@ struct MainView: View {
             avatarImage(for: currentAvatar)
                 .frame(maxWidth: .infinity)
                 .frame(height: 240)
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -731,7 +730,7 @@ struct MainView: View {
         if UIImage(named: avatar.imageAssetName) != nil {
             Image(avatar.imageAssetName)
                 .resizable()
-                .scaledToFit()
+                .scaledToFill()
         } else {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(0.06))
