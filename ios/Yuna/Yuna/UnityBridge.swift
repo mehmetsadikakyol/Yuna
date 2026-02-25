@@ -376,7 +376,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 22.0) {
             self.speechManager?.dancing = false
-            Task { await self.speechManager?.startListeningFlow() }
+            self.speechManager?.autoStartListeningIfPermitted()
         }
         
         
@@ -417,7 +417,7 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
         if (self.speechManager?.dancing == true)
         {
             self.speechManager?.dancing = false
-            Task { await self.speechManager?.startListeningFlow() }
+            self.speechManager?.autoStartListeningIfPermitted()
         }
         
         audioPlayer?.stop()

@@ -150,10 +150,8 @@ final class SpeechManager {
     func onUnityTTSFinished(autoRestart: Bool) {
         setAwaitingUnityTTS?(false)
 
-        if autoRestart && !userMutedListening {
-            if !isListening && !dancing {
-                Task { await startListeningFlow() }
-            }
+        if autoRestart && !dancing {
+            autoStartListeningIfPermitted()
         } else {
             setMicUI?(isListening)
         }
