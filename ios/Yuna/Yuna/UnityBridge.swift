@@ -1574,8 +1574,8 @@ final class UnityBridge: NSObject, UITextFieldDelegate, UITextViewDelegate, UITa
             self.wasMutedAtChatOpen = sm.getUserMuted()
         }
  
-        if wasMutedAtChatOpen == false {
-            speechManager?.toggleMic() // mute
+        if wasMutedAtChatOpen == false && speechManager?.getIsListening() == true {
+            speechManager?.toggleMic() // mute — only if actively listening
         }
         
 
