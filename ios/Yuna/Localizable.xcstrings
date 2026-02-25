@@ -2,15 +2,11 @@
   "sourceLanguage" : "en",
   "strings" : {
     "·" : {
-
-    },
-    "•" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "•"
+            "value" : "·"
           }
         }
       }
@@ -67,19 +63,7 @@
         }
       }
     },
-    "Back" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻る"
-          }
-        }
-      }
-    },
     "BEST VALUE" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -433,8 +417,17 @@
         }
       }
     },
+    "MOST POPULAR" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一番人気"
+          }
+        }
+      }
+    },
     "Name" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -495,7 +488,6 @@
       }
     },
     "Personality" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -853,17 +845,6 @@
         }
       }
     },
-    "Used for speech recognition and voice features." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声認識およびボイス機能に使用されます。"
-          }
-        }
-      }
-    },
     "Verbosity" : {
       "localizations" : {
         "ja" : {
@@ -937,10 +918,6 @@
       }
     },
     "Your conversations and memory will be cleared. You'll start fresh next time." : {
-
-    },
-    "Your conversations and memory will be cleared. You’ll start fresh next time." : {
-      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

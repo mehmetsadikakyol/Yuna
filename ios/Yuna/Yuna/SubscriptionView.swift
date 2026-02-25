@@ -91,7 +91,7 @@ struct SubscriptionPaywallView: View {
                             title: plan.displayTitle,
                             price: vm.priceText(for: plan),
                             selected: vm.selectedPlan == plan,
-                            badge: plan == .pro ? "MOST POPULAR" : plan == .ultra ? "BEST VALUE" : nil,
+                            badge: plan == .pro ? NSLocalizedString("MOST POPULAR", comment: "") : plan == .ultra ? NSLocalizedString("BEST VALUE", comment: "") : nil,
                             badgeIsGold: plan == .ultra
                         )
                         .onTapGesture { vm.selectedPlan = plan }

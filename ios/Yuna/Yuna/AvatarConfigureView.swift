@@ -166,7 +166,7 @@ struct AvatarConfigureView: View {
                         // Costume
                         configCard {
                             VStack(alignment: .leading, spacing: 14) {
-                                cardTitle("Costume", icon: "tshirt.fill",
+                                cardTitle(NSLocalizedString("Costume", comment: ""), icon: "tshirt.fill",
                                          gradient: [Color(red: 0.00, green: 0.79, blue: 0.65),
                                                     Color(red: 0.18, green: 0.42, blue: 0.88)])
                                 costumeSelector
@@ -176,7 +176,7 @@ struct AvatarConfigureView: View {
                         // Name
                         configCard {
                             VStack(alignment: .leading, spacing: 14) {
-                                cardTitle("Name", icon: "pencil",
+                                cardTitle(NSLocalizedString("Name", comment: ""), icon: "pencil",
                                          gradient: [Color(red: 0.41, green: 0.19, blue: 0.76),
                                                     Color(red: 0.62, green: 0.27, blue: 0.95)])
 
@@ -198,7 +198,7 @@ struct AvatarConfigureView: View {
                         // Personality
                         configCard {
                             VStack(alignment: .leading, spacing: 14) {
-                                cardTitle("Personality", icon: "sparkles",
+                                cardTitle(NSLocalizedString("Personality", comment: ""), icon: "sparkles",
                                          gradient: [Color(red: 0.96, green: 0.83, blue: 0.37),
                                                     Color(red: 0.85, green: 0.55, blue: 0.20)])
 

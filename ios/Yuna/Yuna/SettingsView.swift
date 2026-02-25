@@ -55,30 +55,30 @@ struct SettingsView: View {
         }
 
         // ✅ 1. confirm
-        .alert("Forget Me?", isPresented: $showForgetConfirm1) {
+        .alert(NSLocalizedString("Forget Me?", comment: ""), isPresented: $showForgetConfirm1) {
             Button("Cancel", role: .cancel) {}
             Button("Continue", role: .destructive) {
                 showForgetConfirm2 = true
             }
         } message: {
-            Text("This will delete your chat history and saved memories on the server. This cannot be undone.")
+            Text(NSLocalizedString("This will delete your chat history and saved memories on the server. This cannot be undone.", comment: ""))
         }
 
         // ✅ 2. confirm
-        .alert("Really delete everything?", isPresented: $showForgetConfirm2) {
+        .alert(NSLocalizedString("Really delete everything?", comment: ""), isPresented: $showForgetConfirm2) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
                 doForgetMe()
             }
         } message: {
-            Text("Your conversations and memory will be cleared. You'll start fresh next time.")
+            Text(NSLocalizedString("Your conversations and memory will be cleared. You'll start fresh next time.", comment: ""))
         }
 
         // ✅ done
-        .alert("Done", isPresented: $showForgetDone) {
-            Button("OK") {}
+        .alert(NSLocalizedString("Done", comment: ""), isPresented: $showForgetDone) {
+            Button(NSLocalizedString("OK", comment: "")) {}
         } message: {
-            Text("Your data has been cleared. Next chat will start fresh.")
+            Text(NSLocalizedString("Your data has been cleared. Next chat will start fresh.", comment: ""))
         }
     }
 
