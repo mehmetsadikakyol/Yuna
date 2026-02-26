@@ -105,11 +105,6 @@ struct LanguageSheetPremium: View {
 
         VStack(spacing: 18) {
 
-            Capsule()
-                .fill(Color.white.opacity(0.25))
-                .frame(width: 36, height: 5)
-                .padding(.top, 6)
-
             Text("Select Language")
                 .foregroundColor(.white)
                 .font(.system(size: 20, weight: .bold))
