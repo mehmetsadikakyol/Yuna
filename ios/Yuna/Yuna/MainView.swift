@@ -427,8 +427,7 @@ struct MainView: View {
             // Avatar image — no glow, clean border
             avatarImage(for: currentAvatar)
                 .frame(maxWidth: .infinity)
-                .frame(height: 240)
-                .clipped()
+                .aspectRatio(3/2, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
