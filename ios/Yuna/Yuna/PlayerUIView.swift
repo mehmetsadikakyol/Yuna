@@ -6,7 +6,9 @@ final class PlayerUIView: UIView {
     private let player = AVQueuePlayer()
     private var playerLooper: AVPlayerLooper?
 
-    private let playerLayer = AVPlayerLayer()   // ✅ property
+    private let playerLayer = AVPlayerLayer()
+    /// height / width — portrait video için > 1
+    private var videoAspectRatio: CGFloat = 4.0 / 3.0
 
     init(videoName: String) {
         super.init(frame: .zero)
@@ -16,12 +18,20 @@ final class PlayerUIView: UIView {
         }
 
         let asset = AVURLAsset(url: url)
+
+        // Video doğal boyutunu oku (yerel dosya, senkron çalışır)
+        if let track = asset.tracks(withMediaType: .video).first {
+            let size = track.naturalSize.applying(track.preferredTransform)
+            let w = abs(size.width), h = abs(size.height)
+            if w > 0 { videoAspectRatio = h / w }
+        }
+
         let item = AVPlayerItem(asset: asset)
 
         playerLooper = AVPlayerLooper(player: player, templateItem: item)
 
         playerLayer.player = player
-        playerLayer.videoGravity = .resizeAspectFill // fill istiyorsan kalsın
+        playerLayer.videoGravity = .resizeAspectFill
         layer.addSublayer(playerLayer)
 
         // ✅ taşmayı kes
@@ -50,6 +60,13 @@ final class PlayerUIView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        playerLayer.frame = bounds   // ✅ doğru layer’a kesin frame
+        let w = bounds.width
+        let scaledH = w * videoAspectRatio
+        if scaledH > bounds.height {
+            // Video yüksekliği fazla → y=0’dan başlat, alttan kırp (baş hep görünür)
+            playerLayer.frame = CGRect(x: 0, y: 0, width: w, height: scaledH)
+        } else {
+            playerLayer.frame = bounds
+        }
     }
 }
