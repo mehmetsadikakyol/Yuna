@@ -14,18 +14,7 @@ private func resolvedLocale(for lang: YunaLanguage) -> Locale {
     YunaLocaleResolver.resolveLocale(for: lang)
 }
 
-private func displayTitle(_ lang: YunaLanguage) -> String {
-    if lang == .auto {
-        let resolved = resolvedLocale(for: lang)
-        return "Auto (\(resolved.identifier))"
-    }
-    return lang.displayName
-}
-
 private func subtitle(_ lang: YunaLanguage) -> String? {
-    if lang == .auto {
-        return "Uses your device language"
-    }
     return nil
 }
 
@@ -52,7 +41,7 @@ struct LanguageSelectorPremium: View {
             showSheet = true
         } label: {
             HStack(spacing: 6) {
-                Text(displayTitle(selected))
+                Text(selected.displayName)
                     .foregroundColor(.white)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -111,10 +100,7 @@ struct LanguageSheetPremium: View {
 
             ScrollView {
                 VStack(spacing: 10) {
-                    languageRow(.auto)
-                    ForEach(
-                        YunaLanguage.allCases.filter { $0 != .auto }
-                    ) { lang in
+                    ForEach(YunaLanguage.allCases) { lang in
                         languageRow(lang)
                     }
                 }
@@ -145,7 +131,7 @@ struct LanguageSheetPremium: View {
                     .font(.system(size: 22))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(displayTitle(lang))
+                    Text(lang.displayName)
                         .foregroundColor(.white)
                         .font(.system(size: 15, weight: .semibold))
                     if let sub = subtitle(lang) {

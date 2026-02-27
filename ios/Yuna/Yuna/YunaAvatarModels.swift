@@ -21,8 +21,6 @@ enum YunaAvatar: String, CaseIterable, Codable, Identifiable {
 
 /// Cevap dili (UI dilinden ayrı)
 enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
-    case auto
-
     case en
     case es
     case de
@@ -40,7 +38,6 @@ enum YunaLanguage: String, CaseIterable, Codable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .auto: return "Auto"
         case .en:   return "English"
         case .es:   return "Español"
         case .de:   return "Deutsch"
@@ -70,7 +67,7 @@ struct YunaUserSettings: Codable, Equatable {
     static let `default` = YunaUserSettings(
         avatar: .yuna,
         costume: 0,
-        answerLanguage: .auto,
+        answerLanguage: YunaLocaleResolver.detectDeviceLanguage(),
         assistantName: "Yuna",
         persona: .default
     )

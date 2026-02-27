@@ -2,35 +2,12 @@ import Foundation
 
 enum YunaLocaleResolver {
 
-    // languageCode → canonical identifier (12 desteklenen dil)
-    private static let canonicalByLangCode: [String: String] = {
-        var map: [String: String] = [:]
-        for lang in YunaLanguage.allCases where lang != .auto {
-            let id = canonicalIdentifier(for: lang)
-            if let lc = Locale(identifier: id).languageCode {
-                map[lc] = id
-            }
-        }
-        return map
-    }()
-
     static func resolveLocale(for language: YunaLanguage) -> Locale {
-        if language == .auto {
-            for prefId in Locale.preferredLanguages {
-                if let lc = Locale(identifier: prefId).languageCode,
-                   let canonicalId = canonicalByLangCode[lc] {
-                    return Locale(identifier: canonicalId)
-                }
-            }
-            return Locale(identifier: "en-US")
-        }
-
-        return Locale(identifier: canonicalIdentifier(for: language))
+        Locale(identifier: canonicalIdentifier(for: language))
     }
 
     static func canonicalIdentifier(for language: YunaLanguage) -> String {
         switch language {
-        case .auto: return "en-US"
         case .en:   return "en-US"
         case .es:   return "es-ES"
         case .ptPT: return "pt-PT"
@@ -44,5 +21,19 @@ enum YunaLocaleResolver {
         case .arSA: return "ar-SA"
         case .nlNL: return "nl-NL"
         }
+    }
+
+    /// İlk açılışta cihaz dilini desteklenen 12 dilden biriyle eşleştirir.
+    /// Eşleşme bulunamazsa .en döner.
+    static func detectDeviceLanguage() -> YunaLanguage {
+        for prefId in Locale.preferredLanguages {
+            guard let lc = Locale(identifier: prefId).languageCode else { continue }
+            for lang in YunaLanguage.allCases {
+                if Locale(identifier: canonicalIdentifier(for: lang)).languageCode == lc {
+                    return lang
+                }
+            }
+        }
+        return .en
     }
 }
