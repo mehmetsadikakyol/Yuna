@@ -458,6 +458,8 @@ private struct UpgradeBadge: View {
             Text("Upgrade")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .fixedSize()
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
