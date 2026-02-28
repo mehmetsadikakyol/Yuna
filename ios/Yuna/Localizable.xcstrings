@@ -368,7 +368,14 @@
       }
     },
     "If you share a photo, the image will be securely transmitted to **Google** (Gemini AI models) for analysis. Images are not stored or used beyond generating your response." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を共有すると、画像は解析のために Google（Gemini AIモデル）へ安全に送信されます。\n画像は保存されず、回答生成以外の目的で使用されることはありません。"
+          }
+        }
+      }
     },
     "Language" : {
       "localizations" : {
@@ -879,7 +886,14 @@
       }
     },
     "You can delete all your data at any time by tapping **Forget Me** in the Settings menu." : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定メニューの 「Forget Me」 をタップすると、いつでもすべてのデータを削除できます。"
+          }
+        }
+      }
     },
     "You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
       "localizations" : {
