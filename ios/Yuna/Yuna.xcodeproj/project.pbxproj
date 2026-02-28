@@ -519,7 +519,7 @@
 				CODE_SIGN_ENTITLEMENTS = Yuna/Yuna.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = YES;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = AYNQPA34U2;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -531,8 +531,6 @@
 				INFOPLIST_FILE = Yuna/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Yuna;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -573,7 +571,7 @@
 				CODE_SIGN_ENTITLEMENTS = Yuna/Yuna.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = YES;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = AYNQPA34U2;
 				ENABLE_PREVIEWS = YES;
@@ -586,8 +584,6 @@
 				INFOPLIST_FILE = Yuna/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Yuna;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Microphone access is required for voice chat.\n";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.\n";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -1,3 +1,0 @@
-NSCameraUsageDescription = "You can take a photo to ask Yuna a question.";
-NSMicrophoneUsageDescription = "Microphone access is required for voice chat.";
-NSSpeechRecognitionUsageDescription = "Voice input is used to chat with Yuna.";

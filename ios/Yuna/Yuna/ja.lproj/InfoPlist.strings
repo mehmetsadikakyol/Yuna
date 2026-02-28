@@ -1,3 +1,0 @@
-NSCameraUsageDescription = "Yunaに質問するために写真を撮ることができます。";
-NSMicrophoneUsageDescription = "音声チャットにはマイクへのアクセスが必要です。";
-NSSpeechRecognitionUsageDescription = "音声入力はYunaとのチャットに使用されます。";

@@ -4,6 +4,10 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>You can take a photo to ask Yuna a question.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone access is required for voice chat.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Voice input is used to chat with Yuna.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
