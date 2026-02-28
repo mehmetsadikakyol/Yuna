@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Yuna'ya soru sormak için fotoğraf çekebilirsiniz.</string>
+	<string>You can take a photo to ask Yuna a question.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
