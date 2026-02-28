@@ -367,6 +367,9 @@
         }
       }
     },
+    "If you share a photo, the image will be securely transmitted to **Google** (Gemini AI models) for analysis. Images are not stored or used beyond generating your response." : {
+
+    },
     "Language" : {
       "localizations" : {
         "ja" : {
@@ -874,6 +877,9 @@
           }
         }
       }
+    },
+    "You can delete all your data at any time by tapping **Forget Me** in the Settings menu." : {
+
     },
     "You've reached your daily message limit. Upgrade your plan to continue chatting without interruptions." : {
       "localizations" : {

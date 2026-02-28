@@ -921,8 +921,16 @@ struct AIDataConsentView: View {
                         text: NSLocalizedString("If voice output is enabled, generated text may be transmitted to **ElevenLabs** to create speech audio.", comment: "")
                     )
                     consentRow(
+                        icon: "photo",
+                        text: NSLocalizedString("If you share a photo, the image will be securely transmitted to **Google** (Gemini AI models) for analysis. Images are not stored or used beyond generating your response.", comment: "")
+                    )
+                    consentRow(
                         icon: "hand.raised.fill",
                         text: NSLocalizedString("Your data is used only to provide the AI features and is **not used for advertising**.", comment: "")
+                    )
+                    consentRow(
+                        icon: "trash",
+                        text: NSLocalizedString("You can delete all your data at any time by tapping **Forget Me** in the Settings menu.", comment: "")
                     )
                 }
                 .padding(.horizontal, 24)
@@ -954,7 +962,7 @@ struct AIDataConsentView: View {
                 .padding(.bottom, 8)
             }
         }
-        .presentationDetents([.fraction(0.72)])
+        .presentationDetents([.fraction(0.88)])
         .presentationDragIndicator(.hidden)
         .preferredColorScheme(.dark)
     }
