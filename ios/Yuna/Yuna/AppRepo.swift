@@ -65,6 +65,36 @@ final class AppRepo {
     
     static var activePlan: Plan = .free
 
+    // MARK: - Plan limits (fetched from /credits)
+    static var planVoiceLimits: [String: Int] = [:]
+    static var planTextLimits: [String: Int] = [:]
+
+    static func voiceLimit(for plan: Plan) -> Int {
+        return planVoiceLimits[plan.rawValue] ?? defaultVoiceLimit(for: plan)
+    }
+
+    static func textLimit(for plan: Plan) -> Int {
+        return planTextLimits[plan.rawValue] ?? defaultTextLimit(for: plan)
+    }
+
+    private static func defaultVoiceLimit(for plan: Plan) -> Int {
+        switch plan {
+        case .ultra: return 30000
+        case .pro:   return 11000
+        case .plus:  return 5000
+        case .free:  return 500
+        }
+    }
+
+    private static func defaultTextLimit(for plan: Plan) -> Int {
+        switch plan {
+        case .ultra: return 1000
+        case .pro:   return 250
+        case .plus:  return 100
+        case .free:  return 25
+        }
+    }
+
     // MARK: - Manual Pro (keep)
     static func isManualProActive() -> Bool {
         if let expiry = UserDefaults.standard.object(forKey: "manualProExpiryDate") as? Date {
@@ -446,11 +476,22 @@ final class AppRepo {
             let raw = String(decoded.plan ?? "free").lowercased()
             if let plan = AppRepo.Plan(rawValue: raw) {
                 AppRepo.setCachedPlan(plan)
-         
             }
-          
+
+            if let limits = decoded.planLimits {
+                let entries: [(String, MainView.PlanLimitEntry?)] = [
+                    ("free", limits.free),
+                    ("plus", limits.plus),
+                    ("pro", limits.pro),
+                    ("ultra", limits.ultra),
+                ]
+                for (key, entry) in entries {
+                    if let v = entry?.voiceLimit { AppRepo.planVoiceLimits[key] = v }
+                    if let t = entry?.textLimit  { AppRepo.planTextLimits[key] = t }
+                }
+            }
+
         } catch {
-           
         }
     }
     

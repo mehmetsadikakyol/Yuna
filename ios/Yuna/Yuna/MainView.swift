@@ -724,6 +724,18 @@ struct MainView: View {
 
     // MARK: - Credits Networking
 
+    public struct PlanLimitEntry: Decodable {
+        let voiceLimit: Int?
+        let textLimit: Int?
+    }
+
+    public struct PlanLimitsMap: Decodable {
+        let free: PlanLimitEntry?
+        let plus: PlanLimitEntry?
+        let pro: PlanLimitEntry?
+        let ultra: PlanLimitEntry?
+    }
+
     public struct CreditsResponse: Decodable {
         let ok: Bool?
         let userId: String?
@@ -737,6 +749,8 @@ struct MainView: View {
 
         let voiceRemaining: Int?
         let textRemaining: Int?
+
+        let planLimits: PlanLimitsMap?
     }
 
     private func creditsBaseURL() -> String {

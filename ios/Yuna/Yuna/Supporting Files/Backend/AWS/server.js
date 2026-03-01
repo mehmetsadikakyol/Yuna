@@ -287,6 +287,14 @@ app.get("/credits", async (req, res) => {
     updatedAt,
     ttl,
 
+    // ✅ tüm planların limitleri — client hard-code etmek zorunda kalmasın
+    planLimits: {
+      free:  planLimits("free"),
+      plus:  planLimits("plus"),
+      pro:   planLimits("pro"),
+      ultra: planLimits("ultra"),
+    },
+
     // ✅ teşhis için (istersen kaldırırız)
     planDebug,
   });

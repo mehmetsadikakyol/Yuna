@@ -344,16 +344,14 @@ final class SubscriptionViewModel: ObservableObject {
     var titleText: String { NSLocalizedString("Unlock more with Yuna", comment: "") }
 
     var subtitleText: String {
-        switch selectedPlan {
-        case .plus:
-            return NSLocalizedString("Get daily 5,000 voice credits & 100 chat messages with full avatar customization.", comment: "")
-        case .pro:
-            return NSLocalizedString("Get daily 11,000 voice credits & 250 chat messages with full avatar customization.", comment: "")
-        case .ultra:
-            return NSLocalizedString("Get daily 30,000 voice credits & 1000 chat messages with full avatar customization.", comment: "")
-        case .free:
-            return ""
-        }
+        guard selectedPlan != .free else { return "" }
+        let voice = AppRepo.voiceLimit(for: selectedPlan)
+        let text  = AppRepo.textLimit(for: selectedPlan)
+        let fmt = NSLocalizedString(
+            "Get daily %@ voice credits & %@ chat messages with full avatar customization.",
+            comment: ""
+        )
+        return String(format: fmt, voice.formatted(), text.formatted())
     }
 
     var ctaText: String {

@@ -267,7 +267,18 @@
         }
       }
     },
+    "Get daily %@ voice credits & %@ chat messages with full avatar customization." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Get daily %1$@ voice credits & %2$@ chat messages with full avatar customization."
+          }
+        }
+      }
+    },
     "Get daily 5,000 voice credits & 100 chat messages with full avatar customization." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -278,6 +289,7 @@
       }
     },
     "Get daily 11,000 voice credits & 250 chat messages with full avatar customization." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -288,6 +300,7 @@
       }
     },
     "Get daily 30,000 voice credits & 1000 chat messages with full avatar customization." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
