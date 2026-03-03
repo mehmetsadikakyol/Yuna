@@ -17,7 +17,7 @@ struct YunaOpenControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: YunaOpenIntent()) {
-                Label("Yuna", systemImage: "sparkles")
+                Label("Yuna", image: "yuna.symbol")
             }
         }
         .displayName("Yuna")
