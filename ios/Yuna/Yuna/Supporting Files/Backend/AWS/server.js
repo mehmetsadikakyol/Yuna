@@ -3537,7 +3537,7 @@ function planLimits(plan) {
       return { voiceLimit: 5000, textLimit: 100 };
     case "free":
     default:
-      return { voiceLimit: 500, textLimit: 25 };
+      return { voiceLimit: 1000, textLimit: 25 };
   }
 }
 
