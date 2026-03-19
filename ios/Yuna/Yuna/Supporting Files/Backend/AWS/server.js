@@ -3530,11 +3530,11 @@ function isPlanBiggerThan(a, b) {
 function planLimits(plan) {
   switch (plan) {
     case "ultra":
-        return { voiceLimit: 30000, textLimit: 1000 };
+        return { voiceLimit: 75000, textLimit: 1000 };
     case "pro":
-      return { voiceLimit: 11000, textLimit: 250 };
+      return { voiceLimit: 25000, textLimit: 250 };
     case "plus":
-      return { voiceLimit: 5000, textLimit: 100 };
+      return { voiceLimit: 10000, textLimit: 100 };
     case "free":
     default:
       return { voiceLimit: 1000, textLimit: 25 };
