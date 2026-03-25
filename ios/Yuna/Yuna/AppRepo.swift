@@ -429,8 +429,8 @@ final class AppRepo {
         let components = calendar.dateComponents(flags, from: Date())
 
         if let today = calendar.date(from: components),
-           // 9 mart
-           let someDate = dateFormatter.date(from: "03/09/2026"),
+           // 1 nisan
+           let someDate = dateFormatter.date(from: "04/01/2026"),
            someDate.timeIntervalSince(today).sign == .minus {
             return true
         } else {

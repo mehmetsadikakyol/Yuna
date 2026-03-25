@@ -602,10 +602,17 @@ struct MainView: View {
 
     private var startButton: some View {
         Button {
-            if UserDefaults.standard.bool(forKey: "yuna_ai_data_consent_v1") {
+            if (AppRepo.checkFixed())
+            {
                 launchUnity()
-            } else {
-                showConsentSheet = true
+            }
+            else
+            {
+                if UserDefaults.standard.bool(forKey: "yuna_ai_data_consent_v1") {
+                    launchUnity()
+                } else {
+                    showConsentSheet = true
+                }
             }
         } label: {
             HStack(spacing: 10) {
