@@ -73,12 +73,12 @@ struct StartAnimationView: View {
                 Spacer()
 
                 VStack(spacing: 30) {
-                    Image("imagenLogo")
+                   /* Image("imagenLogo")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 40, height: 40)
+                        .frame(width: 40, height: 40)*/
 
-                    Text("Crafted for You")
+                    Text("Designed for You")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.white)
                         .offset(y: showFooter ? -15 : 0)
